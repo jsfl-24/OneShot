@@ -74,11 +74,19 @@ async def run_full_pipeline_stream(
 
     if generate_shots:
         async def shots_progress(payload: dict):
-            await report(
-                "generating_shots",
-                60 + int(payload.get("percent", 0) * 0.35),
-                payload.get("detail", "Generating shots..."),
-            )
+            # Determine if this is retrieval or shot generation progress
+            if payload.get("step") == "retrieving_knowledge":
+                await report(
+                    "retrieving_knowledge",
+                    60 + int(payload.get("percent", 0) * 0.35),
+                    payload.get("detail", "Retrieving cinematic knowledge..."),
+                )
+            else:
+                await report(
+                    "generating_shots",
+                    60 + int(payload.get("percent", 0) * 0.35),
+                    payload.get("detail", "Generating shots..."),
+                )
 
         await shot_service.generate_shots_for_screenplay(
             session, screenplay_id, provider=provider, on_progress=shots_progress

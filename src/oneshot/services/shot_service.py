@@ -14,6 +14,7 @@ from oneshot.db_models import (
     ProductionConstraints as ProductionConstraintsModel,
 )
 from oneshot.db_models import Scene, Shot
+from oneshot.rag.retrieval import RetrievalError, retrieve_knowledge
 from oneshot.schemas import (
     AIShotData,
     CameraAngle,
@@ -331,9 +332,18 @@ async def generate_shots_for_scene(
             }
         )
 
+    # Retrieve cinematic knowledge (Phase 6.4: strict integration, no fallback)
+    try:
+        knowledge_chunks = await retrieve_knowledge(scene_id, session)
+    except RetrievalError as exc:
+        # Abort generation - retrieval is mandatory, never degrade to non-RAG
+        raise ValueError(f"Cinematic knowledge retrieval failed for scene {scene_id}: {exc}") from exc
+
     payload = scene_service.to_dict(scene)
     payload["context"] = build_scene_context(session, scene)
-    generated = await generate_shots(payload, effective, provider=provider, model=model)
+    generated = await generate_shots(
+        payload, effective, provider=provider, model=model, knowledge_chunks=knowledge_chunks
+    )
 
     warnings: list[str] = []
     new_shots: list[Shot] = []
@@ -386,9 +396,9 @@ async def generate_shots_for_screenplay(
         if on_progress is not None:
             await on_progress(
                 {
-                    "step": "generating_shots",
-                    "percent": int(index / total * 100),
-                    "detail": f"Generating shots for scene {scene.scene_number}/{total}",
+                    "step": "retrieving_knowledge",
+                    "percent": int((index - 1) / total * 100),
+                    "detail": f"Retrieving cinematic knowledge for scene {scene.scene_number}/{total}",
                 }
             )
         result = await generate_shots_for_scene(
@@ -400,6 +410,14 @@ async def generate_shots_for_screenplay(
             replace_existing=replace_existing,
         )
         results.append(result)
+        if on_progress is not None:
+            await on_progress(
+                {
+                    "step": "generating_shots",
+                    "percent": int(index / total * 100),
+                    "detail": f"Generating shots for scene {scene.scene_number}/{total}",
+                }
+            )
     return results
 
 

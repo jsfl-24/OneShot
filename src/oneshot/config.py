@@ -52,5 +52,10 @@ class Settings:
         "no",
     }
 
+    # Retrieval (Phase 6.3)
+    RAG_RETRIEVAL_TOP_K: int = int(os.getenv("RAG_RETRIEVAL_TOP_K", "5"))
+    # Character heuristic for ~200 tokens.
+    RAG_QUERY_MAX_LENGTH: int = int(os.getenv("RAG_QUERY_MAX_LENGTH", "1000"))
+
 
 settings = Settings()

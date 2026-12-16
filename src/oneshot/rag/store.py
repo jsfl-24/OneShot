@@ -167,6 +167,27 @@ class QdrantStore:
         """Return the exact number of points in the collection."""
         return self._client.count(collection_name=self.collection, exact=True).count
 
+    def search(
+        self,
+        vector: list[float],
+        *,
+        limit: int = 5,
+        query_filter: models.Filter | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return the payloads of the top ``limit`` points nearest to ``vector``.
+
+        The results are returned in descending order of similarity.
+        """
+        response = self._client.query_points(
+            collection_name=self.collection,
+            query=vector,
+            query_filter=query_filter,
+            limit=limit,
+            with_payload=True,
+            with_vectors=False,
+        )
+        return [point.payload or {} for point in response.points]
+
     def scroll_all_payloads(self) -> list[dict[str, Any]]:
         """Return the payload of every point, paging through the collection."""
         payloads: list[dict[str, Any]] = []

@@ -14,8 +14,13 @@
   - **M6.2 — done, approved, committed:** 101-chunk curated corpus in
     `rag/seed/`, validated schema (`rag/knowledge.py`), Qdrant store and
     idempotent ingestion (`rag/store.py`, `rag/ingest.py`), startup auto-seed.
-  - **M6.3 — Retrieval layer is next.** M6.4 (strict pipeline integration) and
-    M6.5 (evaluation and tuning) remain pending.
+  - **M6.3 — Retrieval layer (done, offline verified):** `rag/retrieval.py`,
+    `rag/evaluation.py` (hit-rate@k / precision@k), query builder + top-k
+    constraint-aware search.
+  - **M6.4 — Strict pipeline integration (done):** shot generation retrieves
+    cinematic knowledge before the LLM call, augments the prompt, and aborts
+    with 502 on retrieval failure (no non-RAG fallback; single + SSE batch).
+  - **M6.5 — Live evaluation with LiteRT services is next.**
 - **LiteRT-only architecture** (no third-party hosted AI):
   - LLM: Gemma 4 E2B via `litert_llm_service` on `:8101`.
   - Embeddings: EmbeddingGemma 300M via `embeddinggemma-service` on `:8100`,

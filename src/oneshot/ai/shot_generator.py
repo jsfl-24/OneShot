@@ -82,18 +82,37 @@ def build_shot_schema() -> dict[str, Any]:
     }
 
 
+def format_knowledge(knowledge_chunks: list[Any] | None) -> str:
+    """Format retrieved cinematic knowledge chunks for the shot prompt."""
+    if not knowledge_chunks:
+        return ""
+    parts: list[str] = []
+    for chunk in knowledge_chunks:
+        if hasattr(chunk, "title") and hasattr(chunk, "body"):
+            parts.append(f"{chunk.title}: {chunk.body}")
+        elif isinstance(chunk, dict) and "title" in chunk and "body" in chunk:
+            parts.append(f"{chunk['title']}: {chunk['body']}")
+    if not parts:
+        return ""
+    return "\n\n--- Cinematic Knowledge ---\n" + "\n".join(parts)
+
+
 async def generate_shots(
     scene: dict,
     constraints: dict | None = None,
     provider: str | None = None,
     model: str | None = None,
+    knowledge_chunks: list[Any] | None = None,
 ) -> list[AIShotData]:
     """Generate and validate a shot list for a scene under production constraints."""
     schema = build_shot_schema()
+    knowledge_text = format_knowledge(knowledge_chunks)
+
     prompt = SHOT_GENERATION_PROMPT.format(
         scene_json=json.dumps(scene, indent=2),
         constraints_json=json.dumps(constraints or {}, indent=2),
         schema_json=json.dumps(schema, indent=2),
+        knowledge_text=knowledge_text,
     )
     response = await generate(
         prompt,

@@ -88,6 +88,9 @@ The scene JSON includes a `context` object with these fields:
 - location_changed: bool - true when this scene's location differs from the previous scene.
 - new_characters: list of names - characters appearing for the first time in the screenplay.
 
+Cinematic knowledge (from the RAG database):
+{knowledge_text}
+
 Rules for every shot:
 - shot_type, camera_angle, and camera_movement MUST use one of the exact enum values
   provided in the schema below. Do not invent values, abbreviations, or free text

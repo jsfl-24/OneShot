@@ -196,7 +196,7 @@ Full CRUD on shots with validation and status management (draft/approved).
 
 ## Phase 6: Cinematic Knowledge / RAG
 
-**Status:** IN PROGRESS — M6.1 and M6.2 done and approved; M6.3–M6.5 pending
+**Status:** IN PROGRESS — M6.1–M6.4 implemented; M6.5 (live evaluation) pending
 
 ### Goals
 
@@ -230,17 +230,17 @@ Enhance shot quality with cinematic knowledge retrieval. **RAG is mandatory** an
 - [X] Auto-seed empty collection at startup; tests (27 new RAG tests; suite 196 passed, ruff clean)
 - [X] Windows/qdrant-local delete-recreate workaround (gc + folder removal) documented in `STATUS.md`
 
-#### M6.3 — Retrieval layer
+#### M6.3 — Retrieval layer (DONE)
 
-- [ ] Query builder per the decided query construction (~200 tokens)
-- [ ] Top-k retrieval with constraint-aware metadata filters (`RETRIEVAL_TOP_K`, default 5)
-- [ ] Tests with deterministic stub vectors + offline golden-set evaluation (precision@k / hit-rate@k)
+- [x] Query builder per the decided query construction (~200 tokens; `RAG_QUERY_MAX_LENGTH=1000`)
+- [x] Top-k retrieval with constraint-aware metadata filters (`RAG_RETRIEVAL_TOP_K`, default 5)
+- [x] Tests with deterministic stub vectors + offline golden-set evaluation (precision@k / hit-rate@k)
 
-#### M6.4 — Pipeline integration (strict, no fallback)
+#### M6.4 — Pipeline integration (strict, no fallback) (DONE)
 
-- [ ] Retrieve for every scene before shot generation; inject retrieved references into the prompt
-- [ ] Retrieval failure aborts generation with a clear API error (single + SSE batch paths)
-- [ ] Tests for prompt augmentation content and failure paths
+- [x] Retrieve for every scene before shot generation; inject retrieved references into the prompt
+- [x] Retrieval failure aborts generation with a clear API error (single + SSE batch paths)
+- [x] Tests for prompt augmentation content and failure paths
 
 #### M6.5 — Evaluation and tuning
 
