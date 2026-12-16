@@ -196,7 +196,7 @@ Full CRUD on shots with validation and status management (draft/approved).
 
 ## Phase 6: Cinematic Knowledge / RAG
 
-**Status:** IN PROGRESS — M6.1–M6.4 implemented; M6.5 (live evaluation) pending
+**Status:** COMPLETE — M6.1–M6.2 approved; M6.3–M6.5 implemented and verified (suite 218 passed + live LiteRT evaluation 2026-12-16)
 
 ### Goals
 
@@ -242,11 +242,28 @@ Enhance shot quality with cinematic knowledge retrieval. **RAG is mandatory** an
 - [x] Retrieval failure aborts generation with a clear API error (single + SSE batch paths)
 - [x] Tests for prompt augmentation content and failure paths
 
-#### M6.5 — Evaluation and tuning
+#### M6.5 — Evaluation and tuning (DONE)
 
-- [ ] End-to-end run against `tests/fixtures/sample_screenplay.txt` with real LiteRT services
-- [ ] Measure constraint adherence, validation-warning rate and added latency across top-k values
-- [ ] Record results and finalize this checklist
+- [x] End-to-end run against `tests/fixtures/sample_screenplay.txt` with real LiteRT services
+- [x] Measure constraint adherence, validation-warning rate and added latency across top-k values
+- [x] Record results and finalize this checklist
+
+Live results (2026-12-16, real EmbeddingGemma :8100 + Gemma 4 E2B :8101, 101-chunk
+Qdrant collection):
+
+- **Golden-set retrieval (8 queries):** hit-rate@1/@3/@5/@10 = **1.0**; the expected
+  chunk was ranked #1 every time (precision@1 = 1.0). Mean embed 3.12s, mean
+  Qdrant search 0.027s.
+- **End-to-end (sample screenplay, 4 scenes):** full analysis 66s; k=5 baseline
+  produced **14 shots** (4/3/3/4), **0 rejected**, **0 validation warnings**,
+  100% lens/camera-movement/angle constraint adherence. Retrieval 3.5–3.6s per
+  scene; shot generation 48.8–68.2s per scene.
+- **Top-k sweep (scene 1, k=1/3/5/10):** all runs produced 4 shots with 0
+  warnings and identical shot-type coverage; generation time 77–88s (dominated
+  by LLM variance, not k); retrieval 4.8–6.2s regardless of k (the embedding
+  call is fixed cost, Qdrant search is ~27ms).
+- **Decision:** keep `RAG_RETRIEVAL_TOP_K=5` — broader context at negligible
+  marginal cost; no measurable quality or latency gain from larger k.
 
 ---
 
@@ -298,15 +315,15 @@ Build UI only after backend is stable. Prioritize core workflow over polish.
 
 The backend is ready for frontend when it can:
 
-1. [ ] Ingest a screenplay document locally (PDF/DOCX/TXT)
-2. [ ] Extract and persist screenplay text
-3. [ ] Detect and persist scenes
-4. [ ] Produce structured scene understanding (characters, actions, dialogue, context)
-5. [ ] Generate a constraint-aware shot list augmented with RAG knowledge
-6. [ ] Validate and persist shots safely
-7. [ ] Allow shot data to be edited and approved through APIs
-8. [ ] Run without requiring a hosted AI provider
-9. [ ] Be tested module by module
+1. [x] Ingest a screenplay document locally (PDF/DOCX/TXT)
+2. [x] Extract and persist screenplay text
+3. [x] Detect and persist scenes
+4. [x] Produce structured scene understanding (characters, actions, dialogue, context)
+5. [x] Generate a constraint-aware shot list augmented with RAG knowledge
+6. [x] Validate and persist shots safely
+7. [x] Allow shot data to be edited and approved through APIs
+8. [x] Run without requiring a hosted AI provider
+9. [x] Be tested module by module
 
 ---
 

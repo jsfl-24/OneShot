@@ -1,8 +1,8 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-16
-> Current phase: **Phase 6 - Cinematic Knowledge / RAG - M6.1-M6.4 DONE (offline verified)**
-> Next: **M6.5 - live evaluation with LiteRT services**
+> Current phase: **Phase 6 - Cinematic Knowledge / RAG - COMPLETE (M6.1-M6.5 verified live)**
+> Next: **Phase 7 - Storyboard Generation**
 
 This file is a temporary, living log of project development status. It is
 updated after each phase milestone and whenever a significant issue or
@@ -20,7 +20,7 @@ we actually stand and what went wrong along the way.
 | 3 | Structured Scene Understanding | DONE | LLM detection + typo tolerance, validated analysis, full pipeline, UI buttons, migration, tests |
 | 4 | Scene to Shot Segmentation | DONE | Shot + ProductionConstraints models, generator, validation, continuity, constraint merge, endpoints, pipeline hook, tests |
 | 5 | Shot Editing and Validation | DONE | PATCH/DELETE/reorder/approve, draft renumbering, continuity rebuild, 22 new tests |
-| 6 | Cinematic Knowledge / RAG | IN PROGRESS | M6.1-M6.4 done: LiteRT-only embeddings, 101-chunk corpus, Qdrant local store, idempotent ingest, retrieval layer + strict pipeline integration with prompt augmentation; M6.5 live evaluation pending |
+| 6 | Cinematic Knowledge / RAG | DONE | M6.1-M6.5 complete: LiteRT-only embeddings, 101-chunk corpus, Qdrant local store, idempotent ingest, retrieval layer + strict pipeline integration with prompt augmentation; live evaluation: golden hit-rate 1.0, k=5 baseline 14 shots / 0 rejections / 0 warnings / 100% constraint adherence |
 | 7 | Storyboard Generation | NOT STARTED | — |
 | 8 | Frontend | NOT STARTED | — |
 
@@ -187,8 +187,14 @@ M6.2 — Knowledge schema, seed corpus, Qdrant store, ingest (DONE, approved):
   ingest take ~12 minutes; `RAG_EMBED_CONCURRENCY` cannot speed it up because
   the LiteRT service serializes requests.
 
-M6.3–M6.5: see `docs/plan.md` Phase 6 milestones (retrieval, strict pipeline
-integration, evaluation).
+M6.3–M6.5 (done 2026-12-16): see `docs/plan.md` Phase 6 milestones. Live
+evaluation with real LiteRT services on `sample_screenplay.txt`:
+golden-set hit-rate@k = 1.0 for k=1/3/5/10 (expected chunk ranked #1 every
+time); k=5 baseline generated 14 shots across 4 scenes with 0 rejections,
+0 validation warnings, 100% constraint adherence (lens/movement/angle);
+retrieval 3.5–3.6s per scene, generation 48.8–68.2s per scene. Top-k sweep
+on scene 1 (k=1/3/5/10) produced identical shot coverage and 0 warnings;
+default stays `RAG_RETRIEVAL_TOP_K=5` (embedding cost is fixed, search 27ms).
 
 ---
 ## Issues & Decisions Log
@@ -231,7 +237,8 @@ integration, evaluation).
 | 2026-11-04 | 6 | rag/store | qdrant-client 1.20 local mode: deleting and recreating a collection on Windows silently reuses the old vectors (`could not broadcast input array from shape (768,) into shape (8,)`), corrupting the collection | Reproduced in isolation. Root cause: `delete_collection()` does not release the collection's SQLite handle, so the folder cannot be removed and a same-name recreate picks up stale data. Fix in `_recreate_collection`: `gc.collect()` then `shutil.rmtree(<storage>/collection/<name>)` before `create_collection`; verified with a close/delete/reopen/upsert script. |
 | 2026-11-04 | 6 | rag | Corpus ingestion must never destroy the current collection on a failed embedding call | Reordered `ingest_corpus`: `--force` (and dimension-mismatch rebuilds) defer the destructive recreate until after every vector is embedded and dimension-checked. Regression test `test_force_rebuild_preserves_data_until_vectors_validate`. |
 | 2026-12-16 | 6 | rag/store | `QdrantClient.search` was removed in qdrant-client 1.20 (AttributeError) | `QdrantStore.search` now uses `query_points` and maps `response.points` to payloads; verified against a real local Qdrant folder in the offline golden-set test. |
-| 2026-12-16 | 6 | rag | M6.3/M6.4: retrieval was not wired into shot generation; strict mandatory-RAG policy requires no fallback | Added `rag/retrieval.py` (`build_query_text`, `retrieve_knowledge`, `RetrievalError`), `rag/evaluation.py` (`hit_rate`/`precision@k`), `RAG_RETRIEVAL_TOP_K=5`, `RAG_QUERY_MAX_LENGTH=1000`. `shot_service.generate_shots_for_scene` retrieves before generation and turns any failure into a 502 (no LLM call, nothing persisted); `shot_generator` injects formatted chunks into `SHOT_GENERATION_PROMPT` via `{knowledge_text}`; batch SSE reports a `retrieving_knowledge` step. Tests: retrieval unit tests, prompt-augmentation + failure API tests, offline golden-set test with deterministic stub vectors. Suite **218 passed**, ruff clean. Live M6.5 evaluation (real LiteRT services) still pending. |
+| 2026-12-16 | 6 | rag | M6.3/M6.4: retrieval was not wired into shot generation; strict mandatory-RAG policy requires no fallback | Added `rag/retrieval.py` (`build_query_text`, `retrieve_knowledge`, `RetrievalError`), `rag/evaluation.py` (`hit_rate`/`precision@k`), `RAG_RETRIEVAL_TOP_K=5`, `RAG_QUERY_MAX_LENGTH=1000`. `shot_service.generate_shots_for_scene` retrieves before generation and turns any failure into a 502 (no LLM call, nothing persisted); `shot_generator` injects formatted chunks into `SHOT_GENERATION_PROMPT` via `{knowledge_text}`; batch SSE reports a `retrieving_knowledge` step. Tests: retrieval unit tests, prompt-augmentation + failure API tests, offline golden-set test with deterministic stub vectors. Suite **218 passed**, ruff clean. |
+| 2026-12-16 | 6 | evaluation | M6.5 live evaluation (real EmbeddingGemma :8100 + Gemma 4 E2B :8101, seeded 101-chunk Qdrant store) | Golden-set retrieval (8 queries): hit-rate@1/@3/@5/@10 = 1.0 (expected chunk rank #1 every time, precision@1 = 1.0); mean embed 3.12s, search 0.027s. Full pipeline on `sample_screenplay.txt`: 4 scenes analyzed in 66s. k=5 baseline: 14 shots (4/3/3/4), 0 rejections, 0 soft warnings, 100% lens/movement/angle adherence; retrieval 3.5–3.6s, generation 48.8–68.2s per scene. Top-k sweep (scene 1, k=1/3/5/10): all 4 shots, 0 warnings, same shot-type coverage, generation 77–88s (LLM variance, no k trend), retrieval 4.8–6.2s. Decision: keep default k=5. Phase 6 marked COMPLETE. |
 
 ---
 
@@ -240,7 +247,7 @@ integration, evaluation).
 | Blocker | Blocks | Notes |
 |---------|--------|-------|
 | Qdrant local folder is single-process | Phase 6 (M6.2+) | Local-file mode holds an exclusive lock on `data/qdrant`; a second process gets a clear `VectorStoreError`. Use HTTP mode for concurrent processes. |
-| LiteRT LLM/embedding services (`:8101`/`:8100`) not running | M6.5 | Needed for live end-to-end evaluation of the now-wired strict RAG pipeline; offline tests use stub vectors. |
+| LiteRT services (`:8100`/`:8101`) must be running for live evaluation | M6.5 | Resolved 2026-12-16: services were started and the live evaluation ran end-to-end (golden hit-rate 1.0, 0 warnings). Offline suite uses stub vectors and does not require services. |
 
 ---
 
@@ -250,6 +257,7 @@ integration, evaluation).
 - Test command: `uv run pytest`
 - Lint command: `uv run ruff check src tests`
 - Latest run: **218 passed**, 2 warnings (deprecation), ruff clean (2026-12-16)
+- M6.5 live check (2026-12-16): golden-set hit-rate@k = 1.0 for k=1/3/5/10; k=5 end-to-end on `sample_screenplay.txt`: 4 scenes, 14 shots, 0 rejected, 0 validation warnings, 100% constraint adherence; retrieval 3.5–3.6s/scene, generation 48.8–68.2s/scene; top-k sweep (k=1/3/5/10) produced identical shot coverage — default `RAG_RETRIEVAL_TOP_K=5` kept.
 - Provider: **LiteRT only** — Gemma 4 E2B (`gemma-4-E2B-it`) via `litert_llm_service` on `:8101`, EmbeddingGemma 300M (`embeddinggemma-300m`, 768-dim, pinned) via `embeddinggemma-service` on `:8100`. No alternative providers.
 - M6.1 live check (2026-11-03): `rag.embed_text` returned 768-dim unit-norm vectors (7.2s first call, 13.7s for a 2-item batch); `llm.generate` replied in 4.0s.
 - M6.2 live ingest (2026-11-04), local Qdrant file store: first run `chunks=101 embedded=101 upserted=101 skipped=0`; second run in a **separate process** `embedded=0 upserted=0 skipped=101`; final collection `oneshot_knowledge` holds 101 points at 768 dims, every payload carries `embedding_signature=litert/embeddinggemma-300m` and `corpus_sha=b3e44066…`; `data/qdrant` is 0.81 MB (3 files).

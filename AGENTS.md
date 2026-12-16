@@ -20,7 +20,11 @@
   - **M6.4 — Strict pipeline integration (done):** shot generation retrieves
     cinematic knowledge before the LLM call, augments the prompt, and aborts
     with 502 on retrieval failure (no non-RAG fallback; single + SSE batch).
-  - **M6.5 — Live evaluation with LiteRT services is next.**
+  - **M6.5 — Live evaluation (done 2026-12-16):** real LiteRT services on
+    `sample_screenplay.txt`: golden-set hit-rate@k = 1.0, k=5 baseline 14 shots
+    with 0 rejections / 0 validation warnings / 100% constraint adherence;
+    `RAG_RETRIEVAL_TOP_K=5` kept. Phase 6 is complete; next is **Phase 7 —
+    Storyboard Generation**.
 - **LiteRT-only architecture** (no third-party hosted AI):
   - LLM: Gemma 4 E2B via `litert_llm_service` on `:8101`.
   - Embeddings: EmbeddingGemma 300M via `embeddinggemma-service` on `:8100`,
