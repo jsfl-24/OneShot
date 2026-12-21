@@ -4,9 +4,11 @@ Owns the shot-generation flow: constraint merging, LLM call, validation,
 persistence, and automatic continuity links between adjacent shots.
 """
 
+import re
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, select
 
 from oneshot.ai.shot_generator import generate_shots
@@ -29,7 +31,7 @@ from oneshot.schemas import (
 from oneshot.schemas import (
     Shot as ShotSchema,
 )
-from oneshot.services import scene_service
+from oneshot.services import replacement, scene_service
 from oneshot.services.errors import ConflictError, InvalidDataError, NotFoundError
 
 _EMPTY_CHARACTERS: list[str] = []
@@ -52,7 +54,8 @@ def get_shot_schema(shot_id: int, session: Session) -> ShotSchema | None:
 
 def list_shots(scene_id: int, session: Session) -> list[Shot]:
     statement = (
-        select(Shot).where(Shot.scene_id == scene_id).order_by(Shot.shot_number)
+        select(Shot).where(Shot.scene_id == scene_id).order_by(Shot.shot_number, Shot.id)
+        .execution_options(populate_existing=True)
     )
     return list(session.exec(statement).all())
 
@@ -134,7 +137,7 @@ def effective_constraints(
 # --- Validation ---
 
 def validate_shot(
-    ai_shot: AIShotData, scene: Scene, constraints: dict
+    ai_shot: AIShotData, scene: Scene, constraints: dict, *, include_values: bool = True
 ) -> tuple[list[str], list[str]]:
     """Return (hard errors, soft warnings). Hard errors exclude the shot (reported, never silent)."""
     errors: list[str] = []
@@ -145,12 +148,16 @@ def validate_shot(
 
     available = constraints.get("available_lenses")
     if available and ai_shot.lens not in available:
-        errors.append(f"lens {ai_shot.lens!r} not in available lenses {available}")
+        errors.append(
+            f"lens {ai_shot.lens!r} not in available lenses {available}"
+            if include_values else "unavailable lens"
+        )
 
     movements = constraints.get("camera_movement_allowed")
     if movements and ai_shot.camera_movement.value not in movements:
         errors.append(
             f"camera movement {ai_shot.camera_movement.value!r} not allowed {movements}"
+            if include_values else "disallowed camera movement"
         )
 
     if ai_shot.camera_angle == CameraAngle.HIGH_ANGLE and not constraints.get(
@@ -204,6 +211,8 @@ def build_continuity_links(shots: list[Shot], scene_number: int) -> None:
     ordered = sorted(shots, key=lambda s: s.shot_number)
     for index in range(1, len(ordered)):
         prev, current = ordered[index - 1], ordered[index]
+        if current.status == "approved":
+            continue
         shared = set(prev.characters or _EMPTY_CHARACTERS) & set(
             current.characters or _EMPTY_CHARACTERS
         )
@@ -292,7 +301,44 @@ def _to_db(ai_shot: AIShotData, scene_id: int) -> Shot:
         continuity_notes=ai_shot.continuity_notes,
         director_notes=ai_shot.director_notes,
         status="draft",
+        manually_edited=False,
     )
+
+
+def replacement_preview(
+    session: Session, *, scene_id: int | None = None, screenplay_id: int | None = None
+) -> dict:
+    state = replacement.capture(session, scene_id=scene_id, screenplay_id=screenplay_id)
+    return {"snapshot_id": state.snapshot_id, "scenes": state.affected}
+
+
+def check_batch_replacement(
+    session: Session, screenplay_id: int, confirmed_snapshot_id: str | None
+) -> dict[int, str]:
+    state = replacement.capture(session, screenplay_id=screenplay_id)
+    state.confirm(confirmed_snapshot_id)
+    return state.by_scene
+
+
+def _generation_inputs(
+    session: Session, scene_id: int, constraints: ProductionConstraints | None, expected: str | None
+) -> tuple[Scene, list[Shot], dict, dict]:
+    scene = session.get(Scene, scene_id, populate_existing=True)
+    stale = f"Scene {scene_id} changed. Refresh the replacement preview before retrying."
+    if scene is None:
+        if expected is not None:
+            raise ConflictError(stale)
+        raise NotFoundError(f"Scene {scene_id} not found")
+
+    shots = list_shots(scene_id, session)
+    if expected is not None and replacement.scene_digest(scene, shots) != expected:
+        raise ConflictError(stale)
+    effective = effective_constraints(session, scene.project_id, scene.id)
+    if constraints is not None:
+        effective.update(constraints.model_dump(exclude_none=True))
+    payload = scene_service.to_dict(scene)
+    payload["context"] = build_scene_context(session, scene)
+    return scene, shots, effective, payload
 
 
 async def generate_shots_for_scene(
@@ -302,81 +348,99 @@ async def generate_shots_for_scene(
     provider: str | None = None,
     model: str | None = None,
     replace_existing: bool = False,
+    *,
+    confirmed_snapshot_id: str | None = None,
+    expected_scene: str | None = None,
 ) -> ShotListResponse:
-    """Generate, validate, and persist shots for one scene. Approved shots are never deleted."""
-    scene = session.get(Scene, scene_id)
-    if scene is None:
-        raise NotFoundError(f"Scene {scene_id} not found")
+    """Validate in memory, then recheck and replace drafts in one short transaction."""
+    if replace_existing and expected_scene is None:
+        state = replacement.capture(session, scene_id=scene_id)
+        state.confirm(confirmed_snapshot_id)
+        expected_scene = state.by_scene[scene_id]
 
-    existing = list_shots(scene_id, session)
+    scene, existing, effective, payload = _generation_inputs(
+        session, scene_id, constraints, expected_scene
+    )
     if existing and not replace_existing:
         raise ConflictError(
             f"Scene {scene_id} already has {len(existing)} shot(s); "
             "pass replace_existing=true to regenerate"
         )
+    replacing = any(s.status != "approved" for s in existing)
+    snapshot = replacement.scene_digest(scene, existing)
 
-    approved = [s for s in existing if s.status == "approved"]
-    drafts = [s for s in existing if s.status != "approved"]
-    if replace_existing and drafts:
-        for shot in drafts:
-            session.delete(shot)
-    session.flush()
-
-    effective = effective_constraints(session, scene.project_id, scene_id)
-    if constraints is not None:
-        effective.update(
-            {
-                key: value
-                for key, value in constraints.model_dump().items()
-                if value is not None
-            }
-        )
-
-    # Retrieve cinematic knowledge (Phase 6.4: strict integration, no fallback)
     try:
         knowledge_chunks = await retrieve_knowledge(scene_id, session)
     except RetrievalError as exc:
-        # Abort generation - retrieval is mandatory, never degrade to non-RAG
         raise ValueError(f"Cinematic knowledge retrieval failed for scene {scene_id}: {exc}") from exc
 
-    payload = scene_service.to_dict(scene)
-    payload["context"] = build_scene_context(session, scene)
-    generated = await generate_shots(
-        payload, effective, provider=provider, model=model, knowledge_chunks=knowledge_chunks
-    )
+    try:
+        generated = await generate_shots(
+            payload, effective, provider=provider, model=model, knowledge_chunks=knowledge_chunks
+        )
+    except ValueError as exc:
+        # The parser can include raw model output. Only expose the candidate number.
+        candidate = re.match(r"Shot ([0-9]+) ", str(exc))
+        label = f"Shot {candidate[1]}" if candidate else "shot list"
+        raise ValueError(f"Scene {scene_id}: invalid generated {label}") from exc
 
+    if replacing and not generated:
+        raise ValueError(f"Scene {scene_id}: empty replacement shot list")
     warnings: list[str] = []
     new_shots: list[Shot] = []
+    rejected: list[str] = []
     for index, ai_shot in enumerate(generated, start=1):
-        hard_errors, soft = validate_shot(ai_shot, scene, effective)
+        hard_errors, soft = validate_shot(ai_shot, scene, effective, include_values=not replacing)
+        candidate = _to_db(ai_shot, scene_id)
+        if replacing:
+            hard_errors.extend(_structural_errors(candidate))
         if hard_errors:
-            # Surface, never silently discard: report why the shot was rejected.
-            warnings.append(f"Shot {index} rejected: {'; '.join(hard_errors)}")
+            rejected.append(f"Shot {index} rejected: {'; '.join(hard_errors)}")
+            warnings.append(rejected[-1])
             continue
         warnings.extend(f"Shot {index}: {message}" for message in soft)
-        new_shots.append(_to_db(ai_shot, scene_id))
+        new_shots.append(candidate)
+    if replacing and rejected:
+        raise ValueError(f"Scene {scene_id}: replacement failed validation for {', '.join(rejected)}")
 
-    first_number = max((s.shot_number for s in approved), default=0)
-    for number, shot in enumerate(new_shots, start=first_number + 1):
-        shot.shot_number = number
-    for shot in new_shots:
-        session.add(shot)
-    session.flush()
+    # End the read transaction and expire cached rows before reserving SQLite's writer.
+    session.rollback()
+    try:
+        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        current, shots, latest_constraints, latest_payload = _generation_inputs(
+            session, scene_id, constraints, snapshot
+        )
+        if latest_constraints != effective or latest_payload != payload:
+            raise ConflictError(f"Scene {scene_id} inputs changed. Refresh and retry.")
 
-    ordered = list(approved) + list(new_shots)
-    ordered.sort(key=lambda s: s.shot_number)
-    build_continuity_links(ordered, scene.scene_number)
-    session.commit()
-    for shot in ordered:
-        session.refresh(shot)
+        approved = [s for s in shots if s.status == "approved"]
+        for shot in shots:
+            if shot.status != "approved":
+                session.delete(shot)
+        session.flush()
+        first_number = max((s.shot_number for s in approved), default=0)
+        for number, shot in enumerate(new_shots, start=first_number + 1):
+            shot.shot_number = number
+            session.add(shot)
 
-    return ShotListResponse(
-        shots=[to_schema(shot, scene.scene_number) for shot in ordered],
-        scene_id=scene.id,
-        scene_number=scene.scene_number,
-        scene_heading=scene.heading,
-        warnings=warnings,
-    )
+        ordered = approved + new_shots
+        build_continuity_links(ordered, current.scene_number)
+        session.flush()
+        result = ShotListResponse(
+            shots=[to_schema(shot, current.scene_number) for shot in ordered],
+            scene_id=current.id,
+            scene_number=current.scene_number,
+            scene_heading=current.heading,
+            warnings=warnings,
+        )
+        session.commit()
+        return result
+    except SQLAlchemyError as exc:
+        session.rollback()
+        raise RuntimeError(f"Scene {scene_id}: unable to save the shot plan") from exc
+    except Exception:
+        session.rollback()
+        raise
 
 
 async def generate_shots_for_screenplay(
@@ -387,35 +451,52 @@ async def generate_shots_for_screenplay(
     model: str | None = None,
     replace_existing: bool = False,
     on_progress: Callable[[dict], Awaitable[None]] | None = None,
+    *,
+    confirmed_snapshot_id: str | None = None,
+    checked_scenes: dict[int, str] | None = None,
 ) -> list[ShotListResponse]:
-    """Generate shots for every scene in a screenplay. Returns per-scene plan results."""
-    scenes = scene_service.list_scenes(screenplay_id, session)
-    total = max(len(scenes), 1)
+    """Preflight all scenes once. Earlier successful scene commits survive a later failure."""
+    if replace_existing and checked_scenes is None:
+        checked_scenes = check_batch_replacement(session, screenplay_id, confirmed_snapshot_id)
+    pending: list[tuple[int, str | None]]
+    if checked_scenes is None:
+        pending = [(s.id, None) for s in scene_service.list_scenes(screenplay_id, session)]
+    else:
+        pending = list(checked_scenes.items())
+    total = len(pending)
     results: list[ShotListResponse] = []
-    for index, scene in enumerate(scenes, start=1):
+    for index, (scene_id, expected) in enumerate(pending, start=1):
         if on_progress is not None:
             await on_progress(
                 {
                     "step": "retrieving_knowledge",
                     "percent": int((index - 1) / total * 100),
-                    "detail": f"Retrieving cinematic knowledge for scene {scene.scene_number}/{total}",
+                    "detail": f"Retrieving cinematic knowledge for scene {index}/{total}",
                 }
             )
-        result = await generate_shots_for_scene(
-            session,
-            scene.id,
-            constraints=constraints,
-            provider=provider,
-            model=model,
-            replace_existing=replace_existing,
-        )
+        try:
+            result = await generate_shots_for_scene(
+                session,
+                scene_id,
+                constraints=constraints,
+                provider=provider,
+                model=model,
+                replace_existing=replace_existing,
+                expected_scene=expected,
+            )
+        except (ValueError, RuntimeError):
+            raise  # Scene-specific validation, conflict, retrieval or persistence error.
+        except Exception as exc:
+            if on_progress is None:
+                raise  # Preserve HTTP mappings, including provider timeouts.
+            raise RuntimeError(f"Scene {scene_id}: shot generation failed") from exc
         results.append(result)
         if on_progress is not None:
             await on_progress(
                 {
                     "step": "generating_shots",
                     "percent": int(index / total * 100),
-                    "detail": f"Generating shots for scene {scene.scene_number}/{total}",
+                    "detail": f"Generating shots for scene {index}/{total}",
                 }
             )
     return results
@@ -423,7 +504,7 @@ async def generate_shots_for_screenplay(
 
 # --- Editing, deletion, reordering, approval ---
 
-_AUTO_CONTINUITY_MARKER = "[auto]"
+_AUTO_CONTINUITY_MARKER = "[auto] Continuity from "
 
 
 def _structural_errors(shot: Shot) -> list[str]:
@@ -463,10 +544,8 @@ def _constraint_errors(shot: Shot, scene: Scene, session: Session) -> list[str]:
 def _strip_auto_continuity(shot: Shot) -> None:
     """Remove previously generated ``[auto]`` notes before rebuilding them."""
     notes = shot.continuity_notes or ""
-    marker = notes.find(_AUTO_CONTINUITY_MARKER)
-    if marker != -1:
-        notes = notes[:marker]
-    shot.continuity_notes = notes.strip() or None
+    lines = [line for line in notes.splitlines() if not line.startswith(_AUTO_CONTINUITY_MARKER)]
+    shot.continuity_notes = "\n".join(lines).strip() or None
 
 
 def _scene_for_shot(shot: Shot, session: Session) -> Scene:
@@ -478,11 +557,12 @@ def _scene_for_shot(shot: Shot, session: Session) -> Scene:
 
 def _rebuild_scene_continuity(shots: list[Shot], scene: Scene, session: Session) -> None:
     """Strip stale auto notes, rebuild them in shot order, and renumber refs implicitly."""
-    for shot in shots:
+    drafts = [shot for shot in shots if shot.status != "approved"]
+    for shot in drafts:
         _strip_auto_continuity(shot)
     ordered = sorted(shots, key=lambda s: s.shot_number)
     build_continuity_links(ordered, scene.scene_number)
-    for shot in shots:
+    for shot in drafts:
         shot.updated_at = datetime.now(UTC)
         session.add(shot)
 
@@ -513,6 +593,11 @@ def update_shot(
 
     changes = data.model_dump(exclude_unset=True)
     changes.pop("status", None)  # approval is a separate, validated operation
+    changes = {key: value for key, value in changes.items() if getattr(shot, key) != value}
+    nullable = {"dialogue", "director_notes", "continuity_notes"}
+    for key, value in changes.items():
+        if value is None and key not in nullable:
+            raise InvalidDataError(f"{key} cannot be null")
     if not changes:
         scene = _scene_for_shot(shot, session)
         return to_schema(shot, scene.scene_number)
@@ -533,6 +618,8 @@ def update_shot(
             f"Shot {shot_id} violates production constraints: {'; '.join(conflict)}"
         )
 
+    shot.manually_edited = True
+    shot.status = "draft"
     shot.updated_at = datetime.now(UTC)
     session.add(shot)
     session.commit()
@@ -584,15 +671,19 @@ def reorder_shots(shot_id: int, shot_ids: list[int], session: Session) -> list[S
             raise InvalidDataError("approved shots cannot be reordered")
         ordered.append(candidate)
 
-    draft_ids = {shot.id for shot in all_shots if shot.status != "approved"}
-    if {shot.id for shot in ordered} != draft_ids:
+    draft_ids = [shot.id for shot in all_shots if shot.status != "approved"]
+    if set(shot_ids) != set(draft_ids):
         raise InvalidDataError(
             f"shot_ids must contain every draft shot of scene {anchor.scene_id} exactly once"
         )
 
+    if shot_ids == draft_ids:
+        return [to_schema(shot, scene.scene_number) for shot in all_shots]
     approved = [shot for shot in all_shots if shot.status == "approved"]
     next_number = max((shot.shot_number for shot in approved), default=0) + 1
     for offset, shot in enumerate(ordered):
+        if shot.id != draft_ids[offset]:
+            shot.manually_edited = True
         shot.shot_number = next_number + offset
 
     _rebuild_scene_continuity(all_shots, scene, session)

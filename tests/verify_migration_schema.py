@@ -1,0 +1,53 @@
+"""Read-only schema check for the two supported M6.6 SQLite baselines."""
+
+import sqlite3
+import sys
+from contextlib import closing
+from pathlib import Path
+
+PRIOR = "4e619e382aba"
+CURRENT = "2c15da0d7f80"
+SCHEMA = Path(__file__).parent / "fixtures" / f"schema_{PRIOR}.sql"
+
+
+def _signature(db):
+    objects = db.execute(
+        "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"
+    )
+    result = {}
+    for kind, name, ddl in objects:
+        if (kind, name) == ("table", "alembic_version"):
+            continue
+        if kind == "table":
+            # Column order differs between create_all and ALTER TABLE ADD COLUMN.
+            columns = db.execute("SELECT * FROM pragma_table_xinfo(?)", (name,))
+            keys = db.execute("SELECT * FROM pragma_foreign_key_list(?)", (name,))
+            indexes = db.execute("SELECT * FROM pragma_index_list(?)", (name,))
+            result[kind, name] = (
+                sorted(row[1:] for row in columns),
+                sorted(row[1:] for row in keys),
+                sorted(row[1:] for row in indexes),
+            )
+            # No CHECK constraints are present in either supported schema.
+            if "CHECK" in ddl.upper():
+                raise ValueError(f"Unexpected CHECK constraint on {name}")
+        else:
+            result[kind, name] = " ".join(ddl.split())
+    return result
+
+
+def verify(path, revision):
+    if revision not in (PRIOR, CURRENT):
+        raise ValueError("Unsupported revision")
+    with closing(sqlite3.connect(":memory:")) as expected:
+        expected.executescript(SCHEMA.read_text(encoding="utf-8"))
+        if revision == CURRENT:
+            expected.execute("ALTER TABLE shots ADD COLUMN manually_edited BOOLEAN")
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as actual:
+            if _signature(actual) != _signature(expected):
+                raise ValueError(f"Schema mismatch for {revision}. Stop before stamping.")
+
+
+if __name__ == "__main__":
+    verify(Path(sys.argv[1]), sys.argv[2])
+    print(f"SQLite schema matches {sys.argv[2]}. No changes made.")

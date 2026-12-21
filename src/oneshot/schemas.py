@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 # --- Enums ---
 
@@ -195,15 +195,43 @@ class ShotListResponse(BaseModel):
     warnings: list[str] = []
 
 
-class ShotGenerateRequest(BaseModel):
+class ReplacementPreviewRequest(BaseModel, extra="forbid"):
+    scene_id: int | None = None
+    screenplay_id: int | None = None
+
+    @model_validator(mode="after")
+    def require_one_target(self):
+        if (self.scene_id is None) == (self.screenplay_id is None):
+            raise ValueError("Specify exactly one of scene_id and screenplay_id")
+        return self
+
+
+class ReplacementScene(BaseModel):
     scene_id: int
-    constraints: ProductionConstraints | None = None
-    replace_existing: bool = False
+    scene_number: int
+    edited_count: int
+    unknown_count: int
+
+
+class ReplacementPreview(BaseModel):
+    snapshot_id: str
+    scenes: list[ReplacementScene]
 
 
 class ShotBatchGenerateRequest(BaseModel):
     constraints: ProductionConstraints | None = None
     replace_existing: bool = False
+    confirmed_snapshot_id: str | None = None
+
+    @model_validator(mode="after")
+    def require_replacement_for_confirmation(self):
+        if self.confirmed_snapshot_id is not None and not self.replace_existing:
+            raise ValueError("Confirmation requires replace_existing=true")
+        return self
+
+
+class ShotGenerateRequest(ShotBatchGenerateRequest):
+    scene_id: int
 
 
 class ShotReorderRequest(BaseModel):

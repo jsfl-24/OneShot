@@ -311,6 +311,18 @@
     <div class="activity-empty" id="activity-empty">Activity will appear here.</div>
   </aside>
 
+  <dialog id="replacement-dialog" class="constraints-dialog" aria-labelledby="replacement-title" aria-describedby="replacement-note">
+    <div class="cd-head">
+      <h2 class="cd-title" id="replacement-title">Replace existing drafts?</h2>
+      <p id="replacement-note">Generating shots will replace all drafts in the selection, including the drafts listed below. Approved shots will stay unchanged.</p>
+    </div>
+    <ul id="replacement-scenes" tabindex="0" aria-label="Drafts at risk"></ul>
+    <form method="dialog" class="cd-footer">
+      <button class="btn ghost" value="cancel" autofocus>Cancel</button>
+      <button class="btn ghost" value="replace">Replace drafts</button>
+    </form>
+  </dialog>
+
   <dialog id="constraints-dialog" class="constraints-dialog" aria-labelledby="cd-title">
     <div class="cd-head">
       <h2 class="cd-title" id="cd-title">Constraints</h2>

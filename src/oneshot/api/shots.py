@@ -8,6 +8,8 @@ from fastapi import APIRouter, HTTPException
 from oneshot.api.deps import DbSession
 from oneshot.api.errors import http_error
 from oneshot.schemas import (
+    ReplacementPreview,
+    ReplacementPreviewRequest,
     Shot,
     ShotGenerateRequest,
     ShotListResponse,
@@ -24,6 +26,15 @@ from oneshot.services.errors import (
 router = APIRouter(prefix="/shots", tags=["shots"])
 
 
+@router.post("/replacement-preview", response_model=ReplacementPreview)
+def replacement_preview(payload: ReplacementPreviewRequest, session: DbSession):
+    """Summarize drafts that require confirmation without starting generation."""
+    try:
+        return shot_service.replacement_preview(session, **payload.model_dump())
+    except NotFoundError as exc:
+        raise http_error(exc)
+
+
 @router.post("/generate", response_model=ShotListResponse)
 async def generate_shots(
     payload: ShotGenerateRequest,
@@ -38,6 +49,7 @@ async def generate_shots(
             constraints=payload.constraints,
             provider=provider,
             replace_existing=payload.replace_existing,
+            confirmed_snapshot_id=payload.confirmed_snapshot_id,
         )
     except (NotFoundError, ConflictError, ValueError, RuntimeError, httpx.RequestError, httpx.HTTPStatusError) as exc:
         raise http_error(exc)

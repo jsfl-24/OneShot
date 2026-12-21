@@ -6,7 +6,7 @@ build/
 .venv/
 venv/
 .env
-.env.example
+*.db.bak*
 *.db
 *.sqlite
 uploads/

@@ -30,6 +30,8 @@
     shotsLoading: false,
     pipelineInProgress: false,
     shotGenerationInProgress: false,
+    preparingGeneration: false,
+    selectionVersion: 0,
     activeShotSceneId: null,
     shotEditingId: null,
     shotActionInProgress: null,
@@ -414,13 +416,15 @@
     setActionState(els.btnFullPipeline, hasScreenplay && !state.pipelineInProgress, pipelineReason);
     setActionState(els.btnDetect, hasScreenplay && !state.pipelineInProgress, pipelineReason);
 
+    const generationBusy = state.preparingGeneration || state.shotGenerationInProgress ||
+      state.activeShotSceneId != null || state.shotsLoading;
     let generateAllReason = "";
     if (!hasScenes) {
       generateAllReason = "No scenes detected — run the pipeline first.";
-    } else if (state.shotGenerationInProgress || state.shotsLoading) {
+    } else if (generationBusy) {
       generateAllReason = "Generating shots — please wait…";
     }
-    setActionState(els.btnGenerateAll, hasScenes && !state.shotGenerationInProgress && !state.shotsLoading, generateAllReason);
+    setActionState(els.btnGenerateAll, hasScenes && !generationBusy, generateAllReason);
     setActionState(
       els.btnContinueToShots,
       hasScenes,
@@ -428,9 +432,7 @@
     );
 
     for (const button of $$('[data-shot-generate="true"]')) {
-      const sceneId = String(button.dataset.sceneId);
-      const busy = state.shotGenerationInProgress || String(state.activeShotSceneId) === sceneId;
-      setActionState(button, !busy, busy ? "Generating shots — please wait…" : "");
+      setActionState(button, !generationBusy, generationBusy ? "Generating shots — please wait…" : "");
     }
 
     const projectConstraintReason = !hasProject
@@ -937,7 +939,6 @@
     appendShotText(card, "Director notes", shot.director_notes);
 
     // Approved shots are immutable in the UI: no editing, reordering, approval or deletion.
-    if (isApprovedShot(shot)) return card;
 
     const busy = state.shotActionInProgress != null;
     const busyReason = "Another shot action is running…";
@@ -951,6 +952,9 @@
       title: `Edit ${shot.ref || "shot"}`,
     });
     editButton.addEventListener("click", () => startShotEdit(sceneId, shot));
+    actions.append(editButton);
+    card.appendChild(actions);
+    if (isApprovedShot(shot)) return card;
 
     const upButton = shotActionButton("↑ Move up", "move-up", {
       enabled: !busy && draftIndex > 0,
@@ -980,8 +984,7 @@
     });
     deleteButton.addEventListener("click", () => void deleteShot(sceneId, shot));
 
-    actions.append(editButton, upButton, downButton, approveButton, deleteButton);
-    card.appendChild(actions);
+    actions.append(upButton, downButton, approveButton, deleteButton);
     return card;
   }
 
@@ -1009,6 +1012,7 @@
     form.className = "shot-edit-form";
     form.dataset.shotEditForm = String(shot.id);
     form.innerHTML = `
+      ${isApprovedShot(shot) ? "<p>Saving changes returns this shot to draft. Approve it again after review.</p>" : ""}
       <div class="shot-edit-grid">
         <label class="field"><span class="field-label">Shot type</span><select name="shot_type">${shotSelectOptions(SHOT_TYPES, shot.shot_type)}</select></label>
         <label class="field"><span class="field-label">Camera angle</span><select name="camera_angle">${shotSelectOptions(CAMERA_ANGLES, shot.camera_angle)}</select></label>
@@ -1098,7 +1102,7 @@
   }
 
   function startShotEdit(sceneId, shot) {
-    if (isApprovedShot(shot) || state.shotActionInProgress != null) return;
+    if (state.shotActionInProgress != null) return;
     state.shotEditingId = shot.id;
     renderShots(sceneId, sceneShots(sceneId));
   }
@@ -1109,7 +1113,7 @@
   }
 
   async function saveShotEdit(sceneId, shot, form) {
-    if (isApprovedShot(shot) || state.shotActionInProgress != null) return;
+    if (state.shotActionInProgress != null) return;
     const updates = collectShotUpdates(form, shot);
     if (!Object.keys(updates).length) {
       cancelShotEdit(sceneId);
@@ -1130,7 +1134,8 @@
       replaceShotInState(sceneId, data);
       state.shotEditingId = null;
       saved = true;
-      endTask(true, `${data.ref || "Shot"} saved`, undefined, taskId);
+      const message = isApprovedShot(shot) && !isApprovedShot(data) ? "saved as draft. Review and approve again." : "saved";
+      endTask(true, `${data.ref || "Shot"} ${message}`, undefined, taskId);
     } catch (error) {
       failTask(error, taskId);
     } finally {
@@ -1282,7 +1287,7 @@
       replaceInput.className = "scene-replace";
       replaceInput.setAttribute("aria-label", "Replace existing drafts");
       replaceLabel.append(replaceInput, document.createTextNode(" Replace existing drafts"));
-      generateButton.addEventListener("click", () => void generateShotsForScene(scene, replaceInput));
+      generateButton.addEventListener("click", () => void prepareGeneration(scene, replaceInput.checked, generateButton));
       actions.append(generateButton, replaceLabel);
       details.appendChild(actions);
 
@@ -2030,6 +2035,10 @@
   }
 
   function resetShotState() {
+    state.selectionVersion++;
+    const dialog = $("#replacement-dialog");
+    if (dialog.open) dialog.close("cancel");
+    if (els.constraintsDialog.open) closeConstraintsDialog("cancel");
     state.shotsByScene = {};
     state.shotWarningsByScene = {};
     state.sceneConstraintsLoaded = {};
@@ -2044,16 +2053,59 @@
     renderWarnings(els.shotWarnings, []);
   }
 
-  async function generateShotsForScene(scene, replaceInput) {
-    if (state.shotGenerationInProgress || (state.activeShotSceneId != null && String(state.activeShotSceneId) !== String(scene.id))) return;
-    const replaceExisting = Boolean(replaceInput?.checked);
-    const action = await openConstraintsDialog({ mode: "scene", scene, replaceChecked: replaceExisting });
-    if (action !== "save" && action !== "skip") return;
-    await runSceneGeneration(scene, replaceExisting);
+  function confirmReplacement(scenes) {
+    const dialog = $("#replacement-dialog");
+    const list = $("#replacement-scenes");
+    list.replaceChildren();
+    for (const scene of scenes) {
+      const row = document.createElement("li");
+      row.innerHTML = `<span>Scene <b>${escapeHtml(scene.scene_number)}</b></span>
+        <span><b>${escapeHtml(scene.edited_count)}</b> edited</span>
+        <span><b>${escapeHtml(scene.unknown_count)}</b> unknown history</span>`;
+      list.append(row);
+    }
+    dialog.returnValue = "cancel";
+    dialog.showModal();
+    list.scrollTop = 0;
+    return new Promise((resolve) => {
+      dialog.addEventListener("close", () => resolve(dialog.returnValue === "replace"), { once: true });
+    });
   }
 
-  async function runSceneGeneration(scene, replaceExisting) {
-    if (state.shotGenerationInProgress || (state.activeShotSceneId != null && String(state.activeShotSceneId) !== String(scene.id))) return;
+  async function prepareGeneration(scene, replaceExisting, trigger) {
+    if (state.preparingGeneration || state.shotGenerationInProgress || state.activeShotSceneId != null || state.shotsLoading) return;
+    const screenplay = state.screenplays.find((item) => sameId(item.id, state.selectedScreenplayId));
+    if (!screenplay || !state.scenes.length) return;
+    const selection = state.selectionVersion;
+    const payload = { replace_existing: replaceExisting };
+    state.preparingGeneration = true;
+    refreshActionStates();
+    try {
+      if (replaceExisting) {
+        const scope = scene ? { scene_id: scene.id } : { screenplay_id: screenplay.id };
+        const preview = await api("/shots/replacement-preview", jsonRequest("POST", scope));
+        if (selection !== state.selectionVersion) return;
+        if (!Array.isArray(preview?.scenes) || !preview.snapshot_id) throw new Error("Could not verify drafts. Refresh and try again.");
+        if (preview.scenes.length) {
+          if (!await confirmReplacement(preview.scenes)) return;
+          payload.confirmed_snapshot_id = preview.snapshot_id;
+        }
+      }
+      if (selection !== state.selectionVersion) return;
+      const action = await openConstraintsDialog({ mode: scene ? "scene" : "batch", scene, replaceChecked: replaceExisting });
+      if (selection !== state.selectionVersion || (action !== "save" && action !== "skip")) return;
+      if (scene) await runSceneGeneration(scene, payload, selection);
+      else await runBatchGeneration(screenplay, payload, selection);
+    } catch (error) {
+      if (selection === state.selectionVersion) showError(error.message);
+    } finally {
+      state.preparingGeneration = false;
+      refreshActionStates();
+      if (selection === state.selectionVersion && trigger.isConnected) trigger.focus();
+    }
+  }
+
+  async function runSceneGeneration(scene, payload, selection) {
     const key = String(scene.id);
     state.activeShotSceneId = key;
     state.shotEditingId = null;
@@ -2063,11 +2115,12 @@
       updateTask(10, "Sending scene to the shot generator…", taskId);
       const data = await api(
         "/shots/generate",
-        jsonRequest("POST", {
-          scene_id: scene.id,
-          replace_existing: Boolean(replaceExisting),
-        }),
+        jsonRequest("POST", { scene_id: scene.id, ...payload }),
       );
+      if (selection !== state.selectionVersion) {
+        endTask(true, "Screenplay selection changed", undefined, taskId);
+        return;
+      }
       state.shotsByScene[key] = asArray(data.shots);
       state.shotWarningsByScene[key] = asArray(data.warnings);
       state.shotsLoadedFor = state.selectedScreenplayId;
@@ -2082,20 +2135,7 @@
     }
   }
 
-  async function generateAllShots() {
-    if (state.shotGenerationInProgress) return;
-    const screenplay = state.screenplays.find((item) => sameId(item.id, state.selectedScreenplayId));
-    if (!screenplay || state.scenes.length === 0) return;
-    const replaceExisting = Boolean(els.batchReplace.checked);
-    const action = await openConstraintsDialog({ mode: "batch", replaceChecked: replaceExisting });
-    if (action !== "save" && action !== "skip") return;
-    await runBatchGeneration(replaceExisting);
-  }
-
-  async function runBatchGeneration(replaceExisting) {
-    if (state.shotGenerationInProgress) return;
-    const screenplay = state.screenplays.find((item) => sameId(item.id, state.selectedScreenplayId));
-    if (!screenplay || state.scenes.length === 0) return;
+  async function runBatchGeneration(screenplay, payload, selection) {
     state.shotGenerationInProgress = true;
     state.shotEditingId = null;
     state.shotActionInProgress = null;
@@ -2106,12 +2146,12 @@
       const response = await fetch(`/screenplays/${screenplay.id}/generate-shots-stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ replace_existing: Boolean(replaceExisting) }),
+        body: JSON.stringify(payload),
       });
       await consumeSse(response, {
         onProgress: (data) => updateTask(data.percent ?? null, data.detail || data.step || "", taskId),
         onComplete: (data) => {
-          if (!sameId(state.selectedScreenplayId, screenplay.id)) {
+          if (selection !== state.selectionVersion) {
             endTask(true, "Screenplay selection changed", undefined, taskId);
             completed = true;
             return;
@@ -2134,14 +2174,16 @@
           endTask(true, "Shots generated for all scenes", undefined, taskId);
           completed = true;
         },
-        onError: (message) => {
-          endTask(false, message, undefined, taskId);
-          showError(message);
-        },
       });
-      if (!completed) endTask(true, "Shots generated for all scenes", undefined, taskId);
+      if (!completed) throw new Error("Shot generation ended before completion. Review saved shots before retrying.");
     } catch (error) {
-      failTask(error, taskId);
+      const message = failTask(error, taskId);
+      if (selection === state.selectionVersion) {
+        state.shotGenerationInProgress = false;
+        state.shotsLoadedFor = null;
+        await loadShotsForScenes();
+        if (selection === state.selectionVersion) showError(message);
+      }
     } finally {
       state.shotGenerationInProgress = false;
       refreshActionStates();
@@ -2615,7 +2657,7 @@
   });
   els.resetProjectConstraints.addEventListener("click", () => void resetProjectConstraints());
   els.btnContinueToShots.addEventListener("click", () => goToTab("shots"));
-  els.btnGenerateAll.addEventListener("click", () => void generateAllShots());
+  els.btnGenerateAll.addEventListener("click", () => void prepareGeneration(null, els.batchReplace.checked, els.btnGenerateAll));
   els.cdCancel.addEventListener("click", () => closeConstraintsDialog("cancel"));
   els.cdSkip.addEventListener("click", () => {
     if (state.shotGenerationInProgress) return;

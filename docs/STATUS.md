@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
-> Last updated: 2026-12-16
-> Current phase: **Phase 6 - Cinematic Knowledge / RAG - COMPLETE (M6.1-M6.5 verified live)**
+> Last updated: 2026-12-21
+> Current phase: **Phase 6 complete, including M6.6 backend stabilization**
 > Next: **Phase 7 - Storyboard Generation**
 
 This file is a temporary, living log of project development status. It is
@@ -134,7 +134,20 @@ Implemented:
   constraint conflict (409), approved protection, reorder/continuity, and the
   generate → edit → delete → reorder → approve → retrieve workflow
 
-### Phase 6 — Cinematic Knowledge / RAG (IN PROGRESS)
+### Phase 6 — Cinematic Knowledge / RAG (COMPLETE)
+
+M6.6 — Backend stabilization (2026-12-21)
+
+- Replacements validate before deletion and commit per scene. A changed scene or
+  stale confirmation blocks replacement. Earlier successful scenes stay saved.
+- Saved edits require reapproval. Manual edits, reordered drafts and drafts with
+  unknown history require confirmation. A batch uses one preview for all scenes.
+- [Migration 2c15da0d7f80](MIGRATIONS.md) passed isolated tests and a rehearsal
+  on a backup copy. The approved local database was upgraded. Integrity, schema,
+  Alembic revision, every prior row and NULL legacy markers were verified.
+- The temporary UI passed ad hoc Chrome checks with mocked APIs for cancellation,
+  reapproval, long lists, stale selection and interrupted batches. Live model
+  evaluation was not repeated. The Phase 4 backup remains in prior Git history.
 
 M6.1 — LiteRT standardization + embedding foundation (DONE, approved):
 
@@ -253,10 +266,10 @@ default stays `RAG_RETRIEVAL_TOP_K=5` (embedding cost is fixed, search 27ms).
 
 ## Verification
 
-- Environment: `uv` — symlink `.venv` via `uv sync` (deps from `pyproject.toml`); activate with `uv run`
-- Test command: `uv run pytest`
-- Lint command: `uv run ruff check src tests`
-- Latest run: **218 passed**, 2 warnings (deprecation), ruff clean (2026-12-16)
+- Environment: `uv sync --locked --extra dev`
+- Test command: `uv run --locked --extra dev pytest`
+- Lint command: `uv run --locked --extra dev ruff check src tests`
+- Latest run: **238 passed**, 2 deprecation warnings, Ruff clean (2026-12-21)
 - M6.5 live check (2026-12-16): golden-set hit-rate@k = 1.0 for k=1/3/5/10; k=5 end-to-end on `sample_screenplay.txt`: 4 scenes, 14 shots, 0 rejected, 0 validation warnings, 100% constraint adherence; retrieval 3.5–3.6s/scene, generation 48.8–68.2s/scene; top-k sweep (k=1/3/5/10) produced identical shot coverage — default `RAG_RETRIEVAL_TOP_K=5` kept.
 - Provider: **LiteRT only** — Gemma 4 E2B (`gemma-4-E2B-it`) via `litert_llm_service` on `:8101`, EmbeddingGemma 300M (`embeddinggemma-300m`, 768-dim, pinned) via `embeddinggemma-service` on `:8100`. No alternative providers.
 - M6.1 live check (2026-11-03): `rag.embed_text` returned 768-dim unit-norm vectors (7.2s first call, 13.7s for a 2-item batch); `llm.generate` replied in 4.0s.

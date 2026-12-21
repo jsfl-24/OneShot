@@ -267,6 +267,14 @@ Qdrant collection):
 
 ---
 
+#### M6.6 — Backend stabilization (DONE, 2026-12-21)
+
+- [x] Validate replacements before writing and check for concurrent changes.
+- [x] Track manual edits, protect migrated drafts and require reapproval after changes.
+- [x] Preview protected drafts and confirm once before scene or batch replacement.
+- [x] Rehearse and apply the [SQLite migration](MIGRATIONS.md), verify data and run regression tests.
+- [x] Check the testing harness, update setup guidance and exclude database backups.
+
 ## Phase 7: Storyboard Generation
 
 **Status:** NOT STARTED
@@ -345,6 +353,7 @@ The backend is ready for frontend when it can:
 | `POST /screenplays/{id}/full-pipeline`   | 3     | DONE   |
 | `POST /screenplays/{id}/analyze`         | 3     | DONE   |
 | `POST /shots/generate`                   | 4     | DONE   |
+| `POST /shots/replacement-preview`         | 6.6   | DONE   |
 | `GET /shots/{id}`                        | 4     | DONE   |
 | `GET /scenes/{id}/shots`                 | 4     | DONE   |
 | `PATCH /shots/{id}`                      | 5     | DONE   |

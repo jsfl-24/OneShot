@@ -73,6 +73,8 @@ class Shot(SQLModel, table=True):
     continuity_notes: str | None = None
     director_notes: str | None = None
     status: str = Field(default="draft")
+    # NULL preserves unknown pre-migration history. AI drafts explicitly start False.
+    manually_edited: bool | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 

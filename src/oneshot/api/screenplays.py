@@ -229,6 +229,7 @@ async def generate_shots_for_screenplay(
             constraints=constraints,
             provider=provider,
             replace_existing=replace_existing,
+            confirmed_snapshot_id=payload.confirmed_snapshot_id if payload else None,
         )
     except HTTPException:
         raise
@@ -248,6 +249,16 @@ async def generate_shots_for_screenplay_stream(
         raise HTTPException(status_code=404, detail=f"Screenplay {screenplay_id} not found")
     constraints = payload.constraints if payload else None
     replace_existing = payload.replace_existing if payload else False
+    confirmation = payload.confirmed_snapshot_id if payload else None
+    checked_scenes = None
+    if replace_existing:
+        # Reject stale confirmations before SSE sends HTTP 200.
+        try:
+            checked_scenes = shot_service.check_batch_replacement(
+                session, screenplay_id, confirmation
+            )
+        except ValueError as exc:
+            raise http_error(exc)
 
     async def event_stream():
         queue: asyncio.Queue = asyncio.Queue()
@@ -262,6 +273,8 @@ async def generate_shots_for_screenplay_stream(
                 constraints=constraints,
                 provider=provider,
                 replace_existing=replace_existing,
+                confirmed_snapshot_id=confirmation,
+                checked_scenes=checked_scenes,
                 on_progress=on_progress,
             )
         )

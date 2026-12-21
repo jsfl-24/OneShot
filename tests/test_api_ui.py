@@ -55,6 +55,23 @@ def test_ui_javascript_defines_api_helper(client):
     assert "function api(" in response.text
 
 
+def test_ui_replacement_dialog_and_reapproval(client):
+    html = client.get("/ui").text
+    script = client.get("/ui/app.js").text
+    assert '<dialog id="replacement-dialog"' in html
+    assert 'value="cancel" autofocus' in html
+    assert 'value="replace"' in html
+    for marker in (
+        "/shots/replacement-preview",
+        "scene.edited_count",
+        "scene.unknown_count",
+        "confirmed_snapshot_id",
+        "Saving changes returns this shot to draft",
+        "Shot generation ended before completion",
+    ):
+        assert marker in script
+
+
 def test_ui_javascript_has_project_delete(client):
     response = client.get("/ui/app.js")
     assert response.status_code == 200

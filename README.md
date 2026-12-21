@@ -10,7 +10,7 @@ OneShot is designed for filmmakers who require a robust, structured way to decom
 
 ## System Requirements
 - **OS**: Windows, macOS, or Linux.
-- **Python**: 3.13+
+- **Python**: 3.11+ (development environment uses 3.13)
 - **Tooling**: [uv](https://docs.astral.sh/uv/) (required for environment and dependency management).
 - **Services**:
   - `litert_llm_service` (Gemma 4 E2B, `:8101`)
@@ -25,10 +25,11 @@ OneShot is designed for filmmakers who require a robust, structured way to decom
 2. **Environment Setup**:
    The project uses `uv` to manage the virtual environment and dependencies defined in `pyproject.toml`.
    ```bash
-   uv sync
+   uv sync --locked --extra dev
    ```
 3. **Configuration**:
-   Copy `.env.example` to `.env` and adjust the configuration keys (database URL, service endpoints).
+   For a new installation, copy `.env.example` to `.env` and adjust the database URL and service endpoints.
+   For an existing installation, [check the database revision and migrate](docs/MIGRATIONS.md) before starting the backend.
 
 ## External Embedding Service
 The embedding functionality is handled by a separate repository: **[embeddinggemma-service](https://github.com/jsfl-24/embeddinggemma-service)**.
@@ -39,18 +40,18 @@ The embedding functionality is handled by a separate repository: **[embeddinggem
 ## Running the Application
 Always run commands through `uv` to ensure the correct environment:
 ```bash
-# Start the backend
-uv run uvicorn oneshot.main:app --reload
+# Local Qdrant allows one process per store. Avoid reload and multiple workers.
+uv run --locked uvicorn oneshot.main:app
 
 # Run tests
-uv run pytest
+uv run --locked --extra dev pytest
 ```
 
 ## Contributing
 We follow a structured milestone-based development workflow.
 1. **Milestones**: Tasks are tracked in `docs/plan.md`. Please do not start work on a milestone unless it is marked "Next".
 2. **Code**: Adhere to the existing layout (`src/oneshot/`, `tests/`). All new features require unit tests.
-3. **Linting**: Run `uv run ruff check src tests` before submitting any changes.
+3. **Linting**: Run `uv run --locked --extra dev ruff check src tests` before submitting any changes.
 4. **Data**: Qdrant vector store files are located in `data/qdrant` and are excluded from git.
 
 ---
