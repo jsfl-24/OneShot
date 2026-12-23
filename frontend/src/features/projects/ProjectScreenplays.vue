@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
+import SceneShots from './SceneShots.vue'
 import {
   analyzeScenes, listScenes, listScreenplays, uploadScreenplay, type Scene, type Screenplay,
 } from '../../services/screenplays'
@@ -23,6 +24,13 @@ const sceneRetry = ref(0)
 const analyzing = ref(false)
 const analysisError = ref('')
 const analysisComplete = ref(false)
+const openedScenes = ref(new Set<number>())
+
+function trackOpenedScene(sceneId: number, event: Event) {
+  if (event.currentTarget instanceof HTMLDetailsElement && event.currentTarget.open) {
+    openedScenes.value.add(sceneId)
+  }
+}
 
 async function loadScreenplays() {
   if (uploading.value) return
@@ -98,6 +106,7 @@ async function runAnalysis() {
 watch(selectedId, () => {
   analysisError.value = ''
   analysisComplete.value = false
+  openedScenes.value.clear()
 })
 
 watch([selectedId, sceneRetry], async ([id], _, onCleanup) => {
@@ -180,7 +189,7 @@ onMounted(loadScreenplays)
     <p v-else-if="!scenes.length">No scene headings found in this screenplay.</p>
     <ol v-else class="scene-list">
       <li v-for="scene in scenes" :key="scene.id" :value="scene.scene_number">
-        <details v-if="scene.analyzed">
+        <details v-if="scene.analyzed" @toggle="trackOpenedScene(scene.id, $event)">
           <summary>{{ scene.heading }}</summary>
           <dl class="scene-analysis">
             <dt>Characters</dt>
@@ -204,6 +213,7 @@ onMounted(loadScreenplays)
               <dd>{{ scene.narrative_context }}</dd>
             </template>
           </dl>
+          <SceneShots v-if="openedScenes.has(scene.id)" :scene-id="scene.id" :project-id="projectId" />
         </details>
         <template v-else>{{ scene.heading }}</template>
       </li>
