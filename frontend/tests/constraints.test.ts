@@ -32,7 +32,7 @@ test('saves a partial draft, then confirms explicit unrestricted lists and angle
   const confirm = wrapper.get<HTMLButtonElement>('button[type=submit]')
   expect(confirm.element.disabled).toBe(true)
   await wrapper.get('#lens-mode').setValue('any')
-  await wrapper.get('button[type=button]').trigger('click')
+  await wrapper.get('form button[type=button]').trigger('click')
   await flushPromises()
   expect(request.mock.calls[1][0]).toBe('/api/projects/8/constraints')
   expect(request.mock.calls[1][1].method).toBe('PUT')

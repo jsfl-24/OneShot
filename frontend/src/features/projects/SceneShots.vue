@@ -2,7 +2,8 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { generateShots, listShots, type Shot } from '../../services/shots'
 
-const props = defineProps<{ sceneId: number; constraintsReady: boolean }>()
+const props = defineProps<{ sceneId: number; constraintsReady: boolean; inspectorOpen?: boolean }>()
+const emit = defineEmits<{ 'open-constraints': [event: MouseEvent] }>()
 const lifetime = new AbortController()
 onUnmounted(() => lifetime.abort())
 
@@ -64,7 +65,17 @@ onMounted(load)
     </div>
     <div v-else-if="!shots.length">
       <p v-if="generating" role="status">Generating shots with the local model…</p>
-      <p v-else-if="!constraintsReady">Save and confirm production constraints above to generate shots.</p>
+      <div v-else-if="!constraintsReady">
+        <p>Confirm production constraints before generating shots.</p>
+        <button
+          type="button"
+          aria-controls="production-constraints"
+          :aria-expanded="inspectorOpen ?? false"
+          @click="emit('open-constraints', $event)"
+        >
+          Set constraints
+        </button>
+      </div>
       <button v-else type="button" @click="generate">Generate shots</button>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>

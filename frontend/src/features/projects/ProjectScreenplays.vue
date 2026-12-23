@@ -5,7 +5,8 @@ import {
   analyzeScenes, listScenes, listScreenplays, uploadScreenplay, type Scene, type Screenplay,
 } from '../../services/screenplays'
 
-const props = defineProps<{ projectId: number; constraintsReady: boolean }>()
+const props = defineProps<{ projectId: number; constraintsReady: boolean; inspectorOpen?: boolean }>()
+const emit = defineEmits<{ 'open-constraints': [event: MouseEvent] }>()
 const lifetime = new AbortController()
 onUnmounted(() => lifetime.abort())
 
@@ -213,7 +214,13 @@ onMounted(loadScreenplays)
               <dd>{{ scene.narrative_context }}</dd>
             </template>
           </dl>
-          <SceneShots v-if="openedScenes.has(scene.id)" :scene-id="scene.id" :constraints-ready="constraintsReady" />
+          <SceneShots
+            v-if="openedScenes.has(scene.id)"
+            :scene-id="scene.id"
+            :constraints-ready="constraintsReady"
+            :inspector-open="inspectorOpen"
+            @open-constraints="emit('open-constraints', $event)"
+          />
         </details>
         <template v-else>{{ scene.heading }}</template>
       </li>

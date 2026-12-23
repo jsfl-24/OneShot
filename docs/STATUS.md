@@ -1,8 +1,8 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-23
-> Current phase: **Phase 8.1 Vue browser workflow with production constraints and shot generation**
-> Next: [Startup and project workflow](plan.md#next-session). Phase 7 and export design remain deferred.
+> Current phase: **Phase 8.1 production constraints inspector implemented**
+> Next: [Persistent workspace and shared scene selection](plan.md#next-session). Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
@@ -11,6 +11,14 @@ retired inference providers and superseded constraint rules.
 ---
 
 ## Phase 8.1 launch — 2026-12-23
+
+- The project header and blocked shot generation both open the production
+  constraints inspector. It opens automatically when confirmation is needed
+  or the initial load fails. Closing it keeps edits in memory for the open
+  project. Escape returns focus to the opener when available.
+- Edge checked the inspector at 1280 px and 430 px with a disposable fixture.
+  Eight Vue tests, 26 backend tests, type checking, the production build and
+  Ruff passed. Native Tauri and live shot generation were not exercised.
 
 - Vue can save and confirm project production constraints before generating
   shots. The form preserves saved guidance and leaves existing scene overrides

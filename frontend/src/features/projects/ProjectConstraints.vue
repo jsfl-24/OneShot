@@ -6,7 +6,7 @@ import {
 } from '../../services/constraints'
 
 const props = defineProps<{ projectId: number }>()
-const emit = defineEmits<{ readiness: [confirmed: boolean] }>()
+const emit = defineEmits<{ readiness: [confirmed: boolean]; 'review-needed': []; close: [] }>()
 const lifetime = new AbortController()
 onUnmounted(() => lifetime.abort())
 
@@ -90,9 +90,15 @@ async function load() {
   error.value = ''
   try {
     const result = await getConstraints(props.projectId, lifetime.signal)
-    if (!lifetime.signal.aborted) populate(result)
+    if (!lifetime.signal.aborted) {
+      populate(result)
+      if (!result.confirmed) emit('review-needed')
+    }
   } catch {
-    if (!lifetime.signal.aborted) error.value = 'Couldn’t load production constraints.'
+    if (!lifetime.signal.aborted) {
+      error.value = 'Couldn’t load production constraints.'
+      emit('review-needed')
+    }
   } finally {
     loading.value = false
   }
@@ -122,8 +128,12 @@ onMounted(load)
 </script>
 
 <template>
-  <details id="production-constraints" class="constraints">
-    <summary>Production constraints <span v-if="saved">· {{ dirty ? 'Unsaved changes' : ready ? 'Confirmed' : 'Confirmation needed' }}</span></summary>
+  <aside id="production-constraints" class="constraints" aria-labelledby="constraints-heading">
+    <div class="inspector-header">
+      <h2 id="constraints-heading" tabindex="-1">Production constraints</h2>
+      <button class="secondary" type="button" @click="emit('close')">Close</button>
+    </div>
+    <p v-if="saved" class="constraint-status">{{ dirty ? 'Unsaved changes' : ready ? 'Confirmed' : 'Confirmation needed' }}</p>
     <p v-if="loading" role="status">Loading production constraints…</p>
     <template v-else>
       <p v-if="error" role="alert">{{ error }}</p>
@@ -180,20 +190,29 @@ onMounted(load)
         </fieldset>
         <p v-if="invalidLimit">Enter at least one lens or select at least one movement for any list you chose to limit.</p>
         <div class="form-row">
-          <button type="button" :disabled="saving || invalidLimit" @click="save(false)">Save draft</button>
+          <button class="secondary" type="button" :disabled="saving || invalidLimit" @click="save(false)">Save draft</button>
           <button type="submit" :disabled="saving || !complete">Save and confirm</button>
         </div>
         <p v-if="saving" role="status">Saving constraints…</p>
         <p v-else-if="message && !dirty" role="status">{{ message }}</p>
       </form>
     </template>
-  </details>
+  </aside>
 </template>
 
 <style scoped>
-.constraints { margin-block: 24px 32px; padding-block: 12px; border-block: 1px solid color-mix(in srgb, var(--text) 25%, transparent); }
+.constraints {
+  margin-block-start: 24px;
+  padding: 16px;
+  background: color-mix(in srgb, var(--bg) 55%, white);
+  border: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
+  border-radius: 12px;
+}
+.inspector-header { display: flex; align-items: start; gap: 12px; justify-content: space-between; }
+.inspector-header h2 { margin: 0; font: 700 1.125rem var(--font-heading); }
+.constraint-status { margin-block: 8px 0; }
+.secondary { background: transparent; color: var(--accent); border-color: currentColor; }
 summary { cursor: pointer; font-weight: 700; }
-summary span { font-weight: 400; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 legend { font-weight: 700; }
 label { display: block; margin-block: 12px 4px; }

@@ -58,7 +58,11 @@ test('enables generation when project constraints are confirmed', async () => {
   const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: false } })
   await flushPromises()
 
-  expect(wrapper.find('button').exists()).toBe(false)
+  const setupButton = wrapper.get('button')
+  expect(setupButton.text()).toBe('Set constraints')
+  expect(setupButton.attributes('aria-controls')).toBe('production-constraints')
+  await setupButton.trigger('click')
+  expect(wrapper.emitted('open-constraints')).toHaveLength(1)
   await wrapper.setProps({ constraintsReady: true })
   expect(wrapper.get('button').text()).toBe('Generate shots')
   expect(request).toHaveBeenCalledTimes(1)
