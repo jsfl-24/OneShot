@@ -2,7 +2,8 @@
 
 > Last updated: 2026-12-23
 > Current phase: **Phase 6 and production improvements IMP-04, IMP-01 and IMP-02 implemented**
-> Next: **Phase 7 - Storyboard Generation**
+> Next: [Phase 8.1 desktop skeleton](plan.md#next-session). Planning only.
+> Phase 7 and export design are deferred. No Vue or Tauri scaffold exists yet.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including

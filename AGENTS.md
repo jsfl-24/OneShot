@@ -1,13 +1,14 @@
 # OneShot agent guide
 
-Shared instructions for Codex and OpenCode. Build the local filmmaking backend
+Shared instructions for Codex and OpenCode. Build OneShot
 one approved milestone at a time. Validate each step and stop at the assigned scope.
 
 ## Before changing anything
 
-- Read `docs/ONESHOT.md` for product requirements and architecture. Use
-  `docs/plan.md` for the phase checklist and `docs/STATUS.md` for delivery history
-  and evaluation results. Keep detailed progress logs in those documents.
+- Start with [Next session](docs/plan.md#next-session) and the header of
+  [STATUS.md](docs/STATUS.md). Read the relevant [architecture](docs/ONESHOT.md)
+  sections. Consult historical logs and migration instructions only as needed.
+  Update the handoff after each milestone and keep verification in STATUS.md.
 - Check `git status --short`, inspect relevant code and tests, and verify documented
   claims. A planned endpoint or a stub does not establish working behavior.
   Ask concise questions when unresolved choices affect scope, design, stack,

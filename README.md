@@ -49,7 +49,8 @@ uv run --locked --extra dev pytest
 
 Open [the temporary test interface](http://127.0.0.1:8000/ui/) or
 [the API documentation](http://127.0.0.1:8000/docs) after starting FastAPI.
-The Vue and Tauri desktop app is planned for Phase 8.
+The [Vue + FastAPI + Tauri desktop skeleton](docs/plan.md#next-session)
+is the next planned milestone. The commands above run the existing backend.
 
 ## Development guide
 

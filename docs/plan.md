@@ -1,7 +1,75 @@
 # OneShot Development Plan
 
-> Authoritative task checklist derived from `ONESHOT.md`.
-> Mark phases/tasks done as they are completed. Next phase should not start until the current one passes verification.
+## Next session
+
+**Phase 8.1 — working desktop skeleton.** Planned only. Start here when asked
+to implement. Phases 1–6 and production improvements are delivered. The director
+has deferred Phase 7 and export design. Keep the existing HTML `/ui` available.
+Verify each increment before moving on. Stop after 8.1 for a walkthrough.
+
+### Proposed structure
+
+```text
+frontend/
+  package.json, pnpm-lock.yaml, vite.config.ts
+  src/
+    app/          # Bootstrap, Vue Router, Pinia, command registry
+    components/   # Shared controls, dialogs, panels and menus
+    features/     # startup, projects, workspace, screenplay, shots, settings
+    services/     # Typed FastAPI client, later SSE and desktop adapters
+    styles/       # DESIGN.md tokens, layout and accessibility
+  src-tauri/      # Tauri 2 configuration, capabilities and Rust entry point
+  tests/          # Component tests and workflow smoke tests
+src/oneshot/      # Existing Python/FastAPI backend, managed with uv
+tests/            # Existing Python tests
+```
+
+Create folders as features land. Keep database access and inference in Python.
+Use one Vue codebase for browser development and the desktop window.
+
+### 8.1 implementation order
+
+1. [ ] **Launch.** Scaffold Vue 3, TypeScript, Vite and pnpm with Vue Router
+   and Pinia. Open the same shell in Tauri 2. Document Windows prerequisites,
+   browser and desktop dev commands, type checks, tests and build commands.
+2. [ ] **Startup.** Show a placeholder OneShot mark and a film-leader loader
+   tied to real startup progress. Check `GET /health` on a separately started
+   FastAPI instance. Provide retry and an explicitly labelled demo mode using
+   isolated fixtures. Never silently switch data sources or imply AI readiness.
+3. [ ] **Project manager.** Open on a Resolve-inspired project library. Support
+   empty, loading and error states. Use `GET/POST /projects` and
+   `GET/DELETE /projects/{id}`. Open a project, return to the library and
+   confirm deletion by project name. Show the consequences and handle failures.
+4. [ ] **Workspace.** Open on Screenplay with a scene navigator, central
+   reading area, inspector and collapsible shot strip. Switch to Shot Planning.
+   Use clearly marked sample scenes and shots in demo mode only. Show honest
+   empty states for unfinished live views. Keep storyboard and export deferred.
+5. [ ] **Commands.** Provide Menu, File, Edit, View, Help and About. Menu
+   opens navigation and separate application/project settings screens. File
+   manages projects, Edit exposes supported editing actions, View toggles panels,
+   Help lists shortcuts and About shows version information. Disable unavailable
+   actions with reasons. Share commands and enabled states with Ctrl+K search.
+   Start with Ctrl+N, Ctrl+O, Ctrl+comma and Escape. Respect text editing,
+   platform shortcuts and focus restoration.
+6. [ ] **Verify.** Run type checks, component tests and production build.
+   Walk through launch → create → open → switch views → settings → return →
+   cancel then confirm deletion in browser and Tauri using disposable data.
+   Check keyboard-only use, narrow windows, failed requests and offline demo.
+   Record actual results in [STATUS.md](STATUS.md). No installer required yet.
+
+### Beyond the skeleton
+
+- **8.2** Connect the [director workflow](#82-director-workflow). Preserve the
+  original screenplay alongside a director-defined scene order. Before saving
+  custom order, agree on first visits, continuity, approvals and reset behavior.
+  Keep existing approved-shot protections. Require separate schema approval.
+- **Before release** design optional app password locking, recovery and relock
+  behavior. Distinguish UI locking from data encryption. Keep app preferences
+  separate from project constraints. Do not simulate security in the skeleton.
+- **Final polish** covers the original logo, welcome demo video and optional
+  movie-dialogue Easter eggs with cleared wording. See [visual direction](../DESIGN.md).
+- **8.3** packages local services. Storyboard and export remain separate future
+  decisions. The remaining sections are reference material for later milestones.
 
 ---
 
@@ -262,7 +330,7 @@ See [design decisions](ONESHOT.md) and [verification results](STATUS.md).
 
 ## Phase 7: Storyboard Generation
 
-**Status:** NEXT — not started
+**Status:** Deferred by the director. Revisit scope before implementation.
 
 ### Goals
 
@@ -278,17 +346,15 @@ Generate storyboard prompts from approved shots and optionally generate images. 
 
 ### Export follow-up (Phase 7+)
 
+Deferred alongside storyboard design.
+
 - [ ] Replace the JSON stub with an export of approved shots in playback order for the selected project. Test exclusion of drafts and other projects.
 
 ## Phase 8: Vue + FastAPI + Tauri desktop app
 
 **Status:** Planned. The current HTML interface at `/ui` remains a backend test harness.
 
-### 8.1 Vue workspace
-
-- [ ] Create `frontend/` with Vue 3, TypeScript, Vite and pnpm. Use Vue Router for navigation and Pinia for shared state.
-- [ ] Apply the [design system](../DESIGN.md). Evaluate Tailwind CSS, shadcn-vue and Lucide against its accessibility and keyboard requirements.
-- [ ] Build a typed HTTP and SSE client for FastAPI. Keep domain logic, SQLite, Qdrant and inference in Python. Test against a separately running backend first.
+See [Next session](#next-session) for the 8.1 skeleton and directory layout.
 
 ### 8.2 Director workflow
 
@@ -297,7 +363,7 @@ Generate storyboard prompts from approved shots and optionally generate images. 
 - [ ] Support shot editing, draft reordering and deletion, inline validation and reapproval after edits.
 - [ ] Preview protected drafts and confirm once for all affected scenes. Refresh the preview after a stale confirmation.
 - [ ] Support location correction, legacy opener review, insertion and establishing-shot approval before further approvals.
-- [ ] Connect storyboard and export views when their APIs are ready. Verify upload through export, keyboard navigation, resizing and offline use before retiring the harness.
+- [ ] Verify upload through approval, SSE progress and recovery, keyboard navigation, resizing and offline use before retiring the harness.
 
 ### 8.3 Windows desktop delivery
 

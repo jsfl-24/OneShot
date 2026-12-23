@@ -89,6 +89,21 @@ numbers in sans.
 
 ## 2. Layout
 
+### Desktop direction
+
+Start with a Resolve-inspired project manager. Use the
+[Gixlo concept](https://www.behance.net/gallery/191920327/Video-Editor-Gixlo-UXUI-Concept)
+as a layout reference for the panel workspace. Keep the OneShot palette and
+typography. Source icons from [Icoons](https://icoons.io/) after checking usage
+rights. Bundle assets locally and give icon buttons accessible names.
+Respect reduced motion in the film-leader loader. See the
+[desktop plan](docs/plan.md#next-session) for commands and scope.
+
+### Temporary HTML harness
+
+The stage rail, hash routes and locked storyboard below describe the harness.
+Desktop navigation can differ. Omit storyboard and export from the skeleton.
+
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │ OneShot  PRE-PRODUCTION   Project … Script …   ●health ⚙ ▤   │  app bar 56px
