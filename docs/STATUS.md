@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-23
-> Current phase: **Phase 8.1 Vue browser workflow with scene analysis and shot generation**
+> Current phase: **Phase 8.1 Vue browser workflow with production constraints and shot generation**
 > Next: [Startup and project workflow](plan.md#next-session). Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
@@ -12,9 +12,14 @@ retired inference providers and superseded constraint rules.
 
 ## Phase 8.1 launch — 2026-12-23
 
+- Vue can save and confirm project production constraints before generating
+  shots. The form preserves saved guidance and leaves existing scene overrides
+  in effect. The HTML backup still supports scene override editing. Seven Vue
+  tests, 26 backend tests, type checking, the production build and Ruff passed.
+
 - Expanded analyzed scenes in Vue show saved shots and can generate a first
-  list when production constraints are confirmed. Constraint confirmation uses
-  the HTML backup. Vue displays generation and constraint warnings. Shot
+  list when production constraints are confirmed. Vue displays generation and
+  constraint warnings. Shot
   replacement, editing and approval are outside this increment. Six Vue tests,
   47 backend tests, type checking, the production build and Ruff passed.
   Verification used fixtures without live inference or retrieval.

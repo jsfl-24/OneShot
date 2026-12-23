@@ -1,0 +1,204 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import {
+  cameraMovements, getConstraints, saveConstraints,
+  type ConstraintValues, type ProjectConstraints,
+} from '../../services/constraints'
+
+const props = defineProps<{ projectId: number }>()
+const emit = defineEmits<{ readiness: [confirmed: boolean] }>()
+const lifetime = new AbortController()
+onUnmounted(() => lifetime.abort())
+
+type LimitMode = 'unanswered' | 'any' | 'limited'
+type Movement = typeof cameraMovements[number]
+const notes = [
+  ['location_constraints', 'Location limits'],
+  ['equipment_constraints', 'Equipment limits'],
+  ['director_preferences', 'Director preferences'],
+  ['additional_notes', 'Additional notes'],
+] as const
+
+const saved = ref<ProjectConstraints>()
+const loading = ref(true)
+const saving = ref(false)
+const error = ref('')
+const message = ref('')
+const lensMode = ref<LimitMode>('unanswered')
+const lensText = ref('')
+const movementMode = ref<LimitMode>('unanswered')
+const movements = ref<Movement[]>([])
+const high = ref<boolean | null>(null)
+const low = ref<boolean | null>(null)
+const noteFields = ref({ location_constraints: '', equipment_constraints: '', director_preferences: '', additional_notes: '' })
+
+function limitMode(list: unknown[] | null): LimitMode {
+  return list === null ? 'unanswered' : list.length ? 'limited' : 'any'
+}
+
+function populate(value: ProjectConstraints) {
+  saved.value = value
+  lensMode.value = limitMode(value.available_lenses)
+  lensText.value = value.available_lenses?.join('\n') ?? ''
+  movementMode.value = limitMode(value.camera_movement_allowed)
+  movements.value = [...(value.camera_movement_allowed ?? [])]
+  high.value = value.high_angle_possible
+  low.value = value.low_angle_possible
+  for (const [key] of notes) noteFields.value[key] = value[key] ?? ''
+}
+
+const lenses = computed(() => lensText.value.split(/\r?\n/).map((lens) => lens.trim()).filter(Boolean))
+const invalidLimit = computed(() =>
+  (lensMode.value === 'limited' && !lenses.value.length)
+  || (movementMode.value === 'limited' && !movements.value.length),
+)
+const complete = computed(() =>
+  !invalidLimit.value
+  && lensMode.value !== 'unanswered'
+  && movementMode.value !== 'unanswered'
+  && high.value !== null
+  && low.value !== null,
+)
+
+function changedValues(previous: ConstraintValues): Partial<ConstraintValues> {
+  const draft: ConstraintValues = {
+    available_lenses: lensMode.value === 'unanswered' ? null : lensMode.value === 'any' ? [] : lenses.value,
+    camera_movement_allowed: movementMode.value === 'unanswered' ? null : movementMode.value === 'any' ? [] : movements.value,
+    high_angle_possible: high.value,
+    low_angle_possible: low.value,
+    location_constraints: noteFields.value.location_constraints || null,
+    equipment_constraints: noteFields.value.equipment_constraints || null,
+    director_preferences: noteFields.value.director_preferences || null,
+    additional_notes: noteFields.value.additional_notes || null,
+  }
+  const changed: Partial<ConstraintValues> = {}
+  function addIfChanged<K extends keyof ConstraintValues>(key: K) {
+    if (JSON.stringify(draft[key]) !== JSON.stringify(previous[key])) changed[key] = draft[key]
+  }
+  for (const key of Object.keys(draft) as (keyof ConstraintValues)[]) {
+    addIfChanged(key)
+  }
+  return changed
+}
+
+const dirty = computed(() => saved.value !== undefined && Object.keys(changedValues(saved.value)).length > 0)
+const ready = computed(() => saved.value?.confirmed === true && !dirty.value && !saving.value && !error.value)
+watch(ready, (confirmed) => emit('readiness', confirmed), { immediate: true })
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    const result = await getConstraints(props.projectId, lifetime.signal)
+    if (!lifetime.signal.aborted) populate(result)
+  } catch {
+    if (!lifetime.signal.aborted) error.value = 'Couldn’t load production constraints.'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function save(confirm: boolean) {
+  if (!saved.value || saving.value || invalidLimit.value || (confirm && !complete.value)) return
+  saving.value = true
+  error.value = ''
+  message.value = ''
+  try {
+    const result = await saveConstraints(props.projectId, changedValues(saved.value), confirm, lifetime.signal)
+    if (lifetime.signal.aborted) return
+    populate(result)
+    message.value = result.confirmed ? 'Production constraints are confirmed.' : 'Changes saved. Confirm them before generating shots.'
+  } catch (cause) {
+    if (lifetime.signal.aborted) return
+    error.value = cause instanceof TypeError
+      ? 'Couldn’t confirm that your changes were saved. Try saving again.'
+      : `Couldn’t save production constraints. ${cause instanceof Error ? cause.message : 'Try again.'}`
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <details id="production-constraints" class="constraints">
+    <summary>Production constraints <span v-if="saved">· {{ dirty ? 'Unsaved changes' : ready ? 'Confirmed' : 'Confirmation needed' }}</span></summary>
+    <p v-if="loading" role="status">Loading production constraints…</p>
+    <template v-else>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <button v-if="!saved" type="button" @click="load">Retry</button>
+      <form v-else @submit.prevent="save(true)">
+        <p>These settings apply across the project. Choose lenses, movement and both angles before confirming.</p>
+        <fieldset :disabled="saving">
+          <legend>Camera setup</legend>
+          <label for="lens-mode">Available lenses</label>
+          <select id="lens-mode" v-model="lensMode">
+            <option value="unanswered">Choose a lens limit</option>
+            <option value="any">Any lens</option>
+            <option value="limited">Only listed lenses</option>
+          </select>
+          <template v-if="lensMode === 'limited'">
+            <label for="lens-list">Allowed lenses, one per line</label>
+            <textarea id="lens-list" v-model="lensText" rows="3" />
+          </template>
+
+          <label for="movement-mode">Camera movement</label>
+          <select id="movement-mode" v-model="movementMode">
+            <option value="unanswered">Choose a movement limit</option>
+            <option value="any">Any movement</option>
+            <option value="limited">Only selected movements</option>
+          </select>
+          <fieldset v-if="movementMode === 'limited'" class="movement-options">
+            <legend>Allowed movements</legend>
+            <label v-for="movement in cameraMovements" :key="movement">
+              <input v-model="movements" type="checkbox" :value="movement" />
+              {{ movement }}
+            </label>
+          </fieldset>
+
+          <label for="high-angle">High angles</label>
+          <select id="high-angle" v-model="high">
+            <option :value="null">Choose an option</option>
+            <option :value="true">Allowed</option>
+            <option :value="false">Not allowed</option>
+          </select>
+          <label for="low-angle">Low angles</label>
+          <select id="low-angle" v-model="low">
+            <option :value="null">Choose an option</option>
+            <option :value="true">Allowed</option>
+            <option :value="false">Not allowed</option>
+          </select>
+
+          <details class="notes">
+            <summary>Optional guidance</summary>
+            <template v-for="[key, label] in notes" :key="key">
+              <label :for="key">{{ label }}</label>
+              <textarea :id="key" v-model="noteFields[key]" rows="2" />
+            </template>
+          </details>
+        </fieldset>
+        <p v-if="invalidLimit">Enter at least one lens or select at least one movement for any list you chose to limit.</p>
+        <div class="form-row">
+          <button type="button" :disabled="saving || invalidLimit" @click="save(false)">Save draft</button>
+          <button type="submit" :disabled="saving || !complete">Save and confirm</button>
+        </div>
+        <p v-if="saving" role="status">Saving constraints…</p>
+        <p v-else-if="message && !dirty" role="status">{{ message }}</p>
+      </form>
+    </template>
+  </details>
+</template>
+
+<style scoped>
+.constraints { margin-block: 24px 32px; padding-block: 12px; border-block: 1px solid color-mix(in srgb, var(--text) 25%, transparent); }
+summary { cursor: pointer; font-weight: 700; }
+summary span { font-weight: 400; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+legend { font-weight: 700; }
+label { display: block; margin-block: 12px 4px; }
+select, textarea { font: inherit; box-sizing: border-box; max-width: 100%; padding: 8px; border-radius: 8px; }
+textarea { display: block; width: 100%; }
+.movement-options, .notes { margin-block-start: 16px; }
+.movement-options label { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 14px; }
+</style>

@@ -5,7 +5,7 @@ import {
   analyzeScenes, listScenes, listScreenplays, uploadScreenplay, type Scene, type Screenplay,
 } from '../../services/screenplays'
 
-const props = defineProps<{ projectId: number }>()
+const props = defineProps<{ projectId: number; constraintsReady: boolean }>()
 const lifetime = new AbortController()
 onUnmounted(() => lifetime.abort())
 
@@ -213,7 +213,7 @@ onMounted(loadScreenplays)
               <dd>{{ scene.narrative_context }}</dd>
             </template>
           </dl>
-          <SceneShots v-if="openedScenes.has(scene.id)" :scene-id="scene.id" :project-id="projectId" />
+          <SceneShots v-if="openedScenes.has(scene.id)" :scene-id="scene.id" :constraints-ready="constraintsReady" />
         </details>
         <template v-else>{{ scene.heading }}</template>
       </li>

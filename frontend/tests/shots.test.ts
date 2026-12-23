@@ -22,18 +22,17 @@ const shot = {
 test('generates a first shot list for a scene with confirmed constraints', async () => {
   const request = vi.fn()
     .mockResolvedValueOnce(Response.json([]))
-    .mockResolvedValueOnce(Response.json({ confirmed: true }))
     .mockResolvedValueOnce(Response.json({ shots: [shot], warnings: ['Review the opening shot.'] }))
   vi.stubGlobal('fetch', request)
-  const wrapper = mount(SceneShots, { props: { sceneId: 2, projectId: 8 } })
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
   await flushPromises()
 
-  expect(request.mock.calls.map(([path]) => path)).toEqual(['/api/scenes/2/shots', '/api/projects/8/constraints'])
+  expect(request.mock.calls.map(([path]) => path)).toEqual(['/api/scenes/2/shots'])
   await wrapper.get('button').trigger('click')
   await flushPromises()
 
-  expect(request.mock.calls[2][0]).toBe('/api/shots/generate')
-  expect(JSON.parse(request.mock.calls[2][1].body)).toEqual({ scene_id: 2, replace_existing: false })
+  expect(request.mock.calls[1][0]).toBe('/api/shots/generate')
+  expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({ scene_id: 2, replace_existing: false })
   expect(wrapper.text()).toContain(shot.ref)
   expect(wrapper.text()).toContain('Review the opening shot.')
   expect(wrapper.find('button').exists()).toBe(false)
@@ -43,7 +42,7 @@ test('generates a first shot list for a scene with confirmed constraints', async
 test('shows saved shots without offering replacement', async () => {
   const request = vi.fn().mockResolvedValueOnce(Response.json([{ ...shot, status: 'approved' }]))
   vi.stubGlobal('fetch', request)
-  const wrapper = mount(SceneShots, { props: { sceneId: 2, projectId: 8 } })
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: false } })
   await flushPromises()
 
   expect(wrapper.text()).toContain('approved')
@@ -52,16 +51,16 @@ test('shows saved shots without offering replacement', async () => {
   wrapper.unmount()
 })
 
-test('shows the constraint setup link when generation is gated', async () => {
+test('enables generation when project constraints are confirmed', async () => {
   const request = vi.fn()
     .mockResolvedValueOnce(Response.json([]))
-    .mockResolvedValueOnce(Response.json({ confirmed: false }))
   vi.stubGlobal('fetch', request)
-  const wrapper = mount(SceneShots, { props: { sceneId: 2, projectId: 8 } })
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: false } })
   await flushPromises()
 
-  expect(wrapper.get('a').attributes('href')).toBe('http://127.0.0.1:8000/ui/')
-  expect(wrapper.get('button').text()).toBe('Check again')
-  expect(request).toHaveBeenCalledTimes(2)
+  expect(wrapper.find('button').exists()).toBe(false)
+  await wrapper.setProps({ constraintsReady: true })
+  expect(wrapper.get('button').text()).toBe('Generate shots')
+  expect(request).toHaveBeenCalledTimes(1)
   wrapper.unmount()
 })

@@ -31,11 +31,6 @@ export function listShots(sceneId: number, signal: AbortSignal) {
   return request<Shot[]>(`/scenes/${sceneId}/shots`, { signal })
 }
 
-export async function constraintsConfirmed(projectId: number, signal: AbortSignal) {
-  const result = await request<{ confirmed: boolean }>(`/projects/${projectId}/constraints`, { signal })
-  return result.confirmed
-}
-
 export function generateShots(sceneId: number, signal: AbortSignal) {
   return request<ShotList>('/shots/generate', {
     method: 'POST',

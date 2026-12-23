@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import { constraintsConfirmed, generateShots, listShots, type Shot } from '../../services/shots'
+import { generateShots, listShots, type Shot } from '../../services/shots'
 
-const props = defineProps<{ sceneId: number; projectId: number }>()
+const props = defineProps<{ sceneId: number; constraintsReady: boolean }>()
 const lifetime = new AbortController()
 onUnmounted(() => lifetime.abort())
 
@@ -10,7 +10,6 @@ const shots = ref<Shot[]>([])
 const warnings = ref<string[]>([])
 const loading = ref(true)
 const loadFailed = ref(false)
-const confirmed = ref(false)
 const generating = ref(false)
 const error = ref('')
 
@@ -22,9 +21,6 @@ async function load() {
     const saved = await listShots(props.sceneId, lifetime.signal)
     if (lifetime.signal.aborted) return
     shots.value = saved
-    if (!saved.length) {
-      confirmed.value = await constraintsConfirmed(props.projectId, lifetime.signal)
-    }
   } catch {
     if (!lifetime.signal.aborted) loadFailed.value = true
   } finally {
@@ -33,7 +29,7 @@ async function load() {
 }
 
 async function generate() {
-  if (loading.value || loadFailed.value || generating.value || shots.value.length || !confirmed.value) return
+  if (loading.value || loadFailed.value || generating.value || shots.value.length || !props.constraintsReady) return
   generating.value = true
   error.value = ''
   warnings.value = []
@@ -63,18 +59,12 @@ onMounted(load)
     <h3 :id="`shots-heading-${sceneId}`">Shots</h3>
     <p v-if="loading" role="status">Checking saved shots…</p>
     <div v-else-if="loadFailed">
-      <p role="alert">Couldn’t check the saved shots or production constraints.</p>
+      <p role="alert">Couldn’t check the saved shots.</p>
       <button type="button" @click="load">Retry</button>
     </div>
     <div v-else-if="!shots.length">
       <p v-if="generating" role="status">Generating shots with the local model…</p>
-      <template v-else-if="!confirmed">
-        <p>Confirm production constraints for this project before generating shots.</p>
-        <div class="form-row">
-          <a href="http://127.0.0.1:8000/ui/" target="_blank" rel="noopener">Open backup UI to confirm constraints</a>
-          <button type="button" @click="load">Check again</button>
-        </div>
-      </template>
+      <p v-else-if="!constraintsReady">Save and confirm production constraints above to generate shots.</p>
       <button v-else type="button" @click="generate">Generate shots</button>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -98,7 +88,6 @@ onMounted(load)
 
 <style scoped>
 .shots { margin-block: 24px 8px; }
-.form-row { align-items: center; }
 .shot-list { list-style: none; padding: 0; }
 .shot-list > li {
   border-top: 1px solid color-mix(in srgb, var(--text) 25%, transparent);

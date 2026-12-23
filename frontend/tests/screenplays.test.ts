@@ -13,7 +13,7 @@ test('uploads a screenplay and displays its detected scenes', async () => {
       scenes: [{ id: 19, scene_number: 1, heading: 'INT. STUDIO - DAY' }],
     }))
   vi.stubGlobal('fetch', request)
-  const wrapper = mount(ProjectScreenplays, { props: { projectId: 3 } })
+  const wrapper = mount(ProjectScreenplays, { props: { projectId: 3, constraintsReady: false } })
   await flushPromises()
 
   const input = wrapper.get<HTMLInputElement>('input[type=file]')
@@ -41,7 +41,7 @@ test('analyzes the selected screenplay and displays the returned scene details',
     .mockResolvedValueOnce(Response.json({ scenes: [{ ...scene, analyzed: false }] }))
     .mockReturnValueOnce(pendingAnalysis)
   vi.stubGlobal('fetch', request)
-  const wrapper = mount(ProjectScreenplays, { props: { projectId: 3 } })
+  const wrapper = mount(ProjectScreenplays, { props: { projectId: 3, constraintsReady: false } })
   await flushPromises()
 
   const button = wrapper.get<HTMLButtonElement>('section[aria-labelledby="scenes-heading"] button')
