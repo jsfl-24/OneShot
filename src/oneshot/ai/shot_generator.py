@@ -54,6 +54,7 @@ def build_shot_schema() -> dict[str, Any]:
         "items": {
             "type": "object",
             "required": [
+                "is_establishing",
                 "shot_type",
                 "camera_angle",
                 "lens",
@@ -63,6 +64,7 @@ def build_shot_schema() -> dict[str, Any]:
                 "visual_description",
             ],
             "properties": {
+                "is_establishing": {"type": "boolean"},
                 "shot_type": {"type": "string", "enum": [e.value for e in ShotType]},
                 "camera_angle": {"type": "string", "enum": [e.value for e in CameraAngle]},
                 "lens": {"type": "string"},

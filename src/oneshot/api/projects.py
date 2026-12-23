@@ -7,7 +7,7 @@ from oneshot.api.deps import DbSession
 from oneshot.db_models import Project
 from oneshot.schemas import ProjectCreate, ProjectRead
 from oneshot.services import project_service
-from oneshot.services.errors import NotFoundError
+from oneshot.services.errors import ConflictError, NotFoundError
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -40,4 +40,6 @@ def delete_project(project_id: int, session: DbSession):
         project_service.delete_project(project_id, session)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"id": project_id, "deleted": True}

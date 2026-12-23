@@ -5,7 +5,7 @@ Kept separate from API schemas in `schemas.py`.
 
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, Column
+from sqlalchemy import JSON, Column, Index, text
 from sqlmodel import Field, SQLModel
 
 
@@ -38,6 +38,9 @@ class Screenplay(SQLModel, table=True):
 
 class Scene(SQLModel, table=True):
     __tablename__ = "scenes"
+    __table_args__ = (
+        Index("ix_scenes_screenplay_order", "screenplay_id", "scene_number", "id"),
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     screenplay_id: int = Field(foreign_key="screenplays.id", index=True)
@@ -45,6 +48,8 @@ class Scene(SQLModel, table=True):
     scene_number: int
     heading: str
     location: str
+    main_location_override: str | None = None
+    setting_override: str | None = None
     time_of_day: str | None = None
     raw_text: str
     characters: list[str] = Field(default_factory=list, sa_column=Column(JSON))
@@ -57,10 +62,13 @@ class Scene(SQLModel, table=True):
 
 class Shot(SQLModel, table=True):
     __tablename__ = "shots"
+    __table_args__ = (Index("ix_shots_scene_position", "scene_id", "position", "id"),)
 
     id: int | None = Field(default=None, primary_key=True)
     scene_id: int = Field(foreign_key="scenes.id", index=True)
     shot_number: int
+    position: int = 0
+    is_establishing: bool | None = None
     shot_type: str
     camera_angle: str
     lens: str
@@ -81,6 +89,16 @@ class Shot(SQLModel, table=True):
 
 class ProductionConstraints(SQLModel, table=True):
     __tablename__ = "production_constraints"
+    __table_args__ = (
+        Index(
+            "uq_constraints_default", "project_id",
+            unique=True, sqlite_where=text("scene_id IS NULL"),
+        ),
+        Index(
+            "uq_constraints_override", "project_id", "scene_id",
+            unique=True, sqlite_where=text("scene_id IS NOT NULL"),
+        ),
+    )
 
     # Only explicitly provided fields are stored; NULL fields inherit from the
     # level below during the project -> scene merge.
@@ -95,5 +113,7 @@ class ProductionConstraints(SQLModel, table=True):
     equipment_constraints: str | None = None
     director_preferences: str | None = None
     additional_notes: str | None = None
+    # Only project defaults can be confirmed. Legacy settings require review.
+    confirmed_at: datetime | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

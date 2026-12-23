@@ -187,60 +187,27 @@
             </div>
             <button type="button" id="btn-continue-to-shots" class="btn primary">Continue to shot generation</button>
           </div>
-          <details id="project-constraints" class="constraints-panel">
+          <details id="project-constraints" class="constraints-panel" open>
             <summary>Project constraints</summary>
             <form id="project-constraints-form" class="constraint-form" data-constraint-form="project">
-              <div class="constraint-grid">
-                <label class="field constraint-field">
-                  <span class="field-label">Location constraints</span>
-                  <input type="text" id="location-constraints" name="location_constraints" data-constraint-field="location_constraints">
-                </label>
-                <label class="field constraint-field">
-                  <span class="field-label">Available lenses (comma-separated)</span>
-                  <input type="text" id="available-lenses" name="available_lenses" data-constraint-field="available_lenses">
-                </label>
-                <fieldset class="constraint-field constraint-field-wide">
-                  <legend class="field-label">Camera movement allowed</legend>
-                  <div class="choice-grid">
-                    <label class="choice-label"><input type="checkbox" id="movement-static" name="camera_movement_allowed" value="Static" data-constraint-field="camera_movement_allowed"> Static</label>
-                    <label class="choice-label"><input type="checkbox" id="movement-pan" name="camera_movement_allowed" value="Pan" data-constraint-field="camera_movement_allowed"> Pan</label>
-                    <label class="choice-label"><input type="checkbox" id="movement-tilt" name="camera_movement_allowed" value="Tilt" data-constraint-field="camera_movement_allowed"> Tilt</label>
-                    <label class="choice-label"><input type="checkbox" id="movement-dolly" name="camera_movement_allowed" value="Dolly" data-constraint-field="camera_movement_allowed"> Dolly</label>
-                    <label class="choice-label"><input type="checkbox" id="movement-track" name="camera_movement_allowed" value="Track" data-constraint-field="camera_movement_allowed"> Track</label>
-                    <label class="choice-label"><input type="checkbox" id="movement-crane" name="camera_movement_allowed" value="Crane" data-constraint-field="camera_movement_allowed"> Crane</label>
-                    <label class="choice-label"><input type="checkbox" id="movement-handheld" name="camera_movement_allowed" value="Handheld" data-constraint-field="camera_movement_allowed"> Handheld</label>
-                  </div>
-                </fieldset>
-                <fieldset class="constraint-field">
-                  <legend class="field-label">Angles possible</legend>
-                  <div class="choice-grid">
-                    <label class="choice-label"><input type="checkbox" id="high-angle-possible" name="high_angle_possible" data-constraint-field="high_angle_possible"> High angle</label>
-                    <label class="choice-label"><input type="checkbox" id="low-angle-possible" name="low_angle_possible" data-constraint-field="low_angle_possible"> Low angle</label>
-                  </div>
-                </fieldset>
-                <label class="field constraint-field">
-                  <span class="field-label">Equipment constraints</span>
-                  <input type="text" id="equipment-constraints" name="equipment_constraints" data-constraint-field="equipment_constraints">
-                </label>
-                <label class="field constraint-field">
-                  <span class="field-label">Director preferences</span>
-                  <input type="text" id="director-preferences" name="director_preferences" data-constraint-field="director_preferences">
-                </label>
-                <label class="field constraint-field constraint-field-wide">
-                  <span class="field-label">Additional notes</span>
-                  <textarea id="additional-notes" name="additional_notes" data-constraint-field="additional_notes" rows="4"></textarea>
-                </label>
-              </div>
+              <p id="constraint-review" role="status"></p>
+              <p class="panel-note">Choose lenses, movement and both angles. Unrestricted choices allow suggestions without assuming you own the equipment. Notes are optional.</p>
+              <button type="button" class="btn ghost" id="no-restrictions">No restrictions</button>
+              <div id="project-fields"></div>
+              <details id="saved-overrides" hidden>
+                <summary>Review saved scene overrides</summary>
+                <ul></ul>
+              </details>
               <div class="constraint-actions">
-                <button type="submit" class="btn primary" id="save-project-constraints">Save project constraints</button>
-                <button type="button" class="btn ghost" id="reset-project-constraints">Reset to defaults</button>
+                <button type="submit" class="btn ghost" id="save-project-constraints">Save without confirming</button>
+                <button type="submit" class="btn primary" id="confirm-project-constraints">Confirm project settings</button>
               </div>
             </form>
           </details>
           <section class="scene-constraints-section" aria-labelledby="scene-constraints-heading">
             <div class="section-heading">
               <h3 id="scene-constraints-heading">Scene overrides</h3>
-              <span class="section-note">Effective values are shown with the fields that differ from the project.</span>
+              <span class="section-note">Select Override to change one field. Clear it to inherit the project value.</span>
             </div>
             <div id="scene-constraints-list" class="scene-constraints-list"></div>
             <div id="scene-constraints-empty" class="empty-state empty-state-panel"></div>
@@ -321,19 +288,6 @@
       <button class="btn ghost" value="cancel" autofocus>Cancel</button>
       <button class="btn ghost" value="replace">Replace drafts</button>
     </form>
-  </dialog>
-
-  <dialog id="constraints-dialog" class="constraints-dialog" aria-labelledby="cd-title">
-    <div class="cd-head">
-      <h2 class="cd-title" id="cd-title">Constraints</h2>
-      <p class="cd-hint" id="cd-hint">Showing constraints currently applied — checked Override = scene-specific value, unchecked = project default</p>
-    </div>
-    <form id="cd-form" class="constraint-form cd-form" data-constraint-form="dialog"></form>
-    <div class="cd-footer">
-      <button type="button" id="cd-save-generate" class="btn primary">Save &amp; generate</button>
-      <button type="button" id="cd-skip" class="btn ghost">Skip</button>
-      <button type="button" id="cd-cancel" class="btn ghost">Cancel</button>
-    </div>
   </dialog>
 
   <script src="app.js"></script>

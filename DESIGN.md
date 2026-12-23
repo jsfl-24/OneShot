@@ -226,15 +226,15 @@ separately.
 
 ---
 
-## 7. Implementation status
+## 7. Applying the design system
 
-| Milestone | Scope | State |
-| --- | --- | --- |
-| M1 | Tokens, app bar, stage rail, hash routing, activity drawer, views re-homed | implemented |
-| M2 | Script stage + header project/script switchers | pending |
-| M3 | Scenes stage: pipeline header, scene timeline, analysis states | pending |
-| M4 | Constraints stage + dialog restyle | pending |
-| M5 | Shots stage — Phase 5 behaviour ported and slate-styled | pending |
-| M6 | Storyboard lock polish, responsive, keyboard/guidelines pass, final QA | pending |
+The temporary HTML harness at `/ui` exercises script upload, scene analysis,
+constraints and shot review. Its hash routes and DOM structure are implementation
+details. Use these tokens and interaction rules for the planned Vue workspace.
 
-Anything not listed as implemented above is not claimed to exist.
+Keep project and scene context visible during editing. Show inherited constraints,
+protected drafts and approval requirements in text. Distinguish playback order
+from shot references. When a required opener needs review, explain how to
+confirm or insert it and why later approvals are blocked.
+
+Track delivery and desktop acceptance checks in the [roadmap](docs/plan.md).

@@ -58,7 +58,10 @@ async def generate_shots(
 @router.get("/{shot_id}", response_model=Shot)
 def get_shot(shot_id: int, session: DbSession):
     """Retrieve a single shot."""
-    shot = shot_service.get_shot_schema(shot_id, session)
+    try:
+        shot = shot_service.get_shot_schema(shot_id, session)
+    except (ConflictError, NotFoundError) as exc:
+        raise http_error(exc)
     if shot is None:
         raise HTTPException(status_code=404, detail=f"Shot {shot_id} not found")
     return shot

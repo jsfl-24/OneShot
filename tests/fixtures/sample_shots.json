@@ -1,6 +1,7 @@
 [
   {
     "shot_type": "Wide",
+    "is_establishing": true,
     "camera_angle": "Eye Level",
     "lens": "50mm",
     "camera_movement": "Static",
@@ -14,6 +15,7 @@
   },
   {
     "shot_type": "Medium Close-Up",
+    "is_establishing": false,
     "camera_angle": "Eye Level",
     "lens": "50mm",
     "camera_movement": "Static",
@@ -27,6 +29,7 @@
   },
   {
     "shot_type": "Medium",
+    "is_establishing": false,
     "camera_angle": "Eye Level",
     "lens": "50mm",
     "camera_movement": "Static",

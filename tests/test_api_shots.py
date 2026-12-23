@@ -13,6 +13,11 @@ SHOTS = json.loads((FIXTURES / "sample_shots.json").read_text(encoding="utf-8"))
 
 def _upload(client, filename="tests/fixtures/sample_screenplay.txt", fname="sample.txt"):
     project = client.post("/projects", json={"name": "P"}).json()
+    response = client.put(f"/projects/{project['id']}/constraints", json={
+        "available_lenses": ["50mm"], "camera_movement_allowed": ["Static"],
+        "high_angle_possible": False, "low_angle_possible": False, "confirm": True,
+    })
+    assert response.json()["confirmed"]
     with open(filename, "rb") as fh:
         upload = client.post(
             f"/screenplays/projects/{project['id']}/upload",
@@ -108,8 +113,8 @@ async def test_generate_shots_504_on_timeout(client, monkeypatch):
 
 
 async def test_generate_shots_reports_rejected_shot(client, monkeypatch):
-    bad = dict(SHOTS[0], lens="35mm")  # 35mm not in default "50mm" lenses
-    await _mock_shots(monkeypatch, payload=[bad, SHOTS[1]])
+    bad = dict(SHOTS[0], lens="35mm")  # The director selected only 50mm.
+    await _mock_shots(monkeypatch, payload=[bad, SHOTS[0]])
     _, upload = _upload(client)
     scene = _first_scene(client, upload)
 
@@ -534,6 +539,12 @@ async def test_shot_editing_workflow_end_to_end(client, monkeypatch):
     assert [shot["id"] for shot in reordered.json()] == [second["id"], first["id"]]
     assert [shot["shot_number"] for shot in reordered.json()] == [1, 2]
 
+    assert client.post(f"/shots/{second['id']}/approve").status_code == 409
+    repair = client.patch(
+        f"/shots/{second['id']}",
+        json={"shot_type": "Wide", "is_establishing": True, "visual_description": "Coffee shop."},
+    )
+    assert repair.status_code == 200
     approved = client.post(f"/shots/{second['id']}/approve")
     assert approved.status_code == 200
     assert approved.json()["status"] == "approved"

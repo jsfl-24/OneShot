@@ -1,10 +1,13 @@
 """Regression tests for scene-level replacement and edit protection."""
 
+from datetime import UTC, datetime
+
 import pytest
 from sqlalchemy import event
 from sqlmodel import Session, SQLModel, create_engine
 
-from oneshot.db_models import Scene, Screenplay, Shot
+from oneshot.db_models import ProductionConstraints as StoredConstraints
+from oneshot.db_models import Project, Scene, Screenplay, Shot
 from oneshot.schemas import ProductionConstraints, ShotUpdate
 from oneshot.services import shot_service as service
 from oneshot.services.errors import ConflictError
@@ -16,6 +19,11 @@ def db(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'replacement.db'}")
     SQLModel.metadata.create_all(engine)
     with Session(engine) as session:
+        session.add(Project(id=1, name="Film"))
+        session.add(StoredConstraints(
+            project_id=1, confirmed_at=datetime.now(UTC), available_lenses=["50mm"],
+            camera_movement_allowed=["Static"], high_angle_possible=False, low_angle_possible=False,
+        ))
         session.add(
             Screenplay(
                 id=1,
@@ -87,7 +95,7 @@ async def test_provider_failure_preserves_drafts_and_hides_raw_output(db, monkey
     assert _stored(db) == before
 
 
-@pytest.mark.parametrize("change", ["approval", "edit", "constraints", "scene"])
+@pytest.mark.parametrize("change", ["approval", "edit", "constraints", "scene", "location"])
 async def test_concurrent_changes_win_over_inference(db, monkeypatch, change):
     _mock(monkeypatch, [_ai(), _ai()])
     plan = await service.generate_shots_for_scene(db, 1)
@@ -104,6 +112,11 @@ async def test_concurrent_changes_win_over_inference(db, monkeypatch, change):
                 service.set_constraints(
                     writer, 1, 1, ProductionConstraints(available_lenses=["85mm"])
                 )
+            elif change == "location":
+                current = writer.get(Scene, 1)
+                current.main_location_override = "OTHER ROOM"
+                current.setting_override = "INT"
+                writer.commit()
             else:
                 writer.get(Scene, 1).location = "NEW LOCATION"
                 writer.commit()
@@ -139,7 +152,7 @@ async def test_batch_rechecks_pending_scene_before_inference(db, monkeypatch):
 
 
 async def test_order_history_and_readonly_approved_neighbors(db, monkeypatch):
-    _mock(monkeypatch, [_ai()] * 5)
+    _mock(monkeypatch, [_ai()] + [_ai(is_establishing=False)] * 4)
     plan = await service.generate_shots_for_scene(db, 1)
     a, b, c, d, e = [s.id for s in plan.shots]
     service.approve_shot(a, db)
@@ -163,7 +176,7 @@ async def test_order_history_and_readonly_approved_neighbors(db, monkeypatch):
     remaining = _stored(db)
     assert remaining[:2] == before[:2]
     assert [row["manually_edited"] for row in remaining[2:]] == [None, True]
-    _mock(monkeypatch, [_ai(characters=["UNEXPECTED"])])
+    _mock(monkeypatch, [_ai(characters=["UNEXPECTED"], is_establishing=False)])
     token = service.replacement_preview(db, scene_id=1)["snapshot_id"]
     result = await service.generate_shots_for_scene(
         db, 1, replace_existing=True, confirmed_snapshot_id=token

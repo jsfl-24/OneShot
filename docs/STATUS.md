@@ -1,15 +1,91 @@
 # OneShot — Development Status
 
-> Last updated: 2026-12-21
-> Current phase: **Phase 6 complete, including M6.6 backend stabilization**
+> Last updated: 2026-12-23
+> Current phase: **Phase 6 and production improvements IMP-04, IMP-01 and IMP-02 implemented**
 > Next: **Phase 7 - Storyboard Generation**
 
-This file is a temporary, living log of project development status. It is
-updated after each phase milestone and whenever a significant issue or
-decision occurs. `docs/plan.md` is the task checklist; this file records where
-we actually stand and what went wrong along the way.
+See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
+for current behavior. Dated entries record earlier implementations, including
+retired inference providers and superseded constraint rules.
 
 ---
+
+## Production improvements — 2026-12-23
+
+1. IMP-04 checks project ownership, protects uploaded files and enforces constraint uniqueness.
+   See the [SQLite measurements](#sqlite-measurements) below.
+2. IMP-01 requires a one-time director review of existing project settings before generation.
+   An empty lens or movement list explicitly permits unrestricted choices. Unanswered fields
+   do not count. Scene overrides cannot replace project confirmation.
+3. IMP-02 tracks first appearances separately for interiors and exteriors. Review existing
+   opening shots in Shots. Confirm a qualifying shot or insert an opening draft and approve
+   it first. Correct ambiguous locations in Scenes. Later approvals survive an opener edit.
+
+The approved working database passed a backup rehearsal and upgrade from
+`2c15da0d7f80` to `6eebad2226be`. Schema, integrity, foreign keys, every prior
+column value, playback order and unclassified legacy states were verified.
+See [migration instructions](MIGRATIONS.md) for other installations.
+
+Ad hoc Chrome checks against mocked APIs covered project switching, explicit
+unrestricted choices, inherited values, review, insertion and approval gates.
+
+### Local synthetic evaluation
+
+Run `uv run --locked --extra dev python tests/live_production.py` with local
+LiteRT services running and the seeded Qdrant folder idle. The evaluator copies
+the store into a temporary directory and uses an in-memory project. It permits
+35mm and 50mm lenses, static movement and neither high nor low angles.
+
+| Scene | Opener required | Flagged opener | Shots saved | Seconds |
+| --- | --- | --- | ---: | ---: |
+| Exterior station, day | Yes | Yes | 4 | 137.41 |
+| Interior station hall | Yes | Yes | 2 | 87.44 |
+| Exterior station, night | No | Yes | 2 | 78.86 |
+
+The first run accepted eight shots without structured warnings or candidate
+rejections. The return visit allowed an optional establishing shot. Manual
+inspection found one prohibited high-angle description despite a permitted
+structured field in the interior opener. A regression test reproduced the issue.
+The prompt now calls for consistency, and validation rejects explicit high- or
+low-angle camera descriptions that conflict with the director's settings.
+This check recognizes specific phrases. Directors still review the meaning
+of the description and spatial orientation. These trials used initial generation.
+Rollback and protection against silent replacement were tested offline.
+
+After the fix, a separate live retest of the interior scene produced one
+flagged wide opener in 57.01 seconds with no warnings. Its description
+identified the station hall, ticket counter and clock without conflicting
+camera directions. Only this scene was rerun with the revised prompt.
+
+### SQLite measurements
+
+Run `uv run --locked --extra dev python tests/profile_projects.py` on synthetic
+in-memory SQLite data. Each project has 100 scenes, 1,000 shots, one default and
+100 scene overrides. No real uploads or inference. One run per configuration,
+in milliseconds. Baseline is commit 8de9c39. Times vary by cache and machine.
+
+| Operation | 1 before | 1 after IMP-04 | 20 before | 20 after IMP-04 | Statements before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| List projects | 1.47 | 1.61 | 1.09 | 0.96 | 1 → 1 |
+| List scenes | 3.25 | 3.25 | 2.60 | 2.29 | 1 → 1 |
+| Resolve constraints | 2.27 | 3.17 | 2.03 | 2.12 | 2 → 2 |
+| Ordered shots | 1.74 | 1.87 | 1.35 | 1.25 | 1 → 1 |
+| Earlier scene context | 5.10 | 5.10 | 5.74 | 5.37 | 2 → 2 |
+| Delete one project | 44.76 | 8.66 | 45.39 | 7.83 | 11 → 10 |
+
+EXPLAIN QUERY PLAN showed temporary sorting on scene listing and prior scene
+lookup. The new screenplay and scene order index removes those sorts. Deletion
+uses bulk statements but ownership checks scan scene and constraint references.
+Revisit these scans if storage grows materially beyond the measured sets. Shot
+ordering still sorted within a scene at IMP-04. Keep SQLite and explicit child cleanup.
+
+#### IMP-02 follow-up
+
+The playback index now serves ordered shot reads without temporary sorting.
+The scene context query uses one ordered projection instead of two full-row reads.
+Building the first-visit map for all 100 scenes took one query at each size
+(7.73 and 8.97 ms). Context took 5.61 and 5.17 ms. These separate timings
+overlapped other checks and are not directly comparable with the baseline.
 
 ## Phase Summary
 
@@ -20,9 +96,9 @@ we actually stand and what went wrong along the way.
 | 3 | Structured Scene Understanding | DONE | LLM detection + typo tolerance, validated analysis, full pipeline, UI buttons, migration, tests |
 | 4 | Scene to Shot Segmentation | DONE | Shot + ProductionConstraints models, generator, validation, continuity, constraint merge, endpoints, pipeline hook, tests |
 | 5 | Shot Editing and Validation | DONE | PATCH/DELETE/reorder/approve, draft renumbering, continuity rebuild, 22 new tests |
-| 6 | Cinematic Knowledge / RAG | DONE | M6.1-M6.5 complete: LiteRT-only embeddings, 101-chunk corpus, Qdrant local store, idempotent ingest, retrieval layer + strict pipeline integration with prompt augmentation; live evaluation: golden hit-rate 1.0, k=5 baseline 14 shots / 0 rejections / 0 warnings / 100% constraint adherence |
+| 6 | Cinematic Knowledge / RAG | DONE | M6.1–M6.6 complete: LiteRT-only embeddings, 101-chunk corpus, Qdrant local store, idempotent ingest, retrieval layer + strict pipeline integration with prompt augmentation; live evaluation: golden hit-rate 1.0, k=5 baseline 14 shots / 0 rejections / 0 warnings / 100% constraint adherence |
 | 7 | Storyboard Generation | NOT STARTED | — |
-| 8 | Frontend | NOT STARTED | — |
+| 8 | Desktop frontend | NOT STARTED | Vue with FastAPI and Tauri planned. The current /ui is a testing harness. |
 
 ---
 
@@ -136,12 +212,17 @@ Implemented:
 
 ### Phase 6 — Cinematic Knowledge / RAG (COMPLETE)
 
-M6.6 — Backend stabilization (2026-12-21)
+M6.6 — Backend stabilization (2026-12-21, 238 tests passed)
 
 - Replacements validate before deletion and commit per scene. A changed scene or
   stale confirmation blocks replacement. Earlier successful scenes stay saved.
 - Saved edits require reapproval. Manual edits, reordered drafts and drafts with
   unknown history require confirmation. A batch uses one preview for all scenes.
+- Initial generation can retain valid candidates. Replacement rejects empty or
+  partially invalid results. A write transaction checks the snapshot again after
+  inference. Streamed batches stop at the first failure without a completion event.
+- The preview distinguishes manual changes from unknown legacy history.
+  Reordering protects moved drafts. Unchanged order leaves markers intact.
 - [Migration 2c15da0d7f80](MIGRATIONS.md) passed isolated tests and a rehearsal
   on a backup copy. The approved local database was upgraded. Integrity, schema,
   Alembic revision, every prior row and NULL legacy markers were verified.
@@ -233,7 +314,7 @@ default stays `RAG_RETRIEVAL_TOP_K=5` (embedding cost is fixed, search 27ms).
 | 2026-09-13 | 3 | provider | Default provider switched to **Hugging Face online** (`LLM_PROVIDER=huggingface`) | Verified end-to-end (generate / detect-scenes / analyze / embed). Embeddings kept consistent at 768 dims. |
 | 2026-09-13 | 3 | config | Legacy `api-inference.huggingface.co` is retired; `google/gemma-4-e4b` and old nomic embedding id are invalid | Migrated to the **Inference Providers router** (`https://router.huggingface.co`): chat via `/v1/chat/completions`, embeddings via `/hf-inference/models/{model}/pipeline/feature-extraction`. LLM default `google/gemma-3-4b-it` (gemma-4 models on the router are reasoning-heavy, unsuitable for strict JSON fields); embedding default `BAAI/bge-base-en-v1.5` (768-dim, matches nomic/nomic-embed-text). |
 | 2026-09-13 | 3 | parse | LLM wraps JSON in markdown code fences | Added `ai/json_output.parse_json` used by scene detector + analyzer to strip fences before `json.loads`. |
-| 2026-09-12 | 4/5/7 | api | Shot generate/update, export endpoints are stubs returning "todo" data | Shot generate + shot list/get implemented in Phase 4 (2026-09-24); update/delete/approve still open (Phase 5), export open (Phase 7). |
+| 2026-09-12 | 4/5/7 | api | Shot generate/update, export endpoints are stubs returning "todo" data | Shot generate + shot list/get implemented in Phase 4 (2026-09-24); update/delete/approve completed in Phase 5. Export remains a stub. |
 | 2026-09-24 | 4 | db | Shot + ProductionConstraints tables and JSON columns (Scene/Screenplay character lists) | Migration `4e619e382aba`; sqlite batch mode enabled (`render_as_batch=True`) because JSON column type alters need table rebuild. |
 | 2026-09-24 | 4 | ai | LLM provider JSON output | `json_schema` threaded through all providers (gemini response_schema, ollama format=json, litert/HF response_format json_object) + Pydantic post-validation never bypassed. |
 | 2026-09-24 | 4 | constraints | Partial per-scene override wiped project defaults (whole-row write + non-null defaults) | Nullable DB columns + `model_dump(exclude_unset=True)` writes + `_constraints_to_dict` skips NULLs; `effective_constraints` merges defaults → project → scene per field; GET endpoints return merged result. |
@@ -255,21 +336,22 @@ default stays `RAG_RETRIEVAL_TOP_K=5` (embedding cost is fixed, search 27ms).
 
 ---
 
-## Blockers
+## Operating requirements
 
-| Blocker | Blocks | Notes |
-|---------|--------|-------|
-| Qdrant local folder is single-process | Phase 6 (M6.2+) | Local-file mode holds an exclusive lock on `data/qdrant`; a second process gets a clear `VectorStoreError`. Use HTTP mode for concurrent processes. |
-| LiteRT services (`:8100`/`:8101`) must be running for live evaluation | M6.5 | Resolved 2026-12-16: services were started and the live evaluation ran end-to-end (golden hit-rate 1.0, 0 warnings). Offline suite uses stub vectors and does not require services. |
+An older database backup remains in Git history. Review any exposure privately.
+Ignoring backups prevents accidental additions but does not remove historical copies.
 
----
+- Local Qdrant allows one process per store. Use HTTP mode for shared access.
+- Live evaluations need both LiteRT services. Offline tests use stub vectors.
+- The real export flow and storyboard persistence remain open. See the
+  [roadmap](plan.md) for scope and sequencing.
 
 ## Verification
 
 - Environment: `uv sync --locked --extra dev`
 - Test command: `uv run --locked --extra dev pytest`
 - Lint command: `uv run --locked --extra dev ruff check src tests`
-- Latest run: **238 passed**, 2 deprecation warnings, Ruff clean (2026-12-21)
+- On 2026-12-23 the offline suite passed **288 tests** with two deprecation warnings before the camera-description fix. Ruff passed after the fix. The final full-suite result was unconfirmed.
 - M6.5 live check (2026-12-16): golden-set hit-rate@k = 1.0 for k=1/3/5/10; k=5 end-to-end on `sample_screenplay.txt`: 4 scenes, 14 shots, 0 rejected, 0 validation warnings, 100% constraint adherence; retrieval 3.5–3.6s/scene, generation 48.8–68.2s/scene; top-k sweep (k=1/3/5/10) produced identical shot coverage — default `RAG_RETRIEVAL_TOP_K=5` kept.
 - Provider: **LiteRT only** — Gemma 4 E2B (`gemma-4-E2B-it`) via `litert_llm_service` on `:8101`, EmbeddingGemma 300M (`embeddinggemma-300m`, 768-dim, pinned) via `embeddinggemma-service` on `:8100`. No alternative providers.
 - M6.1 live check (2026-11-03): `rag.embed_text` returned 768-dim unit-norm vectors (7.2s first call, 13.7s for a 2-item batch); `llm.generate` replied in 4.0s.

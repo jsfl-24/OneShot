@@ -79,20 +79,44 @@ def test_ui_javascript_has_project_delete(client):
         assert marker in response.text
 
 
-def test_ui_constraints_dialog_and_inline_panel(client):
+def test_ui_constraints_review_and_inline_panel(client):
     index = client.get("/ui")
     script = client.get("/ui/app.js")
     assert index.status_code == 200
     assert script.status_code == 200
     served = index.text + script.text
     for marker in (
-        "constraints-dialog",
-        "cd-skip",
-        "cd-save-generate",
+        "no-restrictions",
+        "confirm-project-constraints",
+        "saved-overrides",
+        "body.confirm = true",
+        "Unanswered",
+        "Unrestricted",
+        "data-inherited",
+        "constraint_warnings",
         "scene-inline-constraints",
-        "openConstraintsDialog",
+        "reviewProjectSettings",
     ):
         assert marker in served
+    assert "cd-skip" not in served
+    assert "openConstraintsDialog" not in served
+
+
+def test_ui_location_review_and_playback(client):
+    script = client.get("/ui/app.js").text
+    for marker in (
+        "/location",
+        "main_location",
+        "location_unresolved",
+        "requires_establishing",
+        "is_establishing",
+        "playbackOrder",
+        "opening.version",
+        "opening.first_shot_id",
+        "Approve the opening shot first.",
+        "Insert opening draft",
+    ):
+        assert marker in script
 
 
 def test_ui_setup_workflow_markers(client):

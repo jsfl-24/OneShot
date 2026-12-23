@@ -9,9 +9,12 @@ from alembic.config import Config
 from sqlalchemy import create_engine
 
 from alembic import command
-from oneshot import db
+from oneshot import (
+    db,
+    db_models,  # noqa: F401 - register tables without importing the app
+)
 from oneshot.config import settings
-from tests.verify_migration_schema import CURRENT, PRIOR, SCHEMA, verify
+from tests.verify_migration_schema import CURRENT, IMP01, IMP04, M66, PRIOR, SCHEMA, verify
 
 
 @pytest.fixture
@@ -23,7 +26,8 @@ def target(tmp_path, monkeypatch):
     return path, Config("alembic.ini")
 
 
-def test_upgrade_preserves_shot_history(target):
+@pytest.fixture
+def populated(target):
     path, config = target
     with closing(sqlite3.connect(path)) as conn:
         conn.executescript(SCHEMA.read_text(encoding="utf-8"))
@@ -49,14 +53,110 @@ def test_upgrade_preserves_shot_history(target):
 
     verify(path, PRIOR)
     command.stamp(config, PRIOR)
+    command.upgrade(config, M66)
+    verify(path, M66)
+    return path, config, before
+
+
+def test_upgrade_preserves_shot_history(populated):
+    path, config, before = populated
     for _ in range(2):
         command.upgrade(config, CURRENT)
         verify(path, CURRENT)
         with closing(sqlite3.connect(path)) as conn:
             assert conn.execute("SELECT version_num FROM alembic_version").fetchall() == [(CURRENT,)]
             for table, rows in before.items():
-                expected = [(*row, None) for row in rows] if table == "shots" else rows
+                added = {"production_constraints": (None,), "scenes": (None, None)}
+                expected = [(*row, *added.get(table, ())) for row in rows]
+                if table == "shots":
+                    expected = [(*row, None, row[2], None) for row in rows]
                 assert conn.execute(f"SELECT * FROM {table} ORDER BY id").fetchall() == expected
+
+
+def test_confirmation_preserves_legacy_settings_without_consent(populated):
+    path, config, _ = populated
+    command.upgrade(config, IMP04)
+    verify(path, IMP04)
+    with closing(sqlite3.connect(path)) as conn:
+        conn.executescript("""
+            UPDATE production_constraints SET available_lenses='[]', high_angle_possible=0;
+            INSERT INTO production_constraints
+                (project_id, scene_id, available_lenses, low_angle_possible, created_at, updated_at)
+            VALUES (1,1,'["35mm"]',1,'2026-01-01','2026-01-02');
+        """)
+        query = "SELECT * FROM production_constraints ORDER BY id"
+        before = conn.execute(query).fetchall()
+    command.upgrade(config, IMP01)
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute(query).fetchall() == [(*row, None) for row in before]
+
+
+def test_playback_positions_preserve_legacy_references_and_intent(populated):
+    path, config, _ = populated
+    command.upgrade(config, IMP01)
+    verify(path, IMP01)
+    with closing(sqlite3.connect(path)) as conn:
+        conn.executescript("""
+            INSERT INTO scenes SELECT 2,1,1,2,'EXT','Street',NULL,'Text','[]','[]','[]',
+                NULL,0,'2026-01-02';
+            UPDATE shots SET shot_number=8, manually_edited=1 WHERE id IN (1,3);
+            UPDATE shots SET scene_id=2, shot_number=10, manually_edited=0 WHERE id=2;
+        """)
+    command.upgrade(config, CURRENT)
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute("""
+            SELECT id, scene_id, shot_number, position, status, manually_edited, is_establishing
+            FROM shots ORDER BY scene_id, position
+        """).fetchall() == [
+            (1, 1, 8, 1, "draft", 1, None),
+            (3, 1, 8, 2, "draft", 1, None),
+            (2, 2, 10, 1, "approved", 0, None),
+        ]
+        with pytest.raises(sqlite3.IntegrityError, match="NOT NULL"):
+            conn.execute("UPDATE shots SET position=NULL")
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        ("UPDATE shots SET scene_id=99", "orphan"),
+        ("UPDATE scenes SET project_id=2", "scene and screenplay"),
+        ("UPDATE production_constraints SET project_id=2, scene_id=1", "constraint and scene"),
+        ("UPDATE production_constraints SET scene_id=1", "duplicate"),
+        ("UPDATE production_constraints SET scene_id=NULL", "duplicate"),
+    ],
+)
+def test_conflicts_stop_before_index_creation(populated, change, problem):
+    path, config, _ = populated
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute("INSERT INTO projects SELECT 2,name,NULL,created_at,updated_at FROM projects")
+        conn.execute(change)
+        if problem == "duplicate":
+            conn.execute("""
+                INSERT INTO production_constraints (project_id,scene_id,created_at,updated_at)
+                SELECT project_id,scene_id,created_at,updated_at FROM production_constraints
+            """)
+        conn.commit()
+        before = list(conn.iterdump())
+    with pytest.raises(RuntimeError, match=problem):
+        command.upgrade(config, IMP04)
+    verify(path, M66)
+    with closing(sqlite3.connect(path)) as conn:
+        assert list(conn.iterdump()) == before
+
+
+def test_unique_default_and_override_per_scope(populated):
+    path, config, _ = populated
+    command.upgrade(config, IMP04)
+    insert = """
+        INSERT INTO production_constraints (project_id,scene_id,created_at,updated_at)
+        VALUES (1,?,'2026-01-01','2026-01-02')
+    """
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute(insert, (1,))
+        for scene_id in (None, 1):
+            with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+                conn.execute(insert, (scene_id,))
 
 
 def test_fresh_install_matches_migrated_schema(target, monkeypatch):

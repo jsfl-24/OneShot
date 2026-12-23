@@ -95,22 +95,27 @@ Rules for every shot:
 - shot_type, camera_angle, and camera_movement MUST use one of the exact enum values
   provided in the schema below. Do not invent values, abbreviations, or free text
   (e.g. use "Medium Close-Up", never "MCU").
-- lens: a real focal length such as "50mm" or "85mm"; it MUST be in the constraint's
-  available lenses list when constraints are provided.
+- lens: a real focal length in millimeters. Choose only from available_lenses if nonempty.
+- Empty lens or movement lists mean unrestricted. They do not imply equipment ownership.
+  Respect explicit angle bans and movement limits even if retrieved guidance differs.
 - duration: a realistic duration in whole seconds (2-12), scaled to action complexity.
   Durations are always editable later by the filmmaker.
 - characters: ALL-CAPS names actually present in the scene's character list.
 - action: the concrete on-screen action of the shot.
-- visual_description: what the frame should look like at a glance.
+- visual_description: describe the visible setting and subjects. Match the camera_angle,
+  lens and movement fields exactly. Never describe a prohibited angle or movement.
 - continuity_notes: describe continuity relative to the neighboring shots WITHOUT
   referencing absolute shot numbers (the numbers are assigned later), e.g.
   "maintain eyeline with previous shot", "screen direction stays consistent".
 - director_notes: optional flourish or staging intent; empty string when not needed.
 
 Cinematography rules:
-- Establishing shot: if `context.first_scene` is true OR `context.location_changed` is
-  true, the FIRST shot of the list MUST be an establishing shot using shot_type
-  "Extreme Wide" or "Wide" that shows the location before cutting in.
+- Use boolean is_establishing on EVERY shot. If context.requires_establishing is true,
+  the FIRST shot MUST set is_establishing to true and use "Extreme Wide" or "Wide".
+  Describe the setting and spatial relationships that orient the viewer before cutting in.
+  Set is_establishing to false for other coverage. If context.approved_establishing is
+  true, an approved opener already exists, so do not create another one.
+  context.first_scene and context.location_changed describe continuity only.
 - Emotional close-up: when a beat triggers a strong emotion (rage, grief, fear, joy,
   shock), cover that moment with shot_type "Close-Up".
 - Character intro / tension ECU: characters listed in `context.new_characters` are

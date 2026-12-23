@@ -162,14 +162,14 @@ class TestRetrieveKnowledge:
             monkeypatch,
             _scene(),
             _screenplay(),
-            {"camera_movement_allowed": [CameraMovement.STATIC.value]},
+            {"camera_movement_allowed": []},
         )
         monkeypatch.setattr(
             "oneshot.rag.retrieval.embed_text", AsyncMock(return_value=[0.1, 0.2, 0.3])
         )
         mock_store = _patch_store(monkeypatch)
 
-        await retrieve_knowledge(1, MagicMock())
+        await retrieve_knowledge(1, MagicMock(), {"camera_movement_allowed": [CameraMovement.STATIC]})
 
         query_filter = mock_store.search.call_args.kwargs["query_filter"]
         assert query_filter is not None

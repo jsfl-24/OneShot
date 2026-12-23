@@ -2,7 +2,7 @@
 
 from sqlmodel import Session, SQLModel, create_engine
 
-from oneshot.db_models import Shot
+from oneshot.db_models import Project, Screenplay, Shot
 from oneshot.schemas import (
     AIShotData,
     CameraAngle,
@@ -31,14 +31,15 @@ def _scene(**overrides):
 
 def _ai(**overrides):
     payload = {
-        "shot_type": ShotType.MEDIUM,
+        "shot_type": ShotType.WIDE,
+        "is_establishing": True,
         "camera_angle": CameraAngle.EYE_LEVEL,
         "lens": "50mm",
         "camera_movement": CameraMovement.STATIC,
         "duration": 5,
         "characters": ["JANE"],
         "action": "JANE looks up.",
-        "visual_description": "Medium shot of JANE sitting.",
+        "visual_description": "The room stretches behind JANE from the desk to the door.",
     }
     payload.update(overrides)
     return AIShotData(**payload)
@@ -53,6 +54,23 @@ def _constraints(**overrides):
     }
     base.update(overrides)
     return base
+
+
+def test_director_angle_bans_also_cover_explicit_camera_descriptions():
+    for angle, description in (
+        ("high", "A wide, high-angle view of the station hall."),
+        ("low", "Low angle shot of the clock."),
+    ):
+        shot = _ai(visual_description=description)
+        field = f"{angle}_angle_possible"
+        errors, _ = shot_service.validate_shot(shot, _scene(), {field: False})
+        assert errors and field in errors[0]
+        assert not shot_service.validate_shot(shot, _scene(), {field: True})[0]
+    for neutral in ("Avoid a high-angle view.", "Sunlight hits the floor at a low angle."):
+        assert not shot_service.validate_shot(
+            _ai(visual_description=neutral), _scene(),
+            {"low_angle_possible": False, "high_angle_possible": False},
+        )[0]
 
 
 def test_validate_shot_valid():
@@ -128,7 +146,13 @@ def test_build_continuity_links_references_neighbors():
 def _session():
     engine = create_engine("sqlite://")
     SQLModel.metadata.create_all(engine)
-    return Session(engine)
+    session = Session(engine)
+    session.add(Project(id=1, name="Film"))
+    session.add(Screenplay(id=1, project_id=1, filename="test.txt", format="txt",
+                           source_path="test.txt", extracted_text=""))
+    session.add(_scene(id=2))
+    session.commit()
+    return session
 
 
 def test_effective_constraints_merges_project_and_scene():
@@ -160,9 +184,9 @@ def test_effective_constraints_merges_project_and_scene():
     ]
 
 
-def test_effective_constraints_without_rows_uses_defaults():
+def test_effective_constraints_without_rows_has_no_assumptions():
     with _session() as session:
         merged = shot_service.effective_constraints(session, 1, scene_id=2)
-    assert merged["camera_movement_allowed"] == ["Static"]
-    assert merged["available_lenses"] == ["50mm"]
-    assert merged["high_angle_possible"] is False
+    assert merged.get("camera_movement_allowed") is None
+    assert merged.get("available_lenses") is None
+    assert merged.get("high_angle_possible") is None

@@ -12,6 +12,7 @@ from oneshot.config import settings
 from oneshot.db_models import Project, Scene, Screenplay
 from oneshot.parsers.document import extract
 from oneshot.parsers.scene_detector import detect_scenes
+from oneshot.services.errors import NotFoundError
 
 
 def save_upload(upload: UploadFile) -> Path:
@@ -19,13 +20,19 @@ def save_upload(upload: UploadFile) -> Path:
     suffix = Path(upload.filename or "file").suffix
     destination = settings.UPLOAD_DIR / f"{uuid.uuid4().hex}{suffix}"
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with destination.open("wb") as out:
-        shutil.copyfileobj(upload.file, out)
+    # Acquire ownership before entering cleanup so a collision cannot remove another file.
+    output = destination.open("xb")
+    try:
+        with output:
+            shutil.copyfileobj(upload.file, output)
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
     return destination
 
 
 def extract_text(file_path: Path, filename: str, project_id: int, session: Session) -> Screenplay:
-    """Extract text from a document and persist it as a Screenplay row."""
+    """Flush the screenplay for its ID. The caller owns the transaction."""
     text = extract(str(file_path))
     format_ = Path(filename).suffix.lower().lstrip(".") or "txt"
 
@@ -37,13 +44,12 @@ def extract_text(file_path: Path, filename: str, project_id: int, session: Sessi
         extracted_text=text,
     )
     session.add(screenplay)
-    session.commit()
-    session.refresh(screenplay)
+    session.flush()
     return screenplay
 
 
 def detect_and_persist_scenes(screenplay: Screenplay, session: Session) -> list[Scene]:
-    """Detect scenes from screenplay text and persist them."""
+    """Stage detected scenes in the caller's transaction."""
     blocks = detect_scenes(screenplay.extracted_text)
 
     scenes = [
@@ -59,9 +65,7 @@ def detect_and_persist_scenes(screenplay: Screenplay, session: Session) -> list[
         for block in blocks
     ]
     session.add_all(scenes)
-    session.commit()
-    for scene in scenes:
-        session.refresh(scene)
+    session.flush()
     return scenes
 
 
@@ -69,9 +73,22 @@ def ingest_screenplay(
     upload: UploadFile, project_id: int, session: Session
 ) -> tuple[Screenplay, list[Scene]]:
     """Save, extract, persist, and scene-detect a screenplay file."""
-    path = save_upload(upload)
-    screenplay = extract_text(path, upload.filename or "untitled", project_id, session)
-    scenes = detect_and_persist_scenes(screenplay, session)
+    path = None
+    try:
+        path = save_upload(upload)
+        screenplay = extract_text(path, upload.filename or "untitled", project_id, session)
+        # The parent may have been deleted during extraction. Check under the write lock.
+        if session.exec(select(Project.id).where(Project.id == project_id)).first() is None:
+            raise NotFoundError(f"Project {project_id} not found")
+        scenes = detect_and_persist_scenes(screenplay, session)
+        session.commit()
+    except Exception:
+        try:
+            session.rollback()
+        finally:
+            if path is not None:
+                path.unlink(missing_ok=True)
+        raise
     return screenplay, scenes
 
 
@@ -105,7 +122,6 @@ async def analyze_screenplay(
     """Run LLM analysis on a screenplay and persist the structured metadata."""
     screenplay = session.get(Screenplay, screenplay_id)
     if screenplay is None:
-        from oneshot.services.errors import NotFoundError
         raise NotFoundError(f"Screenplay {screenplay_id} not found")
 
     result = await analyze_screenplay_ai(screenplay.extracted_text, provider=provider)

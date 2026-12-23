@@ -106,6 +106,10 @@ def test_build_scene_context_detects_new_characters_across_scenes():
 
 def _upload(client):
     project = client.post("/projects", json={"name": "P"}).json()
+    assert client.put(f"/projects/{project['id']}/constraints", json={
+        "available_lenses": [], "camera_movement_allowed": [],
+        "high_angle_possible": True, "low_angle_possible": True, "confirm": True,
+    }).json()["confirmed"]
     with open(FIXTURES / "sample_screenplay.txt", "rb") as fh:
         upload = client.post(
             f"/screenplays/projects/{project['id']}/upload",

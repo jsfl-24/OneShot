@@ -1,71 +1,99 @@
-"""Project lifecycle service: hard deletion of a project and its dependents."""
+"""Project lifecycle service: isolated hard deletion and source cleanup."""
 
 from pathlib import Path
 
+from sqlalchemy import delete, or_
 from sqlmodel import Session, select
 
 from oneshot.config import settings
 from oneshot.db_models import ProductionConstraints, Project, Scene, Screenplay, Shot
-from oneshot.services.errors import NotFoundError
+from oneshot.services.errors import ConflictError, NotFoundError
 
 
-def _unlink_uploaded_source(source_path: str) -> None:
-    """Best-effort removal of an uploaded source file located inside UPLOAD_DIR."""
-    try:
-        path = Path(source_path)
-        if path.resolve().parent != settings.UPLOAD_DIR.resolve():
-            return
-        path.unlink(missing_ok=True)
-    except OSError:
-        return
+def _check_ownership(session: Session, project_id: int) -> None:
+    """Check both directions, including rows pointing at a missing parent."""
+    scenes = session.exec(
+        select(Scene.id, Scene.screenplay_id)
+        .outerjoin(Screenplay, Screenplay.id == Scene.screenplay_id)
+        .where(
+            or_(Scene.project_id == project_id, Screenplay.project_id == project_id),
+            or_(Scene.project_id != project_id, Screenplay.project_id.is_distinct_from(project_id)),
+        )
+    ).all()
+    if scenes:
+        raise ConflictError(f"Project {project_id}: conflicting (scene, screenplay) IDs {scenes}")
+
+    row = ProductionConstraints
+    constraints = session.exec(
+        select(row.id, row.scene_id)
+        .outerjoin(Scene, Scene.id == row.scene_id)
+        .where(
+            row.scene_id.is_not(None),
+            or_(row.project_id == project_id, Scene.project_id == project_id),
+            or_(row.project_id != project_id, Scene.project_id.is_distinct_from(project_id)),
+        )
+    ).all()
+    if constraints:
+        raise ConflictError(
+            f"Project {project_id}: conflicting (constraint, scene) IDs {constraints}"
+        )
+
+
+def _sources(session: Session, project_id: int) -> set[Path]:
+    """Compare normalized paths without loading screenplay contents or following uploads."""
+    root = settings.UPLOAD_DIR.resolve()
+    sources = {}
+    for source_id, name in session.exec(
+        select(Screenplay.id, Screenplay.source_path).where(Screenplay.project_id == project_id)
+    ):
+        path = Path(name)
+        try:
+            if path.parent.resolve() == root and not path.is_symlink() and path.is_file():
+                sources[path.resolve()] = source_id
+        except (OSError, RuntimeError, ValueError):
+            continue  # Skip unresolvable paths rather than guessing which file to delete.
+    if sources:
+        others = select(Screenplay.id, Screenplay.source_path).where(
+            Screenplay.project_id != project_id
+        )
+        for other_id, name in session.exec(others.execution_options(yield_per=100)):
+            try:
+                owner = sources.get(Path(name).resolve())
+            except (OSError, RuntimeError, ValueError):
+                continue
+            if owner is not None:
+                raise ConflictError(f"Shared upload for screenplay IDs {owner} and {other_id}")
+    return set(sources)
 
 
 def delete_project(project_id: int, session: Session) -> bool:
-    """Delete a project, cascading to its screenplays, scenes, shots and constraints.
+    """Check ownership and remove children before parents under a single writer lock."""
+    try:
+        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        if session.get(Project, project_id) is None:
+            raise NotFoundError(f"Project {project_id} not found")
+        _check_ownership(session, project_id)
+        sources = _sources(session, project_id)
 
-    Child rows are removed explicitly because SQLite foreign keys are not enforced
-    in this application. Uploaded source files are unlinked afterwards on a
-    best-effort basis.
-    """
-    project = session.get(Project, project_id)
-    if project is None:
-        raise NotFoundError(f"Project {project_id} not found")
-
-    screenplays = list(
-        session.exec(select(Screenplay).where(Screenplay.project_id == project_id)).all()
-    )
-    scenes = list(session.exec(select(Scene).where(Scene.project_id == project_id)).all())
-    source_paths = [screenplay.source_path for screenplay in screenplays]
-    scene_ids = [scene.id for scene in scenes if scene.id is not None]
-
-    constraints = session.exec(
-        select(ProductionConstraints).where(
-            ProductionConstraints.project_id == project_id
-        )
-    ).all()
-    if scene_ids:
-        by_scene = session.exec(
-            select(ProductionConstraints).where(
-                ProductionConstraints.scene_id.in_(scene_ids)
+        scene_ids = select(Scene.id).where(Scene.project_id == project_id)
+        for model, condition in (
+            (ProductionConstraints, ProductionConstraints.project_id == project_id),
+            (Shot, Shot.scene_id.in_(scene_ids)),
+            (Scene, Scene.project_id == project_id),
+            (Screenplay, Screenplay.project_id == project_id),
+            (Project, Project.id == project_id),
+        ):
+            session.execute(
+                delete(model).where(condition).execution_options(synchronize_session=False)
             )
-        ).all()
-        constraints = [*constraints, *by_scene]
-    for constraint in {row.id: row for row in constraints if row.id is not None}.values():
-        session.delete(constraint)
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
 
-    if scene_ids:
-        for shot in session.exec(select(Shot).where(Shot.scene_id.in_(scene_ids))).all():
-            session.delete(shot)
-
-    for scene in scenes:
-        session.delete(scene)
-    for screenplay in screenplays:
-        session.delete(screenplay)
-
-    session.delete(project)
-    session.commit()
-
-    for source_path in source_paths:
-        _unlink_uploaded_source(source_path)
-
+    for path in sources:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass  # Database deletion succeeded. File cleanup is best effort.
     return True

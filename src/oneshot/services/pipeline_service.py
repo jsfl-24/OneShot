@@ -44,6 +44,8 @@ async def run_full_pipeline_stream(
                 {"step": step, "percent": percent, "detail": detail}
             )
 
+    if generate_shots:
+        shot_service.require_screenplay_ready(session, screenplay_id)
     await report("detecting_scenes", 5, "Starting scene detection...")
     scenes = await scene_service.detect_scenes_llm_and_merge(
         screenplay_id, session, provider=provider

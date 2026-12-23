@@ -29,7 +29,7 @@ def _rag_retrieval_stub(monkeypatch):
     tests override ``oneshot.services.shot_service.retrieve_knowledge``.
     """
 
-    async def fake_retrieve(scene_id, session):
+    async def fake_retrieve(scene_id, session, constraints, *, context=None):
         return []
 
     monkeypatch.setattr(

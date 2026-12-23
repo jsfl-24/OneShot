@@ -1041,6 +1041,29 @@ p {
   margin: 0 15px 15px;
 }
 
+.location-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.location-form .field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.opening-review {
+  padding: var(--space-4);
+  border-left: var(--space-1) solid var(--accent);
+  background: var(--panel-raised);
+}
+
+.opening-review .btn {
+  margin: var(--space-2);
+}
+
 .scene-shortcuts {
   display: flex;
   flex-wrap: wrap;
@@ -1331,6 +1354,7 @@ p {
   font-size: 12px;
 }
 
+.constraint-field select,
 .constraint-field input[type="text"],
 .constraint-field textarea {
   width: 100%;
@@ -1347,9 +1371,26 @@ p {
   resize: vertical;
 }
 
+.constraint-field select:focus,
 .constraint-field input[type="text"]:focus,
 .constraint-field textarea:focus {
   border-color: var(--accent);
+}
+
+.constraint-field [data-options],
+.constraint-field select {
+  margin-top: var(--space-2);
+}
+
+.constraint-field .constraint-hint {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+#saved-overrides {
+  padding: var(--space-3);
+  background: var(--panel-raised);
+  overflow-wrap: anywhere;
 }
 
 .choice-grid {

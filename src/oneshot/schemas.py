@@ -1,7 +1,8 @@
 from datetime import datetime
 from enum import Enum
+from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
 
 # --- Enums ---
 
@@ -103,11 +104,30 @@ class Scene(BaseModel):
     narrative_context: str | None = None
 
 
+class LocationUpdate(BaseModel, extra="forbid"):
+    main_location: str | None
+    setting: Literal["INT", "EXT"] | None
+
+    @model_validator(mode="after")
+    def validate_pair(self):
+        if self.main_location is not None:
+            self.main_location = self.main_location.strip()
+            if not any(c.isalnum() for c in self.main_location):
+                raise ValueError("Enter a main location")
+        if (self.main_location is None) != (self.setting is None):
+            raise ValueError("Set or reset both main location and setting")
+        return self
+
+
 class SceneRead(BaseModel):
     """Detected scene block from Phase 2 extraction (pre-analysis)."""
 
     id: int
     screenplay_id: int
+    main_location: str
+    setting: Literal["INT", "EXT"] | None
+    requires_establishing: bool
+    location_unresolved: bool
     scene_number: int
     heading: str
     location: str
@@ -133,15 +153,46 @@ class SceneResponse(BaseModel):
 
 # --- Production Constraints ---
 
-class ProductionConstraints(BaseModel):
+class ConstraintValues(BaseModel):
     location_constraints: str | None = None
-    camera_movement_allowed: list[CameraMovement] | None = [CameraMovement.STATIC]
-    high_angle_possible: bool | None = False
-    low_angle_possible: bool | None = False
-    available_lenses: list[str] | None = ["50mm"]
+    camera_movement_allowed: list[CameraMovement] | None = None
+    high_angle_possible: StrictBool | None = None
+    low_angle_possible: StrictBool | None = None
+    available_lenses: list[str] | None = None
     equipment_constraints: str | None = None
     director_preferences: str | None = None
     additional_notes: str | None = None
+
+
+class ProductionConstraints(ConstraintValues, extra="forbid"):
+    """Director input. Empty lists explicitly remove a restriction."""
+
+    @field_validator("available_lenses")
+    @classmethod
+    def validate_lenses(cls, values: list[str] | None) -> list[str] | None:
+        if values is None:
+            return None
+        if any(not lens.strip() for lens in values):
+            raise ValueError("Each lens must be nonblank")
+        return [lens.strip() for lens in values]
+
+
+class ProjectConstraintsUpdate(ProductionConstraints):
+    confirm: StrictBool = False
+
+
+class SceneConstraintsSummary(BaseModel):
+    scene_id: int
+    scene_number: int
+    screenplay_id: int
+    overrides: dict
+
+
+class ConstraintsRead(ConstraintValues):
+    confirmed: bool
+    missing_fields: list[str]
+    overrides: dict
+    scene_overrides: list[SceneConstraintsSummary] = Field(default_factory=list)
 
 
 # --- Shot ---
@@ -154,6 +205,7 @@ def shot_ref(scene_number: int, shot_number: int) -> str:
 class AIShotData(BaseModel):
     """Structured LLM output for a single shot (before ids/status are assigned)."""
 
+    is_establishing: StrictBool
     shot_type: ShotType
     camera_angle: CameraAngle
     lens: str = Field(min_length=1)
@@ -167,11 +219,26 @@ class AIShotData(BaseModel):
     director_notes: str | None = None
 
 
+class OpeningReview(BaseModel, extra="forbid"):
+    version: str
+    first_shot_id: int | None
+    new_shot: AIShotData | None = None
+
+
+class OpeningState(BaseModel):
+    version: str
+    first_shot_id: int | None
+    reason: str | None
+    approved: bool
+
+
 class Shot(BaseModel):
     id: int
     scene_id: int
     scene_number: int  # for display only; derived from the linked scene
     shot_number: int
+    position: int
+    is_establishing: bool | None
     shot_type: ShotType
     camera_angle: CameraAngle
     lens: str
@@ -185,6 +252,7 @@ class Shot(BaseModel):
     director_notes: str | None = None
     status: ShotStatus = ShotStatus.DRAFT
     ref: str = ""  # "Scene 01 - Shot 01"; filled by the service
+    constraint_warnings: list[str] = Field(default_factory=list)
 
 
 class ShotListResponse(BaseModel):
@@ -239,6 +307,7 @@ class ShotReorderRequest(BaseModel):
 
 
 class ShotUpdate(BaseModel):
+    is_establishing: StrictBool | None = None
     shot_type: ShotType | None = None
     camera_angle: CameraAngle | None = None
     lens: str | None = None

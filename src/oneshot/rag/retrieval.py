@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
 
@@ -23,10 +24,21 @@ class RetrievalError(RuntimeError):
 
 
 def build_query_text(
-    screenplay: Screenplay, scene: Scene, constraints: dict[str, Any]
+    screenplay: Screenplay, scene: Scene, constraints: dict[str, Any],
+    *, context: dict | None = None,
 ) -> str:
     """Concatenate screenplay and scene context into a retrieval query string."""
-    parts = []
+    limits = {
+        name: constraints[name]
+        for name in ("available_lenses", "camera_movement_allowed",
+                     "high_angle_possible", "low_angle_possible", "additional_notes")
+        if constraints.get(name) is not None
+    }
+    parts = [f"Director limits: {json.dumps(limits, ensure_ascii=False)}"] if limits else []
+    if context:
+        parts.insert(0, f"Setting: {context['setting']} {context['main_location']}")
+        if context["requires_establishing"]:
+            parts.insert(0, "Establishing shot: wide framing, environment and spatial geography")
     if screenplay.genre:
         parts.append(f"Genre: {screenplay.genre}")
     if screenplay.story_abstract:
@@ -49,7 +61,8 @@ def build_query_text(
 
 
 async def retrieve_knowledge(
-    scene_id: int, session: Session
+    scene_id: int, session: Session, constraints: dict[str, Any] | None = None,
+    *, context: dict | None = None,
 ) -> list[KnowledgeChunk]:
     """Retrieve cinematic knowledge chunks relevant to a scene and its constraints.
 
@@ -68,11 +81,10 @@ async def retrieve_knowledge(
     if screenplay is None:
         raise RetrievalError(f"Screenplay {scene.screenplay_id} not found")
 
-    constraints = shot_service.effective_constraints(
-        session, scene.project_id, scene.id
-    )
+    if constraints is None:
+        constraints = shot_service.effective_constraints(session, scene.project_id, scene.id)
 
-    query_text = build_query_text(screenplay, scene, constraints)
+    query_text = build_query_text(screenplay, scene, constraints, context=context)
 
     try:
         vector = await embed_text(query_text)
@@ -84,7 +96,7 @@ async def retrieve_knowledge(
     must_not = []
     movements = constraints.get("camera_movement_allowed")
     if isinstance(movements, list):
-        move_values = [str(movement) for movement in movements]
+        move_values = [getattr(movement, "value", movement) for movement in movements]
         if move_values == [CameraMovement.STATIC.value]:
             must_not.append(
                 models.FieldCondition(

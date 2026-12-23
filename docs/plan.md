@@ -11,35 +11,11 @@ Build a local-first, AI-assisted filmmaking pre-production system that ingests s
 
 ---
 
-## Tech Stack
+## Architecture and workflow
 
-| Layer                        | Technology                                                                                                                                           |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Language                     | Python                                                                                                                                               |
-| Env/Package Mgmt             | uv — virtualenv + dependency manager                                                                                                                |
-| API Framework                | FastAPI                                                                                                                                              |
-| Validation/Schemas           | Pydantic                                                                                                                                             |
-| DB                           | SQLite via SQLModel                                                                                                                                  |
-| PDF Extraction               | PyMuPDF                                                                                                                                              |
-| DOCX Extraction              | python-docx                                                                                                                                          |
-| Vector DB                    | Qdrant                                                                                                                                               |
-| LLM serving                  | LiteRT local serving — **Gemma 4 E2B** (`litert_llm_service` on :8101); only inference path                                                     |
-| RAG Embeddings               | EmbeddingGemma 300M via LiteRT (`embeddinggemma-service` on :8100); 768-dim, pinned signature                                                     |
-| Version Control              | Git + GitHub                                                                                                                                         |
-
----
-
-## Architecture Rules (apply to ALL phases)
-
-- [ ] API routes remain thin: `route -> service -> domain -> persistence -> AI layer`
-- [ ] DB models (`db_models.py`) stay separate from Pydantic schemas (`schemas.py`)
-- [ ] LLM calls are isolated behind `ai/llm.py` — never called directly from routes or services
-- [ ] All AI output is structured JSON validated through Pydantic before persisting
-- [ ] LLM never touches the database directly
-- [ ] Every generated shot is validated before storage
-- [ ] Errors surface clearly — no silent discards
-- [ ] Each module has its own tests
-- [ ] Privacy: no external AI/API calls by default
+See [product requirements and architecture](ONESHOT.md) for the Python/FastAPI
+backend, [AGENTS.md](../AGENTS.md) for engineering rules and [STATUS.md](STATUS.md)
+for completed checks. Phase 8 adds Vue 3 and Tauri 2 around the existing API.
 
 ---
 
@@ -131,8 +107,8 @@ Generate a constraint-aware, cinematic shot list from a structured scene using t
 - [X] Add tests: shot generator unit test, validation test, service test, API test
 - [X] Verify end-to-end: upload screenplay -> detect scenes -> analyze scene -> generate shots -> shots persisted
 - [X] Plain-English language style for shot content (action/visual_description/notes) in prompt
-- [X] Scene `context` injection (`first_scene`, `location_changed`, `new_characters`) + cinematography rules: establishing shot on location change (and first scene), emotional Close-Up, Extreme Close-Up character intro (≤2/scene)
-- [X] Pre-generation constraints dialog (per-scene + batch): Save & generate / Skip / Cancel; prefilled with effective constraints + per-field override state (applied iff differs from project defaults); scene edits → scene overrides, batch edits → project defaults
+- [X] Scene context and cinematography rules. IMP-02 uses first visits for establishing shots and retains location changes as continuity information.
+- [X] Project constraints and per-scene overrides. IMP-01 replaces the original skip option with explicit director confirmation.
 - [X] Inline per-scene constraints panel next to generated shots (Shots tab)
 - [X] Robust payload normalization: `type`→`shot_type` alias + `{"type":"array","items":[...]}` envelope unwrap (value validation stays strict)
 
@@ -154,8 +130,8 @@ Generate a constraint-aware, cinematic shot list from a structured scene using t
 - Continuity: auto-generated notes comparing adjacent shots
 - Prompt: hybrid — cinematic principles + enum guardrails; full JSON schema example injected; all injects are JSON (`{scene_json}`, `{constraints_json}`, `{schema_json}`)
 - Structured output: Pydantic post-validation + provider JSON mode (`json_schema` threaded through all 4 providers)
-- Constraints: project defaults + per-scene field-level overrides; NULL DB columns mean "inherit" (project -> scene merge in `effective_constraints`); applied via prompt injection + post-generation validation (violations excluded and reported in `warnings`, never silently discarded)
-- Regeneration: `replace_existing=false` default -> 409 unless shots replaced; approved shots are never deleted (drafts only)
+- Director-confirmed project choices are required. Scene overrides inherit omitted fields. Validate the entire new draft set before replacing any drafts in that scene.
+- Regeneration preserves approvals. See M6.6 for confirmation and concurrent edits.
 - Migration `4e619e382aba` also converts `Scene`/`Screenplay` list columns (characters, actions, dialogue) to JSON; sqlite needs `render_as_batch=True` in `alembic/env.py`
 
 ---
@@ -196,7 +172,7 @@ Full CRUD on shots with validation and status management (draft/approved).
 
 ## Phase 6: Cinematic Knowledge / RAG
 
-**Status:** COMPLETE — M6.1–M6.2 approved; M6.3–M6.5 implemented and verified (suite 218 passed + live LiteRT evaluation 2026-12-16)
+**Status:** COMPLETE through M6.6. See [verification history](STATUS.md).
 
 ### Goals
 
@@ -275,9 +251,18 @@ Qdrant collection):
 - [x] Rehearse and apply the [SQLite migration](MIGRATIONS.md), verify data and run regression tests.
 - [x] Check the testing harness, update setup guidance and exclude database backups.
 
+## Production improvements after M6.6
+
+- [x] IMP-04 — [Project isolation review](ONESHOT.md), ownership validation, scope uniqueness, atomic ingestion and guarded deletion.
+- [x] IMP-01 — Project confirmation, explicit unrestricted choices, scene inheritance, retrieval and validation consistency.
+- [x] IMP-02 — First visits by setting and place, playback order, manual opening review and approval prerequisites.
+- [x] Verify isolated migrations and upgrade the approved working database to `6eebad2226be`.
+
+See [design decisions](ONESHOT.md) and [verification results](STATUS.md).
+
 ## Phase 7: Storyboard Generation
 
-**Status:** NOT STARTED
+**Status:** NEXT — not started
 
 ### Goals
 
@@ -285,37 +270,43 @@ Generate storyboard prompts from approved shots and optionally generate images. 
 
 ### Tasks
 
-- [ ] Define `StoryboardPrompt` and `StoryboardImage` DB models
-- [ ] Generate DB migration
-- [ ] Implement prompt builder: take approved shot -> generate image generation prompt
-- [ ] Implement optional image generation (local model or placeholder)
-- [ ] `POST /shots/{shot_id}/storyboard` — generate storyboard prompt for a shot
-- [ ] `GET /shots/{shot_id}/storyboard` — retrieve storyboard for a shot
-- [ ] Ensure storyboard failures are caught and logged without affecting shots
-- [ ] Add tests
+- [ ] Reconcile string shot IDs in the storyboard schemas with integer database keys. Define when edits invalidate stored prompts and images.
+- [ ] Store and retrieve one prompt per approved shot. Reject drafts and test approval changes.
+- [ ] Add reviewed migrations for prompt storage and, separately, optional images.
+- [ ] Implement the storyboard endpoints below. Test failure isolation from the shot plan.
+- [ ] Add optional local rendering separately. Keep stored prompts usable if rendering fails.
 
----
+### Export follow-up (Phase 7+)
 
-## Phase 8: Frontend
+- [ ] Replace the JSON stub with an export of approved shots in playback order for the selected project. Test exclusion of drafts and other projects.
 
-**Status:** NOT STARTED
+## Phase 8: Vue + FastAPI + Tauri desktop app
 
-### Goals
+**Status:** Planned. The current HTML interface at `/ui` remains a backend test harness.
 
-Build UI only after backend is stable. Prioritize core workflow over polish.
+### 8.1 Vue workspace
 
-### Tasks
+- [ ] Create `frontend/` with Vue 3, TypeScript, Vite and pnpm. Use Vue Router for navigation and Pinia for shared state.
+- [ ] Apply the [design system](../DESIGN.md). Evaluate Tailwind CSS, shadcn-vue and Lucide against its accessibility and keyboard requirements.
+- [ ] Build a typed HTTP and SSE client for FastAPI. Keep domain logic, SQLite, Qdrant and inference in Python. Test against a separately running backend first.
 
-- [ ] Load `frontend-design` skill and establish design system (`DESIGN.md`)
-- [ ] Project dashboard — list projects, create new project
-- [ ] Screenplay upload view — drag-and-drop, format selection
-- [ ] Scene browser — navigate scenes, view heading/location/raw text/analyzed data
-- [ ] Shot list editor — view, edit, reorder, delete shots per scene
-- [ ] Shot validation feedback — show errors/warnings inline
-- [ ] Approval workflow — mark shots as approved
-- [ ] Production constraints form — input and save constraints per project
-- [ ] Export view — download JSON production plan
-- [ ] Responsive layout, error states, loading states
+### 8.2 Director workflow
+
+- [ ] Support project creation and selection, screenplay upload, scene navigation, analysis progress and recovery from errors.
+- [ ] Require director review of existing project constraints. Show inherited values, explicit unrestricted choices and per-scene overrides.
+- [ ] Support shot editing, draft reordering and deletion, inline validation and reapproval after edits.
+- [ ] Preview protected drafts and confirm once for all affected scenes. Refresh the preview after a stale confirmation.
+- [ ] Support location correction, legacy opener review, insertion and establishing-shot approval before further approvals.
+- [ ] Connect storyboard and export views when their APIs are ready. Verify upload through export, keyboard navigation, resizing and offline use before retiring the harness.
+
+### 8.3 Windows desktop delivery
+
+- [ ] Add Tauri 2 under `frontend/src-tauri/`. Use Rust for native integration and process management. Retain FastAPI for the backend.
+- [ ] Prototype a packaged Python sidecar and both LiteRT services (embeddings on 8100, generation on 8101). Verify native dependencies and redistribution rights.
+- [ ] Bind services to loopback, restrict access to the app, check readiness, handle startup failures and stop only owned processes on exit.
+- [ ] Keep writable data in per-user application storage. Test upgrades, backups and migration of existing projects with one local Qdrant owner.
+- [ ] Validate bundled models or a resumable first-launch download with integrity checks. Keep screenplay data local.
+- [ ] Test the installer on a clean Windows machine without developer tools. Verify offline relaunch, generation, export and clean shutdown.
 
 ---
 
@@ -354,6 +345,9 @@ The backend is ready for frontend when it can:
 | `POST /screenplays/{id}/analyze`         | 3     | DONE   |
 | `POST /shots/generate`                   | 4     | DONE   |
 | `POST /shots/replacement-preview`         | 6.6   | DONE   |
+| `PUT /scenes/{id}/location`               | IMP-02 | DONE |
+| `GET /scenes/{id}/opening`                | IMP-02 | DONE |
+| `POST /scenes/{id}/opening`               | IMP-02 | DONE |
 | `GET /shots/{id}`                        | 4     | DONE   |
 | `GET /scenes/{id}/shots`                 | 4     | DONE   |
 | `PATCH /shots/{id}`                      | 5     | DONE   |
@@ -364,17 +358,13 @@ The backend is ready for frontend when it can:
 | `GET /shots/{id}/storyboard`             | 7     | TODO   |
 | `PUT /projects/{id}/constraints`         | 4     | DONE   |
 | `GET /projects/{id}/constraints`         | 4     | DONE   |
+| `GET /projects/{id}/scenes/{scene_id}/constraints` | 4 | DONE |
+| `PUT /projects/{id}/scenes/{scene_id}/constraints` | 4 | DONE |
 | `DELETE /projects/{id}`                  | 1     | DONE   |
 | `GET /export/json`                       | 7+    | STUB   |
 
 ---
 
-## Notes
+## Research backlog
 
-- **Never skip phases.** Complete and verify each before starting the next.
-- **LLM is replaceable** — the final model is not permanently selected. Keep `ai/llm.py` as the single abstraction point.
-- **QLoRA fine-tuning** is optional and only considered after the baseline pipeline works and has been evaluated.
-- **RAG is mandatory** — cinematic knowledge retrieval must be part of the shot-generation pipeline; the pipeline is not complete without it.
-- **LLM/RAG inference** - LiteRT only (fully local, privacy-first): LLM via `litert_llm_service` (Gemma 4 E2B), embeddings via `embeddinggemma-service` (EmbeddingGemma 300M, 768-dim, pinned signature). No alternative model providers; changing the embedding model requires re-ingesting the knowledge collection.
-- **Storyboard failures must not corrupt the shot plan.**
-- **Privacy first** — no external AI/API calls unless the user explicitly configures them.
+- Consider QLoRA fine-tuning only after evaluating the baseline pipeline.

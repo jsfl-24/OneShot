@@ -17,7 +17,13 @@ from oneshot.schemas import (
     ShotBatchGenerateRequest,
     ShotListResponse,
 )
-from oneshot.services import pipeline_service, scene_service, screenplay_service, shot_service
+from oneshot.services import (
+    locations,
+    pipeline_service,
+    scene_service,
+    screenplay_service,
+    shot_service,
+)
 from oneshot.services.errors import NotFoundError
 
 router = APIRouter(prefix="/screenplays", tags=["screenplays"])
@@ -41,10 +47,11 @@ def _screenplay_response(s) -> ScreenplayResponse:
 
 
 def _scene_list_response(screenplay_id: int, scenes) -> SceneListResponse:
+    info = locations.ordered_map(scenes)
     return SceneListResponse(
         screenplay_id=screenplay_id,
         total_scenes=len(scenes),
-        scenes=[SceneRead(**scene_service.to_dict(s)) for s in scenes],
+        scenes=[SceneRead(**scene_service.to_dict(s), **info[s.id].fields()) for s in scenes],
     )
 
 
@@ -63,7 +70,10 @@ async def upload_screenplay(
             status_code=415, detail=f"Unsupported file format: .{extension}"
         )
 
-    screenplay, _scenes = screenplay_service.ingest_screenplay(file, project_id, session)
+    try:
+        screenplay, _scenes = screenplay_service.ingest_screenplay(file, project_id, session)
+    except NotFoundError as exc:
+        raise http_error(exc) from exc
     return _screenplay_response(screenplay)
 
 
@@ -134,6 +144,11 @@ async def full_pipeline_stream(
     generate_shots: bool = False,
 ):
     """Run the full pipeline and stream progress via Server-Sent Events."""
+    if generate_shots:
+        try:
+            shot_service.require_screenplay_ready(session, screenplay_id)
+        except ValueError as exc:
+            raise http_error(exc)
 
     async def event_stream():
         queue: asyncio.Queue = asyncio.Queue()
@@ -251,6 +266,10 @@ async def generate_shots_for_screenplay_stream(
     replace_existing = payload.replace_existing if payload else False
     confirmation = payload.confirmed_snapshot_id if payload else None
     checked_scenes = None
+    try:
+        shot_service.require_screenplay_ready(session, screenplay_id)
+    except ValueError as exc:
+        raise http_error(exc)
     if replace_existing:
         # Reject stale confirmations before SSE sends HTTP 200.
         try:

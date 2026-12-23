@@ -6,6 +6,8 @@ from oneshot.schemas import (
     AIShotData,
     CameraAngle,
     CameraMovement,
+    ProductionConstraints,
+    ProjectConstraintsUpdate,
     Shot,
     ShotStatus,
     ShotType,
@@ -17,6 +19,18 @@ def test_shot_ref():
     assert shot_ref(1, 3) == "Scene 01 - Shot 03"
 
 
+def test_constraints_require_explicit_choices():
+    assert ProductionConstraints().model_dump(exclude_none=True) == {}
+    assert ProductionConstraints(available_lenses=[]).available_lenses == []
+    assert ProductionConstraints(available_lenses=[" 35mm "]).available_lenses == ["35mm"]
+    with pytest.raises(ValueError):
+        ProductionConstraints(available_lenses=[" "])
+    with pytest.raises(ValueError):
+        ProductionConstraints(high_angle_possible="no")
+    with pytest.raises(ValueError):
+        ProjectConstraintsUpdate(confirm=1)
+
+
 def test_shot_creation():
     """Test that a Shot can be created with valid data."""
     shot = Shot(
@@ -24,6 +38,7 @@ def test_shot_creation():
         scene_id=1,
         scene_number=1,
         shot_number=1,
+        position=1, is_establishing=False,
         shot_type=ShotType.MEDIUM,
         camera_angle=CameraAngle.EYE_LEVEL,
         lens="50mm",
@@ -46,6 +61,7 @@ def test_shot_defaults():
         scene_id=1,
         scene_number=1,
         shot_number=1,
+        position=1, is_establishing=False,
         shot_type=ShotType.CLOSE_UP,
         camera_angle=CameraAngle.HIGH_ANGLE,
         lens="85mm",
@@ -63,6 +79,7 @@ def test_shot_defaults():
 def _ai_payload(**overrides):
     payload = {
         "shot_type": "Medium",
+        "is_establishing": False,
         "camera_angle": "Eye Level",
         "lens": "50mm",
         "camera_movement": "Static",

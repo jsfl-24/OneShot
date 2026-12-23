@@ -47,12 +47,18 @@ uv run --locked uvicorn oneshot.main:app
 uv run --locked --extra dev pytest
 ```
 
-## Contributing
-We follow a structured milestone-based development workflow.
-1. **Milestones**: Tasks are tracked in `docs/plan.md`. Please do not start work on a milestone unless it is marked "Next".
-2. **Code**: Adhere to the existing layout (`src/oneshot/`, `tests/`). All new features require unit tests.
-3. **Linting**: Run `uv run --locked --extra dev ruff check src tests` before submitting any changes.
-4. **Data**: Qdrant vector store files are located in `data/qdrant` and are excluded from git.
+Open [the temporary test interface](http://127.0.0.1:8000/ui/) or
+[the API documentation](http://127.0.0.1:8000/docs) after starting FastAPI.
+The Vue and Tauri desktop app is planned for Phase 8.
+
+## Development guide
+
+- [Product and architecture](docs/ONESHOT.md) covers domain rules and local services.
+- [Roadmap](docs/plan.md) tracks tasks. [Status](docs/STATUS.md) records delivery and verification.
+- [Design system](DESIGN.md) defines the interface and accessibility requirements.
+- [Agent guide](AGENTS.md) covers engineering conventions, approved milestones and checks.
+- [SQLite migrations](docs/MIGRATIONS.md) covers upgrades and recovery.
+
 
 ---
 *OneShot © 2026. Built with LiteRT, FastAPI, SQLModel, and Qdrant.*

@@ -40,7 +40,7 @@
     sceneConstraintsLoading: {},
     projectConstraintsLoading: false,
     projectConstraintSaveInProgress: false,
-    projectConstraintResetInProgress: false,
+    settingsDirty: false,
     sceneConstraintSaveInProgress: null,
     activityEntries: [],
     lastErrorMessage: null,
@@ -88,7 +88,6 @@
     projectConstraints: $("#project-constraints"),
     projectConstraintsForm: $("#project-constraints-form"),
     saveProjectConstraints: $("#save-project-constraints"),
-    resetProjectConstraints: $("#reset-project-constraints"),
     btnContinueToShots: $("#btn-continue-to-shots"),
     sceneConstraintsList: $("#scene-constraints-list"),
     sceneConstraintsEmpty: $("#scene-constraints-empty"),
@@ -105,13 +104,6 @@
     taskPercent: $("#task-percent"),
     taskDetail: $("#task-detail"),
     taskElapsed: $("#task-elapsed"),
-    constraintsDialog: $("#constraints-dialog"),
-    cdTitle: $("#cd-title"),
-    cdHint: $("#cd-hint"),
-    cdForm: $("#cd-form"),
-    cdSaveGenerate: $("#cd-save-generate"),
-    cdSkip: $("#cd-skip"),
-    cdCancel: $("#cd-cancel"),
   };
 
   const taskRuntime = {
@@ -142,9 +134,6 @@
   ];
   const CAMERA_ANGLES = ["Eye Level", "High Angle", "Low Angle", "Bird's Eye", "Dutch Angle", "Worm's Eye"];
   const BOOLEAN_CONSTRAINT_FIELDS = new Set(["high_angle_possible", "low_angle_possible"]);
-  const CONSTRAINT_PROVENANCE_HINT =
-    "Showing constraints currently applied — checked Override = scene-specific value, unchecked = project default";
-
   function asArray(value) {
     return Array.isArray(value) ? value : [];
   }
@@ -417,7 +406,7 @@
     setActionState(els.btnDetect, hasScreenplay && !state.pipelineInProgress, pipelineReason);
 
     const generationBusy = state.preparingGeneration || state.shotGenerationInProgress ||
-      state.activeShotSceneId != null || state.shotsLoading;
+      state.activeShotSceneId != null || state.shotsLoading || state.projectConstraintSaveInProgress || state.sceneConstraintSaveInProgress != null;
     let generateAllReason = "";
     if (!hasScenes) {
       generateAllReason = "No scenes detected — run the pipeline first.";
@@ -427,34 +416,21 @@
     setActionState(els.btnGenerateAll, hasScenes && !generationBusy, generateAllReason);
     setActionState(
       els.btnContinueToShots,
-      hasScenes,
-      hasScenes ? "" : "No scenes detected — run the pipeline first.",
+      hasScenes && state.projectConstraints?.confirmed && !state.settingsDirty,
+      hasScenes ? "Confirm project constraints first." : "No scenes detected — run the pipeline first.",
     );
 
     for (const button of $$('[data-shot-generate="true"]')) {
       setActionState(button, !generationBusy, generationBusy ? "Generating shots — please wait…" : "");
     }
 
-    const projectConstraintReason = !hasProject
-      ? "Select a project first."
-      : state.projectConstraintSaveInProgress || state.projectConstraintResetInProgress
-        ? "Saving constraints — please wait…"
-        : "";
-    setActionState(
-      els.saveProjectConstraints,
-      hasProject && !state.projectConstraintSaveInProgress && !state.projectConstraintResetInProgress,
-      projectConstraintReason,
-    );
-    setActionState(
-      els.resetProjectConstraints,
-      hasProject && !state.projectConstraintSaveInProgress && !state.projectConstraintResetInProgress,
-      projectConstraintReason,
-    );
-
+    const projectReady = hasProject && state.projectConstraintsLoaded && !state.projectConstraintSaveInProgress;
+    for (const button of [els.saveProjectConstraints, $("#confirm-project-constraints"), $("#no-restrictions")]) {
+      setActionState(button, projectReady, hasProject ? "Wait for settings to load or save." : "Select a project first.");
+    }
     for (const button of $$('[data-scene-constraint-submit="true"]')) {
-      const key = String(button.dataset.sceneId);
-      const busy = String(state.sceneConstraintSaveInProgress) === key;
-      setActionState(button, hasProject && !busy, hasProject ? (busy ? "Saving constraints — please wait…" : "") : "Select a project first.");
+      const loaded = state.sceneConstraintsLoaded[button.dataset.sceneId];
+      setActionState(button, projectReady && loaded && !state.sceneConstraintSaveInProgress, "Wait for scene settings to load or save.");
     }
 
     els.uploadForm.hidden = !hasProject;
@@ -755,7 +731,8 @@
       summary.innerHTML = `<span class="scene-number">${escapeHtml(number)}</span><span class="scene-heading">${escapeHtml(scene.heading || `Scene ${number}`)}</span><span class="scene-slug">${escapeHtml(scene.location ?? "")}${scene.time_of_day ? " — " + escapeHtml(scene.time_of_day) : ""}</span>`;
       const pre = document.createElement("pre");
       pre.textContent = scene.raw_text ?? "";
-      details.append(summary, pre);
+      if (scene.location_unresolved) summary.querySelector(".scene-heading").append(" — Resolve location");
+      details.append(summary, locationForm(scene), pre);
       if (scene.analyzed) {
         const meta = document.createElement("div");
         meta.className = "scene-meta";
@@ -773,6 +750,48 @@
       els.sceneList.appendChild(details);
     }
     refreshActionStates();
+  }
+
+  function locationForm(scene) {
+    const form = document.createElement("form");
+    form.className = "location-form";
+    form.innerHTML = `
+      <label class="field">Main location
+        <input name="main_location" required value="${escapeHtml(scene.main_location || scene.location || "")}">
+      </label>
+      <label class="field">Setting
+        <select name="setting" required><option value="">Choose setting</option>${shotSelectOptions(["INT", "EXT"], scene.setting)}</select>
+      </label>
+      <button class="btn ghost">Save location</button>
+      <button class="btn ghost" value="reset" formnovalidate>Use heading</button>`;
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const selection = state.selectionVersion;
+      const screenplayId = state.selectedScreenplayId;
+      const reset = event.submitter?.value === "reset";
+      const values = new FormData(form);
+      const body = {
+        main_location: reset ? null : values.get("main_location").trim(),
+        setting: reset ? null : values.get("setting"),
+      };
+      const taskId = startTask("Updating location");
+      for (const control of form.elements) control.disabled = true;
+      try {
+        await api(`/scenes/${scene.id}/location`, jsonRequest("PUT", body));
+        if (selection === state.selectionVersion) {
+          state.scenesLoadedFor = null;
+          await selectScreenplay(screenplayId);
+          const updated = els.sceneList.querySelector(`[data-scene-id="${scene.id}"]`);
+          if (updated) updated.open = true;
+        }
+        endTask(true, "Location saved", undefined, taskId);
+      } catch (error) {
+        failTask(error, taskId);
+      } finally {
+        for (const control of form.elements) control.disabled = false;
+      }
+    });
+    return form;
   }
 
   function createSceneShortcuts(scene) {
@@ -839,18 +858,13 @@
     parent.appendChild(line);
   }
 
-  function shotNumberValue(shot) {
-    const value = Number(shot?.shot_number);
-    return Number.isFinite(value) ? value : 0;
-  }
-
   function isApprovedShot(shot) {
     return String(shot?.status || "draft").toLowerCase() === "approved";
   }
 
-  function sortShotsByNumber(shots) {
+  function playbackOrder(shots) {
     return [...asArray(shots)].sort(
-      (left, right) => shotNumberValue(left) - shotNumberValue(right),
+      (left, right) => left.position - right.position || left.id - right.id,
     );
   }
 
@@ -859,7 +873,7 @@
   }
 
   function sceneDrafts(shots) {
-    return sortShotsByNumber(shots).filter((shot) => !isApprovedShot(shot));
+    return playbackOrder(shots).filter((shot) => !isApprovedShot(shot));
   }
 
   function replaceShotInState(sceneId, nextShot) {
@@ -869,7 +883,7 @@
     const next = index === -1 ? [...shots, nextShot] : shots.map(
       (shot) => (sameId(shot.id, nextShot.id) ? nextShot : shot),
     );
-    state.shotsByScene[key] = sortShotsByNumber(next);
+    state.shotsByScene[key] = playbackOrder(next);
     return state.shotsByScene[key];
   }
 
@@ -886,7 +900,7 @@
 
   function applySceneShots(sceneId, shots) {
     const key = String(sceneId);
-    state.shotsByScene[key] = sortShotsByNumber(shots);
+    state.shotsByScene[key] = playbackOrder(shots);
     if (
       state.shotEditingId != null &&
       !state.shotsByScene[key].some((shot) => sameId(shot.id, state.shotEditingId))
@@ -909,7 +923,7 @@
     return button;
   }
 
-  function renderShotCard(sceneId, shot, drafts) {
+  function renderShotCard(sceneId, shot, drafts, approvalBlock, requiredOpener) {
     const card = document.createElement("article");
     card.className = "shot-card";
     card.dataset.shotId = String(shot.id);
@@ -925,6 +939,8 @@
     head.append(ref, status);
     const meta = document.createElement("div");
     meta.className = "shot-meta";
+    appendShotChip(meta, "Playback", shot.position);
+    if (shot.is_establishing) appendShotChip(meta, "Purpose", "Establishing");
     appendShotChip(meta, "Type", shot.shot_type);
     appendShotChip(meta, "Angle", shot.camera_angle);
     appendShotChip(meta, "Lens", shot.lens);
@@ -938,7 +954,7 @@
     appendShotText(card, "Continuity", shot.continuity_notes);
     appendShotText(card, "Director notes", shot.director_notes);
 
-    // Approved shots are immutable in the UI: no editing, reordering, approval or deletion.
+    for (const warning of asArray(shot.constraint_warnings)) appendShotText(card, "Review constraints", warning);
 
     const busy = state.shotActionInProgress != null;
     const busyReason = "Another shot action is running…";
@@ -971,11 +987,14 @@
     downButton.addEventListener("click", () => void moveShot(sceneId, shot, 1));
 
     const approveButton = shotActionButton("Approve", "approve", {
-      enabled: !busy,
-      reason: busyReason,
+      enabled: !busy && !approvalBlock,
+      reason: busy ? busyReason : approvalBlock,
       title: `Approve ${shot.ref || "shot"}`,
     });
-    approveButton.addEventListener("click", () => void approveShot(sceneId, shot));
+    approveButton.addEventListener("click", () => {
+      if (requiredOpener && !window.confirm("Does the visual description establish the setting and show how the spaces relate? Approve this opening shot?")) return;
+      void approveShot(sceneId, shot);
+    });
 
     const deleteButton = shotActionButton("Delete", "delete", {
       enabled: !busy,
@@ -997,7 +1016,7 @@
       .join("");
   }
 
-  function renderShotEditCard(sceneId, shot) {
+  function renderShotEditCard(sceneId, shot, opening = null) {
     const card = document.createElement("article");
     card.className = "shot-card is-editing";
     card.dataset.shotId = String(shot.id);
@@ -1005,7 +1024,7 @@
     head.className = "shot-card-head";
     const ref = document.createElement("span");
     ref.className = "shot-ref";
-    ref.textContent = `${shot.ref || `Scene ${shot.scene_number ?? ""} - Shot ${shot.shot_number ?? ""}`} — editing`;
+    ref.textContent = opening ? "New opening draft" : `${shot.ref || `Scene ${shot.scene_number ?? ""} - Shot ${shot.shot_number ?? ""}`} — editing`;
     head.appendChild(ref);
 
     const form = document.createElement("form");
@@ -1013,8 +1032,9 @@
     form.dataset.shotEditForm = String(shot.id);
     form.innerHTML = `
       ${isApprovedShot(shot) ? "<p>Saving changes returns this shot to draft. Approve it again after review.</p>" : ""}
+      <label class="choice-label"><input type="checkbox" name="is_establishing" ${shot.is_establishing ? "checked" : ""} ${opening ? "disabled" : ""}> Establishing shot</label>
       <div class="shot-edit-grid">
-        <label class="field"><span class="field-label">Shot type</span><select name="shot_type">${shotSelectOptions(SHOT_TYPES, shot.shot_type)}</select></label>
+        <label class="field"><span class="field-label">Shot type</span><select name="shot_type">${shotSelectOptions(opening ? ["Wide", "Extreme Wide"] : SHOT_TYPES, shot.shot_type)}</select></label>
         <label class="field"><span class="field-label">Camera angle</span><select name="camera_angle">${shotSelectOptions(CAMERA_ANGLES, shot.camera_angle)}</select></label>
         <label class="field"><span class="field-label">Camera movement</span><select name="camera_movement">${shotSelectOptions(CAMERA_MOVEMENTS, shot.camera_movement)}</select></label>
         <label class="field"><span class="field-label">Lens</span><input type="text" name="lens" value="${escapeHtml(shot.lens ?? "")}"></label>
@@ -1027,16 +1047,101 @@
       <label class="field"><span class="field-label">Continuity notes</span><textarea name="continuity_notes" rows="2">${escapeHtml(shot.continuity_notes ?? "")}</textarea></label>
       <label class="field"><span class="field-label">Director notes</span><textarea name="director_notes" rows="2">${escapeHtml(shot.director_notes ?? "")}</textarea></label>
       <div class="shot-edit-actions">
-        <button type="submit" class="btn primary">Save changes</button>
+        <button type="submit" class="btn primary">${opening ? "Insert opening draft" : "Save changes"}</button>
         <button type="button" class="btn ghost" data-shot-cancel>Cancel</button>
       </div>`;
+    if (opening) {
+      for (const key of ["lens", "duration", "action", "visual_description", "camera_angle", "camera_movement"]) {
+        const field = form.elements.namedItem(key);
+        field.required = true;
+        if (field.tagName === "SELECT") field.add(new Option("Choose…", "", true, true), 0);
+      }
+    }
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      void saveShotEdit(sceneId, shot, form);
+      if (opening) {
+        const values = { ...collectShotUpdates(form, {}), is_establishing: true };
+        void saveOpening(sceneId, opening, values, form);
+      } else {
+        void saveShotEdit(sceneId, shot, form);
+      }
     });
     form.querySelector("[data-shot-cancel]").addEventListener("click", () => cancelShotEdit(sceneId));
     card.append(head, form);
     return card;
+  }
+
+  async function saveOpening(sceneId, opening, newShot, form) {
+    if (state.shotActionInProgress != null) return;
+    const selection = state.selectionVersion;
+    state.shotActionInProgress = opening.first_shot_id;
+    const taskId = startTask("Saving opening shot");
+    for (const button of form.querySelectorAll("button")) button.disabled = true;
+    try {
+      await api(`/scenes/${sceneId}/opening`, jsonRequest("POST", {
+        version: opening.version,
+        first_shot_id: opening.first_shot_id,
+        new_shot: newShot,
+      }));
+      if (selection === state.selectionVersion) {
+        const saved = await api(`/scenes/${sceneId}/shots`);
+        if (selection === state.selectionVersion) {
+          state.shotActionInProgress = null;
+          applySceneShots(sceneId, saved);
+        }
+      }
+      endTask(true, newShot ? "Opening draft inserted" : "Opening shot confirmed", undefined, taskId);
+    } catch (error) {
+      failTask(error, taskId);
+    } finally {
+      state.shotActionInProgress = null;
+      for (const button of form.querySelectorAll("button")) button.disabled = false;
+    }
+  }
+
+  function eligibleOpening(shot) {
+    return ["Wide", "Extreme Wide"].includes(shot.shot_type)
+      && Boolean(shot.visual_description?.trim()) && !shot.constraint_warnings?.length;
+  }
+
+  async function reviewOpening(scene, first, panel) {
+    const sceneId = scene.id;
+    panel.textContent = "Checking the opening shot…";
+    try {
+      const opening = await api(`/scenes/${sceneId}/opening`);
+      if (!panel.isConnected) return;
+      // The displayed shot may predate the version just fetched, even with the same ID.
+      const current = playbackOrder(await api(`/scenes/${sceneId}/shots`));
+      if (!panel.isConnected) return;
+      if (!sameId(opening.first_shot_id, first.id) || JSON.stringify(current[0]) !== JSON.stringify(first)) {
+        applySceneShots(sceneId, current);
+        showError("The first shot has changed. Review the refreshed shot plan.");
+        return;
+      }
+      const note = document.createElement("p");
+      note.textContent = opening.reason || (opening.approved ? "Opening shot approved." : "Review and approve the establishing shot first.");
+      panel.replaceChildren(note);
+      if (opening.approved) return;
+      const eligible = eligibleOpening(first);
+      appendShotText(panel, "Opening view", first.visual_description);
+      if (eligible && first.is_establishing) return;
+      if (eligible && !first.is_establishing) {
+        const confirm = shotActionButton("Confirm first shot as establishing", "confirm-opening");
+        confirm.addEventListener("click", () => {
+          if (window.confirm("Does this shot describe the setting and spatial relationships? Confirming keeps its current approval status.")) {
+            void saveOpening(sceneId, opening, null, panel);
+          }
+        });
+        panel.append(confirm);
+      }
+      const add = shotActionButton("Add opening draft", "insert-opening");
+      add.addEventListener("click", () => {
+        panel.replaceChildren(renderShotEditCard(sceneId, { is_establishing: true }, opening));
+      });
+      panel.append(add);
+    } catch (error) {
+      panel.textContent = error.message;
+    }
   }
 
   function renderShots(sceneId, shots) {
@@ -1045,7 +1150,18 @@
     );
     if (!container) return;
     container.textContent = "";
-    const values = sortShotsByNumber(shots);
+    const values = playbackOrder(shots);
+    const scene = state.scenes.find(item => sameId(item.id, sceneId));
+    if (scene?.location_unresolved) {
+      const correct = shotActionButton("Resolve location in Scenes", "resolve-location");
+      correct.addEventListener("click", () => {
+        goToTab("scenes");
+        const target = els.sceneList.querySelector(`[data-scene-id="${sceneId}"]`);
+        target.open = true;
+        target.querySelector("[name=main_location]").focus();
+      });
+      container.append(correct);
+    }
     if (!values.length) {
       const empty = document.createElement("p");
       empty.className = "empty-state shot-empty-inline";
@@ -1053,12 +1169,30 @@
       container.appendChild(empty);
       return;
     }
+    const first = values[0];
+    const required = scene?.requires_establishing && !scene.location_unresolved;
+    const valid = first.is_establishing && eligibleOpening(first);
+    const pending = required && !(valid && isApprovedShot(first));
+    if (pending) {
+      const panel = document.createElement("div");
+      panel.className = "opening-review";
+      panel.setAttribute("role", "status");
+      panel.textContent = "Review the opening shot. Establish this location in a Wide or Extreme Wide shot before approving later shots.";
+      const review = shotActionButton("Review opening", "review-opening");
+      review.addEventListener("click", () => void reviewOpening(scene, first, panel));
+      panel.append(review);
+      container.append(panel);
+    }
     const drafts = sceneDrafts(values);
     for (const shot of values) {
       if (state.shotEditingId != null && sameId(shot.id, state.shotEditingId)) {
         container.appendChild(renderShotEditCard(sceneId, shot));
       } else {
-        container.appendChild(renderShotCard(sceneId, shot, drafts));
+        let block = "";
+        if (scene?.location_unresolved) block = "Resolve the location in Scenes first.";
+        else if (pending && shot !== first) block = "Approve the opening shot first.";
+        else if (pending && !valid) block = "Review and correct the establishing shot first.";
+        container.appendChild(renderShotCard(sceneId, shot, drafts, block, required && shot === first));
       }
     }
   }
@@ -1073,6 +1207,7 @@
   function collectShotUpdates(form, shot) {
     const data = new FormData(form);
     const updates = {};
+    if (data.has("is_establishing") !== Boolean(shot.is_establishing)) updates.is_establishing = data.has("is_establishing");
     for (const field of ["shot_type", "camera_angle", "camera_movement"]) {
       const value = String(data.get(field) ?? "").trim();
       if (value && value !== shot[field]) updates[field] = value;
@@ -1269,6 +1404,8 @@
       const count = document.createElement("span");
       count.className = "shot-count";
       count.textContent = `${shots.length} shot${shots.length === 1 ? "" : "s"}`;
+      if (scene.location_unresolved) summary.querySelector(".scene-heading").append(" — Resolve location");
+      else if (scene.requires_establishing) summary.querySelector(".scene-heading").append(" — Establish location");
       summary.appendChild(count);
       details.appendChild(summary);
 
@@ -1327,18 +1464,6 @@
     refreshActionStates();
   }
 
-  function normalizeConstraintValue(value) {
-    if (Array.isArray(value)) {
-      return value.map((item) => String(item).trim()).filter(Boolean).sort().join("|") || null;
-    }
-    if (typeof value === "string") return value.trim() || null;
-    return value ?? null;
-  }
-
-  function constraintValuesEqual(left, right) {
-    return normalizeConstraintValue(left) === normalizeConstraintValue(right);
-  }
-
   const CONSTRAINT_SUMMARY_FIELDS = [
     ["available_lenses", "Lenses"],
     ["camera_movement_allowed", "Movement"],
@@ -1357,7 +1482,7 @@
   };
 
   function formatConstraintValue(value) {
-    if (Array.isArray(value)) return value.length ? value.join(", ") : "";
+    if (Array.isArray(value)) return value.length ? value.join(", ") : "unrestricted";
     if (typeof value === "boolean") return value ? "yes" : "no";
     return value == null || value === "" ? "" : String(value);
   }
@@ -1367,18 +1492,14 @@
       const text = formatConstraintValue(values?.[field]);
       return `${label}: ${text || "not set"}`;
     });
-    const angles = [];
-    if (values?.high_angle_possible) angles.push("high");
-    if (values?.low_angle_possible) angles.push("low");
-    parts.push(`Angles: ${angles.length ? angles.join(" / ") : "not set"}`);
+    for (const field of BOOLEAN_CONSTRAINT_FIELDS) {
+      parts.push(`${CONSTRAINT_OVERRIDE_LABELS[field]}: ${formatConstraintValue(values?.[field]) || "unanswered"}`);
+    }
     return parts.join(" · ");
   }
 
   function sceneOverrideFields(values) {
-    if (!values || !state.projectConstraints) return [];
-    return Object.entries(CONSTRAINT_OVERRIDE_LABELS)
-      .filter(([field]) => !constraintValuesEqual(values[field], state.projectConstraints[field]))
-      .map(([, label]) => label);
+    return Object.keys(values?.overrides ?? {}).map(key => CONSTRAINT_OVERRIDE_LABELS[key]);
   }
 
   function renderSceneConstraintSummary(container, scene) {
@@ -1429,6 +1550,14 @@
     const strong = document.createElement("strong");
     strong.textContent = "Generation constraints: ";
     container.appendChild(strong);
+    if (!state.projectConstraints?.confirmed || state.settingsDirty) {
+      const review = document.createElement("button");
+      review.type = "button";
+      review.className = "btn ghost";
+      review.textContent = "Review and confirm settings";
+      review.addEventListener("click", reviewProjectSettings);
+      container.appendChild(review);
+    }
     if (!state.projectConstraintsLoaded || !state.projectConstraints) {
       container.appendChild(document.createTextNode("loading project constraints…"));
     } else {
@@ -1451,87 +1580,119 @@
     container.hidden = false;
   }
 
-  function fillConstraintForm(form, values = {}, projectValues = null, includeOverrides = false) {
-    if (!form) return;
-    const source = values ?? {};
-    const project = projectValues ?? {};
-    for (const field of CONSTRAINT_FIELDS) {
-      const value = source[field] ?? null;
-      if (field === "camera_movement_allowed") {
-        const valuesForField = Array.isArray(value)
-          ? value
-          : typeof value === "string"
-            ? value.split(",")
-            : [];
-        for (const checkbox of form.querySelectorAll(`input[type="checkbox"][data-constraint-field="${field}"]`)) {
-          checkbox.checked = valuesForField.some((item) => String(item).trim() === checkbox.value);
-        }
-      } else if (field === "available_lenses") {
-        const input = form.querySelector(`[data-constraint-field="${field}"]`);
-        if (input) input.value = Array.isArray(value) ? value.join(", ") : value == null ? "" : String(value);
-      } else if (BOOLEAN_CONSTRAINT_FIELDS.has(field)) {
-        const checkbox = form.querySelector(`[data-constraint-field="${field}"]`);
-        if (checkbox) checkbox.checked = value === true;
-      } else {
-        const input = form.querySelector(`[data-constraint-field="${field}"]`);
-        if (input) input.value = value == null ? "" : String(value);
-      }
-      if (includeOverrides) {
-        const override = form.querySelector(`[data-override-field="${field}"]`);
-        if (override) override.checked = !constraintValuesEqual(value, project[field] ?? null);
-      }
-    }
-  }
-
-  function readConstraintValue(form, field, preserveEmptyList = false) {
-    if (BOOLEAN_CONSTRAINT_FIELDS.has(field)) {
-      const checkbox = form.querySelector(`[data-constraint-field="${field}"]`);
-      return checkbox ? checkbox.checked : null;
-    }
-    if (field === "camera_movement_allowed") {
-      const values = [...form.querySelectorAll(`input[type="checkbox"][data-constraint-field="${field}"]:checked`)].map((checkbox) => checkbox.value);
-      return values.length ? values : preserveEmptyList ? [] : null;
-    }
-    if (field === "available_lenses") {
-      const input = form.querySelector(`[data-constraint-field="${field}"]`);
-      const values = (input?.value ?? "").split(",").map((value) => value.trim()).filter(Boolean);
-      return values.length ? values : preserveEmptyList ? [] : null;
-    }
-    const input = form.querySelector(`[data-constraint-field="${field}"]`);
-    return input?.value.trim() || null;
-  }
-
-  function serializeConstraintForm(form, overridesOnly = false) {
-    const body = {};
-    for (const field of CONSTRAINT_FIELDS) {
-      const override = overridesOnly ? form.querySelector(`[data-override-field="${field}"]`) : null;
-      body[field] = overridesOnly && (!override || !override.checked) ? null : readConstraintValue(form, field, overridesOnly);
-    }
-    return body;
-  }
-
-  function constraintOverrideMarkup(field) {
-    return `<label class="constraint-override"><input type="checkbox" data-override-field="${field}"> Override</label>`;
-  }
-
-  function constraintFieldMarkup(field, label, { wide = false, override = false, type = "text" } = {}) {
-    const className = `constraint-field${wide ? " constraint-field-wide" : ""}`;
-    const head = `<div class="constraint-field-head"><span class="field-label">${escapeHtml(label)}</span>${override ? constraintOverrideMarkup(field) : ""}</div>`;
-    if (field === "camera_movement_allowed") {
-      return `<fieldset class="${className}"><legend class="field-label">${escapeHtml(label)}</legend>${override ? constraintOverrideMarkup(field) : ""}<div class="choice-grid">${CAMERA_MOVEMENTS.map((movement) => `<label class="choice-label"><input type="checkbox" name="${field}" data-constraint-field="${field}" value="${escapeHtml(movement)}"> ${escapeHtml(movement)}</label>`).join("")}</div></fieldset>`;
-    }
-    if (BOOLEAN_CONSTRAINT_FIELDS.has(field)) {
-      const labelText = field === "high_angle_possible" ? "High angle" : "Low angle";
-      return `<div class="${className}">${head}<div class="choice-grid"><label class="choice-label"><input type="checkbox" name="${field}" data-constraint-field="${field}"> ${labelText}</label></div></div>`;
-    }
-    const input = type === "textarea"
-      ? `<textarea name="${field}" data-constraint-field="${field}" rows="4"></textarea>`
-      : `<input type="text" name="${field}" data-constraint-field="${field}">`;
-    return `<div class="${className}">${head}${input}</div>`;
-  }
+  const LIST_FIELDS = ["available_lenses", "camera_movement_allowed"];
 
   function constraintGridMarkup({ override = false } = {}) {
-    return `<div class="constraint-grid">${constraintFieldMarkup("location_constraints", "Location constraints", { override })}${constraintFieldMarkup("available_lenses", "Available lenses (comma-separated)", { override })}${constraintFieldMarkup("camera_movement_allowed", "Camera movement allowed", { wide: true, override })}${constraintFieldMarkup("high_angle_possible", "High angle possible", { override })}${constraintFieldMarkup("low_angle_possible", "Low angle possible", { override })}${constraintFieldMarkup("equipment_constraints", "Equipment constraints", { override })}${constraintFieldMarkup("director_preferences", "Director preferences", { override })}${constraintFieldMarkup("additional_notes", "Additional notes", { wide: true, override, type: "textarea" })}</div>`;
+    const fields = Object.entries(CONSTRAINT_OVERRIDE_LABELS).map(([field, label]) => {
+      const attrs = `aria-label="${label}" data-constraint-field="${field}" name="${field}"`;
+      let control;
+      if (LIST_FIELDS.includes(field)) {
+        const options = field === "available_lenses"
+          ? `<input type="text" ${attrs} placeholder="Comma-separated lenses">`
+          : CAMERA_MOVEMENTS.map((movement) => `<label class="choice-label"><input type="checkbox" name="${field}" data-constraint-field="${field}" value="${movement}"> ${movement}</label>`).join("");
+        control = `<select data-limit="${field}" aria-label="${label} limit">
+          <option value="">Unanswered</option><option value="restricted">Restricted</option>
+          <option value="unrestricted">Unrestricted</option></select>
+          <div data-options="${field}" class="choice-grid" hidden>${options}</div>`;
+      } else if (BOOLEAN_CONSTRAINT_FIELDS.has(field)) {
+        control = `<select ${attrs}><option value="">Unanswered</option><option value="true">Yes</option><option value="false">No</option></select>`;
+      } else {
+        control = field === "additional_notes" ? `<textarea ${attrs} rows="3"></textarea>` : `<input type="text" ${attrs}>`;
+      }
+      return `<fieldset class="constraint-field"><legend class="field-label">${label}</legend>
+        ${override ? `<span class="constraint-hint" data-inherited="${field}"></span>
+        <label class="constraint-override"><input type="checkbox" data-override-field="${field}"> Override</label>` : ""}
+        ${control}</fieldset>`;
+    });
+    return `<div class="constraint-grid">${fields.join("")}</div>`;
+  }
+
+  function fillField(form, field, value) {
+    const input = form.querySelector(`[data-constraint-field="${field}"]`);
+    const limit = form.querySelector(`[data-limit="${field}"]`);
+    if (limit) {
+      limit.value = value == null ? "" : value.length ? "restricted" : "unrestricted";
+      form.querySelector(`[data-options="${field}"]`).hidden = limit.value !== "restricted";
+    }
+    if (field === "camera_movement_allowed") {
+      for (const box of form.querySelectorAll(`[data-constraint-field="${field}"]`)) {
+        box.checked = asArray(value).includes(box.value);
+      }
+    } else {
+      input.value = Array.isArray(value) ? value.join(", ") : value ?? "";
+    }
+  }
+
+  function syncOverride(form, toggle) {
+    const field = toggle.dataset.overrideField;
+    const inherited = state.projectConstraints?.[field];
+    form.querySelector(`[data-inherited="${field}"]`).textContent = `Project: ${formatConstraintValue(inherited) || "not set"}`;
+    if (!toggle.checked) fillField(form, field, inherited);
+    for (const input of form.querySelectorAll(`[data-limit="${field}"], [data-constraint-field="${field}"]`)) {
+      input.disabled = !toggle.checked;
+    }
+  }
+
+  function fillConstraintForm(form, values) {
+    for (const field of CONSTRAINT_FIELDS) {
+      fillField(form, field, values[field]);
+      const toggle = form.querySelector(`[data-override-field="${field}"]`);
+      if (toggle) {
+        toggle.checked = values.overrides?.[field] != null;
+        syncOverride(form, toggle);
+      }
+    }
+    if (form === els.projectConstraintsForm) {
+      state.settingsDirty = false;
+      const missing = asArray(values.missing_fields).map(field => CONSTRAINT_OVERRIDE_LABELS[field]).join(", ");
+      $("#constraint-review").textContent = !state.projectConstraintsLoaded ? "Select a project to load its settings."
+        : values.confirmed ? "Project settings confirmed."
+        : `Review saved settings and scene overrides before confirming. Empty saved lists mean unrestricted.${missing ? " Still needed: " + missing + "." : ""}`;
+      renderOverrideReview(values);
+    }
+  }
+
+  function renderOverrideReview(values) {
+    const review = $("#saved-overrides");
+    const list = review.querySelector("ul");
+    list.replaceChildren();
+    for (const item of asArray(values.scene_overrides)) {
+      const row = document.createElement("li");
+      const fields = Object.entries(item.overrides).map(([key, value]) => `${CONSTRAINT_OVERRIDE_LABELS[key]}: ${formatConstraintValue(value)}`);
+      row.textContent = `Screenplay ${item.screenplay_id}, scene ${item.scene_number} — ${fields.join(", ")}`;
+      list.append(row);
+    }
+    review.hidden = !list.childElementCount;
+    review.open = !values.confirmed;
+  }
+
+  function serializeConstraintForm(form, confirm = false) {
+    const body = {};
+    for (const field of CONSTRAINT_FIELDS) {
+      const toggle = form.querySelector(`[data-override-field="${field}"]`);
+      const limit = form.querySelector(`[data-limit="${field}"]`);
+      const value = form.querySelector(`[data-constraint-field="${field}"]`).value.trim();
+      if (toggle && !toggle.checked) {
+        body[field] = null;
+        continue;
+      }
+      if (limit?.value === "restricted") {
+        body[field] = field === "available_lenses" ? value.split(",").map(item => item.trim()).filter(Boolean)
+          : [...form.querySelectorAll(`[data-constraint-field="${field}"]:checked`)].map(box => box.value);
+        if (!body[field].length) throw new Error(`Select at least one option for ${CONSTRAINT_OVERRIDE_LABELS[field]}.`);
+      } else if (limit) {
+        body[field] = limit.value === "unrestricted" ? [] : null;
+      } else if (BOOLEAN_CONSTRAINT_FIELDS.has(field)) {
+        body[field] = value ? value === "true" : null;
+      } else {
+        body[field] = value || null;
+      }
+      if (body[field] == null && (toggle || (confirm && (limit || BOOLEAN_CONSTRAINT_FIELDS.has(field))))) {
+        throw new Error(`Choose a value for ${CONSTRAINT_OVERRIDE_LABELS[field]}.`);
+      }
+    }
+    if (confirm) body.confirm = true;
+    return body;
   }
 
   function sceneConstraintActionsMarkup(sceneId) {
@@ -1592,9 +1753,9 @@
       summary.innerHTML = `<span class="scene-number">${escapeHtml(number)}</span><span class="scene-heading">${escapeHtml(scene.heading || `Scene ${number}`)}</span><span class="scene-slug">${state.sceneConstraintsLoaded[key] ? "Override loaded" : "Load effective values"}</span>`;
       const form = createSceneConstraintForm(scene.id);
       if (state.sceneConstraintsLoaded[key]) {
-        fillConstraintForm(form, state.sceneEffectiveConstraints[key], state.projectConstraints, true);
+        fillConstraintForm(form, state.sceneEffectiveConstraints[key]);
       } else {
-        fillConstraintForm(form, state.projectConstraints ?? {}, state.projectConstraints ?? {}, true);
+        fillConstraintForm(form, {});
       }
       details.append(summary, form);
       details.addEventListener("toggle", () => {
@@ -1710,31 +1871,17 @@
     const key = String(sceneId);
     if (state.sceneConstraintsLoaded[key]) {
       const form = detailsEl.querySelector("[data-constraint-form]");
-      if (form) fillConstraintForm(form, state.sceneEffectiveConstraints[key], state.projectConstraints, true);
+      if (form) fillConstraintForm(form, state.sceneEffectiveConstraints[key]);
       return;
     }
     const sceneData = await ensureSceneConstraintsLoaded(sceneId);
     if (!sceneData) return;
     const form = detailsEl.querySelector("[data-constraint-form]");
-    if (form) fillConstraintForm(form, sceneData, state.projectConstraints, true);
-    renderSceneConstraints();
+    if (form) fillConstraintForm(form, sceneData);
+    refreshActionStates();
   }
 
-  async function loadSceneConstraintsForScenes() {
-    if (state.selectedProjectId == null || state.scenes.length === 0) {
-      renderSceneConstraints();
-      return;
-    }
-    renderSceneConstraints();
-    for (const scene of [...state.scenes]) {
-      const details = [...els.sceneConstraintsList.querySelectorAll("[data-scene-constraints-id]")].find(
-        (item) => item.dataset.sceneConstraintsId === String(scene.id),
-      );
-      if (details) await loadSceneConstraintsForm(details, scene.id);
-    }
-  }
-
-  async function saveProjectConstraints() {
+  async function saveProjectConstraints(confirm) {
     if (state.selectedProjectId == null) return;
     const projectId = state.selectedProjectId;
     state.projectConstraintSaveInProgress = true;
@@ -1743,7 +1890,7 @@
     try {
       const data = await api(
         `/projects/${projectId}/constraints`,
-        jsonRequest("PUT", serializeConstraintForm(els.projectConstraintsForm)),
+        jsonRequest("PUT", serializeConstraintForm(els.projectConstraintsForm, confirm)),
       );
       if (!sameId(state.selectedProjectId, projectId)) {
         endTask(true, "Project selection changed", undefined, taskId);
@@ -1753,6 +1900,7 @@
       state.projectConstraintsLoaded = true;
       state.sceneConstraintsLoaded = {};
       state.sceneEffectiveConstraints = {};
+      state.shotsLoadedFor = null;
       fillConstraintForm(els.projectConstraintsForm, data);
       renderSceneConstraints();
       endTask(true, "Project constraints saved", undefined, taskId);
@@ -1760,43 +1908,6 @@
       failTask(error, taskId);
     } finally {
       if (sameId(state.selectedProjectId, projectId)) state.projectConstraintSaveInProgress = false;
-      refreshActionStates();
-    }
-  }
-
-  async function resetProjectConstraints() {
-    if (state.selectedProjectId == null) return;
-    const projectId = state.selectedProjectId;
-    state.projectConstraintResetInProgress = true;
-    refreshActionStates();
-    const taskId = startTask("Resetting project constraints");
-    const defaults = {
-      location_constraints: null,
-      camera_movement_allowed: null,
-      high_angle_possible: null,
-      low_angle_possible: null,
-      available_lenses: null,
-      equipment_constraints: null,
-      director_preferences: null,
-      additional_notes: null,
-    };
-    try {
-      const data = await api(`/projects/${projectId}/constraints`, jsonRequest("PUT", defaults));
-      if (!sameId(state.selectedProjectId, projectId)) {
-        endTask(true, "Project selection changed", undefined, taskId);
-        return;
-      }
-      state.projectConstraints = data;
-      state.projectConstraintsLoaded = true;
-      state.sceneConstraintsLoaded = {};
-      state.sceneEffectiveConstraints = {};
-      fillConstraintForm(els.projectConstraintsForm, data);
-      renderSceneConstraints();
-      endTask(true, "Project constraints reset", undefined, taskId);
-    } catch (error) {
-      failTask(error, taskId);
-    } finally {
-      if (sameId(state.selectedProjectId, projectId)) state.projectConstraintResetInProgress = false;
       refreshActionStates();
     }
   }
@@ -1811,12 +1922,22 @@
     try {
       const data = await api(
         `/projects/${projectId}/scenes/${scene.id}/constraints`,
-        jsonRequest("PUT", serializeConstraintForm(formElement, true)),
+        jsonRequest("PUT", serializeConstraintForm(formElement)),
       );
+      if (!sameId(state.selectedProjectId, projectId)) {
+        endTask(true, "Project selection changed", undefined, taskId);
+        return;
+      }
+      state.shotsLoadedFor = null;
       state.sceneEffectiveConstraints[key] = data;
       state.sceneConstraintsLoaded[key] = true;
-      if (state.projectConstraints) fillConstraintForm(formElement, data, state.projectConstraints, true);
-      renderSceneConstraints();
+      fillConstraintForm(formElement, data);
+      const project = state.projectConstraints;
+      project.scene_overrides = asArray(project.scene_overrides).filter(item => !sameId(item.scene_id, scene.id));
+      if (sceneOverrideFields(data).length) {
+        project.scene_overrides.push({ scene_id: scene.id, scene_number: scene.scene_number, screenplay_id: state.selectedScreenplayId, overrides: data.overrides });
+      }
+      renderOverrideReview(project);
       endTask(true, `Scene ${scene.scene_number ?? scene.id} constraints saved`, undefined, taskId);
     } catch (error) {
       failTask(error, taskId);
@@ -1836,147 +1957,6 @@
       return;
     }
     await saveSceneConstraintForm(scene, formElement);
-  }
-
-  const dialogRuntime = { mode: "scene", scene: null, replaceChecked: false, busy: false, resolve: null, session: 0 };
-
-  function setDialogFieldsDisabled(disabled) {
-    for (const control of els.cdForm.querySelectorAll("input, textarea")) control.disabled = disabled;
-  }
-
-  function setDialogButtonsEnabled(enabled, reason = "") {
-    setActionState(els.cdSaveGenerate, enabled, enabled ? "" : reason);
-    setActionState(els.cdSkip, enabled, enabled ? "" : reason);
-    setActionState(els.cdCancel, enabled, enabled ? "" : reason);
-  }
-
-  function settleConstraintsDialog(action) {
-    const resolve = dialogRuntime.resolve;
-    if (!resolve) return;
-    dialogRuntime.resolve = null;
-    resolve(action);
-  }
-
-  function closeConstraintsDialog(action) {
-    settleConstraintsDialog(action);
-    if (els.constraintsDialog?.open) els.constraintsDialog.close();
-  }
-
-  async function openConstraintsDialog({ mode, scene = null, replaceChecked = false }) {
-    const dialog = els.constraintsDialog;
-    if (!dialog || typeof dialog.showModal !== "function") return "skip";
-    if (dialogRuntime.resolve || state.shotGenerationInProgress) return "cancel";
-    if (state.selectedProjectId == null) {
-      showError("Select a project first.");
-      return "cancel";
-    }
-    const sceneMode = mode === "scene" && scene != null;
-    dialogRuntime.mode = sceneMode ? "scene" : "batch";
-    dialogRuntime.scene = sceneMode ? scene : null;
-    dialogRuntime.replaceChecked = Boolean(replaceChecked);
-    dialogRuntime.busy = false;
-    const session = ++dialogRuntime.session;
-    els.cdTitle.textContent = sceneMode
-      ? `Constraints for scene ${scene.scene_number ?? scene.id}`
-      : "Constraints for all scenes";
-    els.cdHint.textContent = "Loading…";
-    els.cdForm.innerHTML = constraintGridMarkup({ override: sceneMode });
-    setDialogFieldsDisabled(true);
-    setActionState(els.cdSaveGenerate, false, "Loading constraints…");
-    dialog.showModal();
-    return new Promise((resolve) => {
-      dialogRuntime.resolve = resolve;
-      void (async () => {
-        try {
-          const projectId = state.selectedProjectId;
-          const projectValues = state.projectConstraints ?? (await api(`/projects/${projectId}/constraints`));
-          if (session !== dialogRuntime.session) return;
-          if (!sameId(state.selectedProjectId, projectId)) throw new Error("Project selection changed.");
-          if (!state.projectConstraintsLoaded) {
-            state.projectConstraints = projectValues;
-            state.projectConstraintsLoaded = true;
-            fillConstraintForm(els.projectConstraintsForm, projectValues);
-          }
-          let sceneValues = null;
-          if (sceneMode) {
-            const key = String(scene.id);
-            sceneValues = state.sceneConstraintsLoaded[key]
-              ? state.sceneEffectiveConstraints[key]
-              : await api(`/projects/${projectId}/scenes/${scene.id}/constraints`);
-            if (session !== dialogRuntime.session) return;
-            if (!sameId(state.selectedProjectId, projectId)) throw new Error("Project selection changed.");
-            if (!state.sceneConstraintsLoaded[key]) {
-              state.sceneEffectiveConstraints[key] = sceneValues;
-              state.sceneConstraintsLoaded[key] = true;
-            }
-          }
-          fillConstraintForm(els.cdForm, sceneValues ?? projectValues, projectValues, sceneMode);
-          els.cdHint.textContent = CONSTRAINT_PROVENANCE_HINT;
-          setDialogFieldsDisabled(false);
-          setActionState(els.cdSaveGenerate, true);
-        } catch (error) {
-          if (session !== dialogRuntime.session) return;
-          const message = error instanceof Error ? error.message : String(error);
-          showError(message);
-          closeConstraintsDialog("cancel");
-        }
-      })();
-    });
-  }
-
-  async function dialogSaveAndGenerate() {
-    if (dialogRuntime.busy || state.shotGenerationInProgress) return;
-    if (state.selectedProjectId == null) return;
-    const projectId = state.selectedProjectId;
-    dialogRuntime.busy = true;
-    setDialogButtonsEnabled(false, "Saving constraints — please wait…");
-    const scene = dialogRuntime.scene;
-    const taskId = startTask(
-      scene ? `Saving constraints for scene ${scene.scene_number ?? scene.id}` : "Saving project constraints",
-    );
-    try {
-      if (scene) {
-        const key = String(scene.id);
-        const data = await api(
-          `/projects/${projectId}/scenes/${scene.id}/constraints`,
-          jsonRequest("PUT", serializeConstraintForm(els.cdForm, true)),
-        );
-        if (!sameId(state.selectedProjectId, projectId)) {
-          dialogRuntime.busy = false;
-          endTask(true, "Project selection changed", undefined, taskId);
-          closeConstraintsDialog("cancel");
-          return;
-        }
-        state.sceneEffectiveConstraints[key] = data;
-        state.sceneConstraintsLoaded[key] = true;
-        renderSceneConstraints();
-        endTask(true, `Scene ${scene.scene_number ?? scene.id} constraints saved`, undefined, taskId);
-      } else {
-        const data = await api(
-          `/projects/${projectId}/constraints`,
-          jsonRequest("PUT", serializeConstraintForm(els.cdForm, false)),
-        );
-        if (!sameId(state.selectedProjectId, projectId)) {
-          dialogRuntime.busy = false;
-          endTask(true, "Project selection changed", undefined, taskId);
-          closeConstraintsDialog("cancel");
-          return;
-        }
-        state.projectConstraints = data;
-        state.projectConstraintsLoaded = true;
-        state.sceneConstraintsLoaded = {};
-        state.sceneEffectiveConstraints = {};
-        fillConstraintForm(els.projectConstraintsForm, data);
-        renderSceneConstraints();
-        endTask(true, "Project constraints saved", undefined, taskId);
-      }
-      dialogRuntime.busy = false;
-      closeConstraintsDialog("save");
-    } catch (error) {
-      dialogRuntime.busy = false;
-      failTask(error, taskId);
-      setDialogButtonsEnabled(true);
-    }
   }
 
   async function consumeSse(response, { onProgress, onComplete, onError } = {}) {
@@ -2038,7 +2018,6 @@
     state.selectionVersion++;
     const dialog = $("#replacement-dialog");
     if (dialog.open) dialog.close("cancel");
-    if (els.constraintsDialog.open) closeConstraintsDialog("cancel");
     state.shotsByScene = {};
     state.shotWarningsByScene = {};
     state.sceneConstraintsLoaded = {};
@@ -2072,8 +2051,18 @@
     });
   }
 
+  function reviewProjectSettings() {
+    goToTab("constraints");
+    els.projectConstraints.open = true;
+    els.projectConstraints.querySelector("summary").focus();
+  }
+
   async function prepareGeneration(scene, replaceExisting, trigger) {
     if (state.preparingGeneration || state.shotGenerationInProgress || state.activeShotSceneId != null || state.shotsLoading) return;
+    if (!state.projectConstraints?.confirmed || state.settingsDirty) {
+      reviewProjectSettings();
+      return;
+    }
     const screenplay = state.screenplays.find((item) => sameId(item.id, state.selectedScreenplayId));
     if (!screenplay || !state.scenes.length) return;
     const selection = state.selectionVersion;
@@ -2092,8 +2081,6 @@
         }
       }
       if (selection !== state.selectionVersion) return;
-      const action = await openConstraintsDialog({ mode: scene ? "scene" : "batch", scene, replaceChecked: replaceExisting });
-      if (selection !== state.selectionVersion || (action !== "save" && action !== "skip")) return;
       if (scene) await runSceneGeneration(scene, payload, selection);
       else await runBatchGeneration(screenplay, payload, selection);
     } catch (error) {
@@ -2319,6 +2306,7 @@
     state.sceneConstraintsLoaded = {};
     state.sceneEffectiveConstraints = {};
     state.projectConstraintsLoading = false;
+    state.projectConstraintSaveInProgress = false;
     resetShotState();
     fillConstraintForm(els.projectConstraintsForm, {});
     const project = state.projects.find((item) => sameId(item.id, id));
@@ -2408,7 +2396,6 @@
       if (state.activeTab === "shots") void loadShotsForScenes();
       if (state.activeTab === "constraints") {
         void loadProjectConstraints();
-        void loadSceneConstraintsForScenes();
       }
     }
   }
@@ -2595,7 +2582,6 @@
     } else if (target === "constraints") {
       renderSceneConstraints();
       void loadProjectConstraints();
-      void loadSceneConstraintsForScenes();
     }
     refreshActionStates();
   }
@@ -2651,24 +2637,32 @@
   hydrateActivity();
   els.projectForm.addEventListener("submit", onProjectCreate);
   els.uploadForm.addEventListener("submit", onUpload);
+  $("#project-fields").innerHTML = constraintGridMarkup();
+  fillConstraintForm(els.projectConstraintsForm, {});
+  $("#panel-constraints").addEventListener("change", ({ target }) => {
+    if (target.dataset.limit) {
+      target.form.querySelector(`[data-options="${target.dataset.limit}"]`).hidden = target.value !== "restricted";
+    }
+    if (target.dataset.overrideField) syncOverride(target.form, target);
+    if (target.form === els.projectConstraintsForm) {
+      state.settingsDirty = true;
+      refreshActionStates();
+      $("#constraint-review").textContent = "Unsaved changes. Confirm settings to use them for generation.";
+    }
+  });
+  $("#no-restrictions").addEventListener("click", () => {
+    state.settingsDirty = true;
+    refreshActionStates();
+    for (const field of LIST_FIELDS) fillField(els.projectConstraintsForm, field, []);
+    for (const field of BOOLEAN_CONSTRAINT_FIELDS) fillField(els.projectConstraintsForm, field, true);
+    $("#constraint-review").textContent = "Both angles allowed. Lenses and movement unrestricted. Confirm to save.";
+  });
   els.projectConstraintsForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    void saveProjectConstraints();
+    void saveProjectConstraints(event.submitter?.id === "confirm-project-constraints");
   });
-  els.resetProjectConstraints.addEventListener("click", () => void resetProjectConstraints());
   els.btnContinueToShots.addEventListener("click", () => goToTab("shots"));
   els.btnGenerateAll.addEventListener("click", () => void prepareGeneration(null, els.batchReplace.checked, els.btnGenerateAll));
-  els.cdCancel.addEventListener("click", () => closeConstraintsDialog("cancel"));
-  els.cdSkip.addEventListener("click", () => {
-    if (state.shotGenerationInProgress) return;
-    closeConstraintsDialog("skip");
-  });
-  els.cdSaveGenerate.addEventListener("click", () => void dialogSaveAndGenerate());
-  els.cdForm.addEventListener("submit", (event) => event.preventDefault());
-  els.constraintsDialog.addEventListener("close", () => settleConstraintsDialog("cancel"));
-  els.constraintsDialog.addEventListener("cancel", (event) => {
-    if (dialogRuntime.busy) event.preventDefault();
-  });
   els.llmProvider.addEventListener("change", (event) => void switchProvider("llm", event.target.value));
   els.embedProvider.addEventListener("change", (event) => void switchProvider("embeddings", event.target.value));
   els.pingBtn.addEventListener("click", () => void pingProviders());

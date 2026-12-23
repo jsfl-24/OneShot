@@ -19,7 +19,7 @@ def list_scenes(screenplay_id: int, session: Session) -> list[Scene]:
     statement = (
         select(Scene)
         .where(Scene.screenplay_id == screenplay_id)
-        .order_by(Scene.scene_number)
+        .order_by(Scene.scene_number, Scene.id)
     )
     return list(session.exec(statement).all())
 

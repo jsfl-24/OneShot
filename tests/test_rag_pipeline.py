@@ -26,6 +26,11 @@ CHUNK = KnowledgeChunk(
 
 def _upload(client):
     project = client.post("/projects", json={"name": "P"}).json()
+    response = client.put(f"/projects/{project['id']}/constraints", json={
+        "available_lenses": [], "camera_movement_allowed": [],
+        "high_angle_possible": True, "low_angle_possible": True, "confirm": True,
+    })
+    assert response.json()["confirmed"]
     with open("tests/fixtures/sample_screenplay.txt", "rb") as fh:
         upload = client.post(
             f"/screenplays/projects/{project['id']}/upload",
@@ -52,7 +57,7 @@ def _mock_retrieval(monkeypatch, chunks):
 
 
 def _raising_retrieval():
-    async def _raise(scene_id, session):
+    async def _raise(scene_id, session, constraints, *, context=None):
         raise RetrievalError("embedding service down")
 
     return _raise

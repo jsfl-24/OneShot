@@ -1,8 +1,38 @@
-# M6.6 SQLite migration
+# OneShot SQLite migrations
 
 Revision `2c15da0d7f80` adds nullable `shots.manually_edited` without a default.
 Existing rows retain unknown history (NULL). Only drafts need confirmation.
+Revision `beee78405837` indexes screenplay scene order and enforces one default
+per project and one override per project/scene pair. Before creating indexes
+it checks for orphan rows, inconsistent ownership and duplicate settings.
+If any check fails, stop and request manual reconciliation of the reported
+IDs. No rows are selected for automatic removal or merging.
+
+Revision `c078abe8296b` adds nullable `production_constraints.confirmed_at`.
+Existing project settings and scene overrides stay unchanged. Project defaults
+require director confirmation before shot generation.
+
+Revision `6eebad2226be` assigns playback positions from 1 in each scene,
+ordered by shot number and then ID. It preserves shot numbers, IDs, approvals
+and edit markers. Existing establishing intent and both scene location overrides
+start NULL. Allow space for a temporary copy of the shots table during upgrade.
+
 Upgrade before starting the new backend against an existing database.
+
+## Data safeguards
+
+SQLite foreign-key enforcement is disabled in the application. Before repairs,
+check every project → screenplay → scene → shot chain, including the redundant
+scene project ID. Scene overrides must belong to that same project. Check
+duplicates separately for project defaults and scene overrides. Joined ownership
+checks now return 404 for missing or mismatched parents.
+
+Uploaded files need a separate backup. Project deletion checks conflicting
+references and shared paths under a short write lock, then removes constraints,
+shots, scenes, screenplays and the project in that order. File removal after
+commit is best effort. Ingestion creates files exclusively and commits the
+screenplay and scenes together. Crashes or filesystem errors can still leave
+orphan files. Verify references across projects before removing any file.
 
 ## Select and protect the target
 
@@ -15,32 +45,44 @@ consistent SQLite backup before changing existing data. Verify the backup with
 `PRAGMA integrity_check` and record row counts, shot IDs, scene ordering and
 approval states for comparison. Rehearse on a disposable copy first.
 
-Run `uv run alembic heads` and expect only `2c15da0d7f80`. For an existing file,
+Run `uv run alembic heads` and expect only `6eebad2226be`. For an existing file,
 run `uv run alembic current`. Stop on errors, unexpected revisions or mismatches.
 The first historical revision assumes tables exist. Never replay it on an
 empty database. Startup creates missing tables but cannot upgrade existing ones.
 
 ## Choose one path
 
-- **Prior revision or existing unversioned database.** Run
+- **Pre-M6.6 baseline or matching unversioned database.** Run
   `uv run python tests/verify_migration_schema.py oneshot.db 4e619e382aba`.
   This read-only check compares the schema to the frozen prior fixture.
   If unversioned, only after a match and explicit approval run
   `uv run alembic stamp 4e619e382aba`. Skip stamping if already at that revision.
-  Run `uv run alembic upgrade 2c15da0d7f80`.
+  Run `uv run alembic upgrade 2c15da0d7f80` and continue with the M6.6 step.
+- **M6.6 baseline.** Verify `uv run python tests/verify_migration_schema.py oneshot.db 2c15da0d7f80`
+  before running `uv run alembic upgrade beee78405837`. Continue with IMP-04.
+- **IMP-04 baseline.** Verify `uv run python tests/verify_migration_schema.py oneshot.db beee78405837`
+  before running `uv run alembic upgrade c078abe8296b`. Continue with IMP-01.
+- **IMP-01 baseline.** Verify `uv run python tests/verify_migration_schema.py oneshot.db c078abe8296b`
+  before running `uv run alembic upgrade 6eebad2226be`.
 - **Fresh installation only.** Confirm the target is new and empty. Run
   `uv run python -c "import oneshot.db_models; from oneshot.db import init_db; init_db()"`.
-  Run `uv run python tests/verify_migration_schema.py oneshot.db 2c15da0d7f80`.
+  Run `uv run python tests/verify_migration_schema.py oneshot.db 6eebad2226be`.
   Only after a match record the exact revision with
-  `uv run alembic stamp 2c15da0d7f80`.
+  `uv run alembic stamp 6eebad2226be`.
 - **Already at this revision.** Proceed directly to verification.
 
 ## Verify and recover
 
-Run `uv run alembic current`, confirm `2c15da0d7f80`, then run
-`uv run python tests/verify_migration_schema.py oneshot.db 2c15da0d7f80`
+Run `uv run alembic current`, confirm `6eebad2226be`, then run
+`uv run python tests/verify_migration_schema.py oneshot.db 6eebad2226be`
 and `uv run alembic check`. Compare all recorded counts, shot IDs, ordering
-and statuses. Confirm legacy markers are NULL before resuming writes.
+and statuses. Confirm pre-M6.6 markers start NULL and existing edit markers are preserved.
+
+Run `PRAGMA integrity_check` and `PRAGMA foreign_key_check`. Expect `ok` and
+no violations respectively. Compare all original column values against the backup.
+For upgraded legacy rows, verify NULL confirmation, location overrides and
+establishing intent where those fields were newly added. Check playback
+positions against the pre-upgrade shot order.
 
 On failure, keep writers stopped. Preserve the failed database privately for
 diagnosis. Restore the verified backup with the previous code and recheck
