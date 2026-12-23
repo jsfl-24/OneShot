@@ -31,3 +31,37 @@ test('uploads a screenplay and displays its detected scenes', async () => {
   expect(wrapper.get('li').text()).toBe('INT. STUDIO - DAY')
   wrapper.unmount()
 })
+
+test('analyzes the selected screenplay and displays the returned scene details', async () => {
+  const scene = { id: 19, scene_number: 1, heading: 'INT. STUDIO - DAY' }
+  let finishAnalysis!: (response: Response) => void
+  const pendingAnalysis = new Promise<Response>((resolve) => { finishAnalysis = resolve })
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json([{ id: 8, filename: 'script.txt' }]))
+    .mockResolvedValueOnce(Response.json({ scenes: [{ ...scene, analyzed: false }] }))
+    .mockReturnValueOnce(pendingAnalysis)
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(ProjectScreenplays, { props: { projectId: 3 } })
+  await flushPromises()
+
+  const button = wrapper.get<HTMLButtonElement>('section[aria-labelledby="scenes-heading"] button')
+  await button.trigger('click')
+  expect(button.element.disabled).toBe(true)
+  expect(request.mock.calls[2][0]).toBe('/api/screenplays/8/full-pipeline?generate_shots=false')
+  expect(request.mock.calls[2][1].method).toBe('POST')
+
+  finishAnalysis(Response.json({ scenes: [{
+    ...scene,
+    analyzed: true,
+    characters: ['Maya'],
+    actions: ['Checks the lights.'],
+    dialogue: ['Ready.'],
+    narrative_context: 'The crew prepares for the take.',
+  }] }))
+  await flushPromises()
+
+  expect(wrapper.get('summary').text()).toBe(scene.heading)
+  expect(wrapper.get('details').text()).toContain('Checks the lights.')
+  expect(wrapper.get('[role=status]').text()).toBe('Scene analysis complete.')
+  wrapper.unmount()
+})

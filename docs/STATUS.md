@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-23
-> Current phase: **Phase 8.1 browser project library and screenplay upload**
+> Current phase: **Phase 8.1 Vue browser workflow with scene analysis**
 > Next: [Startup and project workflow](plan.md#next-session). Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
@@ -11,6 +11,10 @@ retired inference providers and superseded constraint rules.
 ---
 
 ## Phase 8.1 launch — 2026-12-23
+
+- Vue runs the existing screenplay analysis pipeline with shot generation
+  disabled. Expand an analyzed scene to read its characters, actions, dialogue
+  and narrative context. Verification uses HTTP and LiteRT fixtures.
 
 - Vue project pages accept PDF, DOCX and TXT uploads and display scenes for the
   selected screenplay. The upload component test uses mocked HTTP responses.

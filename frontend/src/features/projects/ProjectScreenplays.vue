@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import {
-  listScenes, listScreenplays, uploadScreenplay, type Scene, type Screenplay,
+  analyzeScenes, listScenes, listScreenplays, uploadScreenplay, type Scene, type Screenplay,
 } from '../../services/screenplays'
 
 const props = defineProps<{ projectId: number }>()
@@ -20,6 +20,9 @@ const scenes = ref<Scene[]>([])
 const loadingScenes = ref(false)
 const scenesFailed = ref(false)
 const sceneRetry = ref(0)
+const analyzing = ref(false)
+const analysisError = ref('')
+const analysisComplete = ref(false)
 
 async function loadScreenplays() {
   if (uploading.value) return
@@ -45,7 +48,7 @@ function selectFile() {
 }
 
 async function upload() {
-  if (!file.value || uploading.value) return
+  if (!file.value || uploading.value || analyzing.value) return
   if (!/\.(pdf|docx|txt)$/i.test(file.value.name)) {
     uploadError.value = 'Choose a PDF, DOCX or TXT file.'
     return
@@ -68,6 +71,34 @@ async function upload() {
     uploading.value = false
   }
 }
+
+async function runAnalysis() {
+  const id = selectedId.value
+  if (id === undefined || analyzing.value || uploading.value || loadingScenes.value) return
+
+  analyzing.value = true
+  analysisError.value = ''
+  analysisComplete.value = false
+  try {
+    const results = await analyzeScenes(id, lifetime.signal)
+    if (lifetime.signal.aborted || selectedId.value !== id) return
+    scenes.value = results
+    analysisComplete.value = true
+  } catch (error) {
+    if (lifetime.signal.aborted || selectedId.value !== id) return
+    analysisError.value = error instanceof TypeError
+      ? 'Lost the connection during analysis. Refresh the page to check for saved results.'
+      : `Couldn’t finish scene analysis. ${error instanceof Error ? error.message : 'Try again.'}`
+    sceneRetry.value++
+  } finally {
+    analyzing.value = false
+  }
+}
+
+watch(selectedId, () => {
+  analysisError.value = ''
+  analysisComplete.value = false
+})
 
 watch([selectedId, sceneRetry], async ([id], _, onCleanup) => {
   const controller = new AbortController()
@@ -108,10 +139,10 @@ onMounted(loadScreenplays)
             type="file"
             accept=".pdf,.docx,.txt"
             aria-describedby="screenplay-format"
-            :disabled="uploading"
+            :disabled="uploading || analyzing"
             @change="selectFile"
           />
-          <button :disabled="!file || uploading">Upload screenplay</button>
+          <button :disabled="!file || uploading || analyzing">Upload screenplay</button>
         </div>
         <p v-if="uploading" role="status">Uploading screenplay…</p>
         <p v-if="uploadError" role="alert">{{ uploadError }}</p>
@@ -120,7 +151,7 @@ onMounted(loadScreenplays)
       <p v-if="!screenplays.length">No screenplays in this project yet.</p>
       <div v-else class="screenplay-select">
         <label for="selected-screenplay">View scenes from</label>
-        <select id="selected-screenplay" v-model="selectedId">
+        <select id="selected-screenplay" v-model="selectedId" :disabled="analyzing">
           <option v-for="screenplay in screenplays" :key="screenplay.id" :value="screenplay.id">
             {{ screenplay.filename }}
           </option>
@@ -131,6 +162,16 @@ onMounted(loadScreenplays)
 
   <section v-if="selectedId !== undefined" class="screenplays" aria-labelledby="scenes-heading">
     <h2 id="scenes-heading">Scenes</h2>
+    <button
+      type="button"
+      :disabled="analyzing || uploading || loadingScenes || scenesFailed"
+      @click="runAnalysis"
+    >
+      Analyze scenes
+    </button>
+    <p v-if="analyzing" role="status">Analyzing this screenplay with the local model. This can take a while.</p>
+    <p v-else-if="analysisComplete" role="status">Scene analysis complete.</p>
+    <p v-if="analysisError" role="alert">{{ analysisError }}</p>
     <p v-if="loadingScenes" role="status">Loading scenes…</p>
     <div v-else-if="scenesFailed">
       <p role="alert">Couldn’t load scenes.</p>
@@ -139,7 +180,32 @@ onMounted(loadScreenplays)
     <p v-else-if="!scenes.length">No scene headings found in this screenplay.</p>
     <ol v-else class="scene-list">
       <li v-for="scene in scenes" :key="scene.id" :value="scene.scene_number">
-        {{ scene.heading }}
+        <details v-if="scene.analyzed">
+          <summary>{{ scene.heading }}</summary>
+          <dl class="scene-analysis">
+            <dt>Characters</dt>
+            <dd>{{ scene.characters.join(', ') || 'None identified' }}</dd>
+            <dt>Actions</dt>
+            <dd v-if="scene.actions.length">
+              <ul>
+                <li v-for="(action, index) in scene.actions" :key="index">{{ action }}</li>
+              </ul>
+            </dd>
+            <dd v-else>None identified</dd>
+            <dt>Dialogue</dt>
+            <dd v-if="scene.dialogue.length">
+              <ul>
+                <li v-for="(line, index) in scene.dialogue" :key="index">{{ line }}</li>
+              </ul>
+            </dd>
+            <dd v-else>None identified</dd>
+            <template v-if="scene.narrative_context">
+              <dt>Narrative context</dt>
+              <dd>{{ scene.narrative_context }}</dd>
+            </template>
+          </dl>
+        </details>
+        <template v-else>{{ scene.heading }}</template>
       </li>
     </ol>
   </section>
@@ -161,13 +227,16 @@ select {
   border-radius: 8px;
 }
 .scene-list { padding-inline-start: 2em; }
-.scene-list li {
+.scene-list > li {
   padding-block: 12px;
   border-bottom: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
   overflow-wrap: anywhere;
 }
-.scene-list li::marker {
+.scene-list > li::marker {
   font-family: ui-monospace, Consolas, monospace;
   font-variant-numeric: tabular-nums;
 }
+summary { cursor: pointer; }
+.scene-analysis dt { font-weight: 700; }
+.scene-analysis dd { margin: 4px 0 12px; }
 </style>

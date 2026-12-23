@@ -4,9 +4,9 @@
 
 **Phase 8.1 — working desktop skeleton.** The [development launcher](../README.md)
 starts the Vue project library and local services. Vue can list, create and open
-projects, upload screenplays and list the extracted scenes. Next, agree on the
-startup loader and complete the browser
-project workflow. Native verification still needs Rust and MSVC. The director
+projects, upload screenplays and run and display scene analysis. Next, agree on
+the startup loader and complete the browser project workflow. Native verification
+still needs Rust and MSVC. The director
 has deferred Phase 7 and export design. Keep the existing HTML `/ui` available.
 Verify each increment before moving on. Stop after 8.1 for a walkthrough.
 
