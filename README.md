@@ -38,6 +38,23 @@ The embedding functionality is handled by a separate repository: **[embeddinggem
 - Refer to the `embeddinggemma-service` README for model file downloads and specific setup instructions.
 
 ## Running the Application
+On this Windows development machine, run all four local processes from the
+repository root:
+
+```powershell
+.\scripts\start-dev.ps1
+```
+
+Open the [Vue interface](http://127.0.0.1:5173/). The existing
+[HTML test harness](http://127.0.0.1:8000/ui/) remains available as a backup.
+The launcher uses the local EmbeddingGemma and LiteRT LLM service directories,
+then runs the OneShot API and Vite frontend in separate PowerShell processes.
+Override the first two paths with `-EmbeddingPath` and `-LlmPath` if needed.
+Set up the two model services before the first launch. For Vue, the launcher
+uses the OneShot uv environment to run Node.js and npm, then installs the
+locked frontend dependencies with the pinned pnpm version. Global Node.js
+and pnpm installations are optional.
+
 Always run commands through `uv` to ensure the correct environment:
 ```bash
 # Local Qdrant allows one process per store. Avoid reload and multiple workers.
@@ -49,8 +66,7 @@ uv run --locked --extra dev pytest
 
 Open [the temporary test interface](http://127.0.0.1:8000/ui/) or
 [the API documentation](http://127.0.0.1:8000/docs) after starting FastAPI.
-The [Vue + FastAPI + Tauri desktop skeleton](docs/plan.md#next-session)
-is the next planned milestone. The commands above run the existing backend.
+See the [Phase 8.1 roadmap](docs/plan.md#next-session) for the remaining desktop work.
 
 ## Development guide
 

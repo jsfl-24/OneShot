@@ -1,15 +1,37 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-23
-> Current phase: **Phase 6 and production improvements IMP-04, IMP-01 and IMP-02 implemented**
-> Next: [Phase 8.1 desktop skeleton](plan.md#next-session). Planning only.
-> Phase 7 and export design are deferred. No Vue or Tauri scaffold exists yet.
+> Current phase: **Phase 8.1 browser project library and screenplay upload**
+> Next: [Startup and project workflow](plan.md#next-session). Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Phase 8.1 launch — 2026-12-23
+
+- Vue project pages accept PDF, DOCX and TXT uploads and display scenes for the
+  selected screenplay. The upload component test uses mocked HTTP responses.
+  The screenplay API and HTML backup tests passed (23 tests, two existing
+  deprecation warnings). Ruff passed. No live model calls or uploads to local
+  user data were made during verification.
+
+- The development launcher starts both model services, the API and Vue.
+  PowerShell syntax validation passed. Vue lists, creates and opens projects
+  through the local Vite proxy. Component tests, type checking and the browser
+  build passed. The backend suite passed 289 tests with two deprecation
+  warnings, and Ruff passed. The HTML backup remains at `/ui/`. The four services were not
+  started together for this check.
+
+- [Vue and Tauri setup](../frontend/README.md). Edge at 800 × 500 showed the
+  centered OneShot title. One Vitest test, vue-tsc and Vite production build passed.
+- Native config parsed. Rust and MSVC unavailable, so desktop launch, Cargo.lock
+  generation and native build remain pending.
+- uv lock check and build passed. Wheel includes all three harness assets and
+  six seed files. Ruff passed and 14 UI tests passed with two deprecation warnings.
+  No full suite or live services for this isolated scaffold and packaging change.
 
 ## Production improvements — 2026-12-23
 

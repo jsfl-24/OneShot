@@ -2,8 +2,11 @@
 
 ## Next session
 
-**Phase 8.1 — working desktop skeleton.** Planned only. Start here when asked
-to implement. Phases 1–6 and production improvements are delivered. The director
+**Phase 8.1 — working desktop skeleton.** The [development launcher](../README.md)
+starts the Vue project library and local services. Vue can list, create and open
+projects, upload screenplays and list the extracted scenes. Next, agree on the
+startup loader and complete the browser
+project workflow. Native verification still needs Rust and MSVC. The director
 has deferred Phase 7 and export design. Keep the existing HTML `/ui` available.
 Verify each increment before moving on. Stop after 8.1 for a walkthrough.
 
@@ -352,7 +355,7 @@ Deferred alongside storyboard design.
 
 ## Phase 8: Vue + FastAPI + Tauri desktop app
 
-**Status:** Planned. The current HTML interface at `/ui` remains a backend test harness.
+**Status:** Launch in progress. The current HTML interface at `/ui` remains a backend test harness.
 
 See [Next session](#next-session) for the 8.1 skeleton and directory layout.
 

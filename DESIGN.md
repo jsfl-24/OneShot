@@ -1,5 +1,20 @@
 # OneShot Design System
 
+## Phase 8 primary light theme
+
+The director approved a light application theme for the new Vue desktop client.
+Its background is `#F3EFE8`, primary text is `#222220`, main accent is
+`#A94722`, and limited highlight is `#F4C258`. Use generous, Apple-inspired
+spacing and Space Grotesk for body and interface text. The heading font remains
+to be chosen. Bundle Space Grotesk
+locally under its Open Font License. Burnt orange works for text and active
+controls on the background. Use golden yellow for brief highlights and the
+film-leader sweep, with dark text on filled yellow controls. Screenplay type,
+panel colours, and detailed spacing tokens remain to be chosen.
+
+The dark specifications below still describe the temporary backend `/ui`
+harness. They are not the primary palette for new Vue screens.
+
 **Concept — "the camera report".** OneShot is the instrument that sits between the
 script supervisor's camera report and the shot list. The interface borrows that
 working document's language: slate-numbered scenes, timecode numerals, dense
