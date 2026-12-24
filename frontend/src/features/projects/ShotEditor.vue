@@ -1,0 +1,118 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue'
+import { cameraMovements } from '../../services/constraints'
+import { cameraAngles, shotTypes, type Shot, type ShotFields } from '../../services/shots'
+
+const props = defineProps<{ shot: Shot; busy: boolean; error: string }>()
+const emit = defineEmits<{ save: [changes: Partial<ShotFields>]; dismiss: [] }>()
+const dialog = ref<HTMLDialogElement>()
+const source = props.shot
+const form = reactive({
+  is_establishing: source.is_establishing ?? null,
+  shot_type: source.shot_type,
+  camera_angle: source.camera_angle,
+  lens: source.lens,
+  camera_movement: source.camera_movement,
+  duration: source.duration,
+  characters: (source.characters ?? []).join('\n'),
+  dialogue: source.dialogue ?? '',
+  action: source.action,
+  visual_description: source.visual_description,
+  continuity_notes: source.continuity_notes ?? '',
+  director_notes: source.director_notes ?? '',
+})
+
+const changes = computed(() => {
+  const patch: Partial<ShotFields> = {}
+  const cameraFields = ['shot_type', 'camera_angle', 'lens', 'camera_movement', 'action', 'visual_description'] as const
+  for (const field of cameraFields) {
+    if (form[field] !== source[field]) patch[field] = form[field].trim()
+  }
+  const noteFields = ['dialogue', 'continuity_notes', 'director_notes'] as const
+  for (const field of noteFields) {
+    if (form[field] !== (source[field] ?? '')) patch[field] = form[field].trim() || null
+  }
+  if (form.duration !== source.duration) patch.duration = Number(form.duration)
+  if (form.is_establishing !== null && form.is_establishing !== source.is_establishing) {
+    patch.is_establishing = form.is_establishing
+  }
+  if (form.characters !== (source.characters ?? []).join('\n')) {
+    patch.characters = form.characters.split(/\r?\n/).map((name) => name.trim()).filter(Boolean)
+  }
+  return patch
+})
+
+function save() {
+  if (!props.busy && Object.keys(changes.value).length) emit('save', changes.value)
+}
+
+function dismiss(event?: Event) {
+  event?.preventDefault()
+  if (!props.busy) emit('dismiss')
+}
+
+onMounted(() => dialog.value?.showModal())
+</script>
+
+<template>
+  <dialog ref="dialog" class="project-dialog shot-editor" aria-labelledby="shot-editor-title" @cancel="dismiss">
+    <form @submit.prevent="save">
+      <h2 id="shot-editor-title">Edit {{ shot.ref }}</h2>
+      <p v-if="shot.status === 'approved'">Saving changes returns this shot to draft. Review and approve it again after editing.</p>
+      <fieldset :disabled="busy">
+        <legend>Camera and timing</legend>
+        <div class="camera-fields">
+          <label>Shot size
+            <select v-model="form.shot_type" required autofocus>
+              <option v-for="type in shotTypes" :key="type">{{ type }}</option>
+            </select>
+          </label>
+          <label>Camera angle
+            <select v-model="form.camera_angle" required>
+              <option v-for="angle in cameraAngles" :key="angle">{{ angle }}</option>
+            </select>
+          </label>
+          <label>Lens <input v-model="form.lens" required /></label>
+          <label>Camera movement
+            <select v-model="form.camera_movement" required>
+              <option v-for="movement in cameraMovements" :key="movement">{{ movement }}</option>
+            </select>
+          </label>
+          <label>Duration in seconds <input v-model.number="form.duration" type="number" min="1" max="120" required /></label>
+          <label>Establishing shot
+            <select v-model="form.is_establishing">
+              <option v-if="source.is_establishing == null" :value="null">Unclassified</option>
+              <option :value="true">Yes</option>
+              <option :value="false">No</option>
+            </select>
+          </label>
+        </div>
+        <label>Visual description <textarea v-model="form.visual_description" rows="3" required></textarea></label>
+        <label>Action <textarea v-model="form.action" rows="2" required></textarea></label>
+        <details>
+          <summary>Characters, dialogue and notes</summary>
+          <label>Characters, one per line <textarea v-model="form.characters" rows="2"></textarea></label>
+          <label>Dialogue <textarea v-model="form.dialogue" rows="2"></textarea></label>
+          <label>Continuity notes <textarea v-model="form.continuity_notes" rows="2"></textarea></label>
+          <label>Director notes <textarea v-model="form.director_notes" rows="2"></textarea></label>
+        </details>
+      </fieldset>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <div class="dialog-actions">
+        <button type="button" class="quiet" :disabled="busy" @click="dismiss()">Cancel</button>
+        <button type="submit" :disabled="busy || !Object.keys(changes).length">{{ busy ? 'Saving…' : 'Save changes' }}</button>
+      </div>
+    </form>
+  </dialog>
+</template>
+
+<style scoped>
+.shot-editor { width: min(42rem, calc(100% - 32px)); }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+legend { margin-block-end: 8px; font-weight: 700; }
+.camera-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: 4px 12px; }
+label { margin-block: 8px 12px; }
+select, textarea { font: inherit; padding: 8px; border: 1px solid var(--shell-line); border-radius: 8px; }
+select, textarea, input { display: block; width: 100%; box-sizing: border-box; margin-block-start: 4px; }
+summary { cursor: pointer; }
+</style>

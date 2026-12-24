@@ -4,12 +4,14 @@ import {
   cameraMovements, getConstraints, saveConstraints,
   type ConstraintValues, type ProjectConstraints,
 } from '../../services/constraints'
+import SceneConstraints from './SceneConstraints.vue'
 
-const props = defineProps<{ projectId: number }>()
+const props = defineProps<{ projectId: number; sceneId?: number }>()
 const emit = defineEmits<{
   readiness: [confirmed: boolean]
   'edit-state': [dirty: boolean, saving: boolean]
   'review-needed': []
+  saved: []
   close: []
 }>()
 const lifetime = new AbortController()
@@ -36,6 +38,13 @@ const movements = ref<Movement[]>([])
 const high = ref<boolean | null>(null)
 const low = ref<boolean | null>(null)
 const noteFields = ref({ location_constraints: '', equipment_constraints: '', director_preferences: '', additional_notes: '' })
+const scope = ref<'project' | 'scene'>('project')
+const sceneEdits = ref(new Map<number, { dirty: boolean; saving: boolean }>())
+
+function setSceneEditState(sceneId: number, dirty: boolean, saving: boolean) {
+  if (dirty || saving) sceneEdits.value.set(sceneId, { dirty, saving })
+  else sceneEdits.value.delete(sceneId)
+}
 
 function limitMode(list: unknown[] | null): LimitMode {
   return list === null ? 'unanswered' : list.length ? 'limited' : 'any'
@@ -90,7 +99,9 @@ const dirty = computed(() => saved.value !== undefined
   && (invalidLimit.value || Object.keys(changedValues(saved.value)).length > 0))
 const ready = computed(() => saved.value?.confirmed === true && !dirty.value && !saving.value && !error.value)
 watch(ready, (confirmed) => emit('readiness', confirmed), { immediate: true })
-watch([dirty, saving], ([hasEdits, isSaving]) => emit('edit-state', hasEdits, isSaving))
+const hasEdits = computed(() => dirty.value || Array.from(sceneEdits.value.values()).some((item) => item.dirty))
+const isSaving = computed(() => saving.value || Array.from(sceneEdits.value.values()).some((item) => item.saving))
+watch([hasEdits, isSaving], ([edited, pending]) => emit('edit-state', edited, pending))
 
 async function load() {
   loading.value = true
@@ -121,6 +132,7 @@ async function save(confirm: boolean) {
     if (lifetime.signal.aborted) return
     populate(result)
     message.value = result.confirmed ? 'Production constraints are confirmed.' : 'Changes saved. Confirm them before generating shots.'
+    emit('saved')
   } catch (cause) {
     if (lifetime.signal.aborted) return
     error.value = cause instanceof TypeError
@@ -140,6 +152,11 @@ onMounted(load)
       <h2 id="constraints-heading" tabindex="-1">Production constraints</h2>
       <button class="secondary" type="button" @click="emit('close')">Close</button>
     </div>
+    <div class="form-row constraint-scope" role="group" aria-label="Constraint scope">
+      <button type="button" :aria-pressed="scope === 'project'" @click="scope = 'project'">Project defaults</button>
+      <button type="button" :aria-pressed="scope === 'scene'" @click="scope = 'scene'">Selected scene</button>
+    </div>
+    <div v-show="scope === 'project'">
     <p v-if="saved" class="constraint-status">{{ dirty ? 'Unsaved changes' : ready ? 'Confirmed' : 'Confirmation needed' }}</p>
     <p v-if="loading" role="status">Loading production constraints…</p>
     <template v-else>
@@ -204,6 +221,19 @@ onMounted(load)
         <p v-else-if="message && !dirty" role="status">{{ message }}</p>
       </form>
     </template>
+    </div>
+    <p v-if="scope === 'scene' && sceneId === undefined">Select a scene in the workspace to edit its overrides.</p>
+    <KeepAlive>
+      <SceneConstraints
+        v-if="scope === 'scene' && sceneId !== undefined"
+        :key="sceneId"
+        :project-id="projectId"
+        :scene-id="sceneId"
+        :defaults="saved"
+        @edit-state="setSceneEditState"
+        @saved="emit('saved')"
+      />
+    </KeepAlive>
   </aside>
 </template>
 
@@ -219,6 +249,9 @@ onMounted(load)
 .inspector-header h2 { margin: 0; font: 700 1.125rem var(--font-heading); }
 .constraint-status { margin-block: 8px 0; }
 .secondary { background: transparent; color: var(--accent); border-color: currentColor; }
+.constraint-scope { margin-block-start: 16px; }
+.constraint-scope button { color: var(--text); background: transparent; border-color: var(--shell-line); }
+.constraint-scope button[aria-pressed="true"] { color: var(--accent); border-color: currentColor; }
 summary { cursor: pointer; font-weight: 700; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 legend { font-weight: 700; }

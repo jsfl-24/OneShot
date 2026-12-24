@@ -31,4 +31,4 @@ foreach ($service in $services) {
 }
 
 Write-Host 'Vue UI: http://127.0.0.1:5173/'
-Write-Host 'Backup HTML UI: http://127.0.0.1:8000/ui/'
+Write-Host 'FastAPI docs: http://127.0.0.1:8000/docs'

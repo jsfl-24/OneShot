@@ -125,9 +125,11 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
           <ProjectConstraints
             :key="`constraints-${project.id}`"
             :project-id="project.id"
+            :scene-id="workspace.sceneId"
             @readiness="constraintsReady = $event"
             @edit-state="setEditState"
             @review-needed="showInspectorForReview"
+            @saved="workspace.constraintRevision++"
             @close="closeInspector"
           />
         </div>

@@ -11,6 +11,7 @@ export const useWorkspace = defineStore('workspace', {
     position: 0,
     constraintsDirty: false,
     constraintsSaving: false,
+    constraintRevision: 0,
     navigationNotice: '',
   }),
   getters: {

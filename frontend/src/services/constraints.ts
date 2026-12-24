@@ -16,8 +16,12 @@ export interface ProjectConstraints extends ConstraintValues {
   confirmed: boolean
 }
 
-async function request(projectId: number, options: RequestInit): Promise<ProjectConstraints> {
-  const response = await fetch(`/api/projects/${projectId}/constraints`, options)
+export interface SceneConstraints extends ProjectConstraints {
+  overrides: Partial<ConstraintValues>
+}
+
+async function request<T>(path: string, options: RequestInit): Promise<T> {
+  const response = await fetch(`/api/projects/${path}/constraints`, options)
   if (!response.ok) {
     const body = await response.json().catch(() => null)
     const detail = body?.detail
@@ -28,16 +32,31 @@ async function request(projectId: number, options: RequestInit): Promise<Project
 }
 
 export function getConstraints(projectId: number, signal: AbortSignal) {
-  return request(projectId, { signal })
+  return request<ProjectConstraints>(String(projectId), { signal })
 }
 
 export function saveConstraints(
   projectId: number, values: Partial<ConstraintValues>, confirm: boolean, signal: AbortSignal,
 ) {
-  return request(projectId, {
+  return request<ProjectConstraints>(String(projectId), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...values, confirm }),
+    signal,
+  })
+}
+
+export function getSceneConstraints(projectId: number, sceneId: number, signal: AbortSignal) {
+  return request<SceneConstraints>(`${projectId}/scenes/${sceneId}`, { signal })
+}
+
+export function saveSceneConstraints(
+  projectId: number, sceneId: number, values: Partial<ConstraintValues>, signal: AbortSignal,
+) {
+  return request<SceneConstraints>(`${projectId}/scenes/${sceneId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(values),
     signal,
   })
 }

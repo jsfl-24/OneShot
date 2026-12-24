@@ -2,9 +2,34 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, expect, test, vi } from 'vitest'
+import { useWorkspace } from '../src/app/workspace'
 import ProjectScreenplays from '../src/features/projects/ProjectScreenplays.vue'
 
 afterEach(() => vi.unstubAllGlobals())
+
+test('loads scenes when the workspace already holds the selected screenplay', async () => {
+  const pinia = createPinia()
+  useWorkspace(pinia).screenplayId = 4
+  const request = vi.fn(async (url: string) => {
+    if (url === '/api/screenplays/projects/3') return Response.json([{ id: 4, filename: 'script.txt' }])
+    if (url === '/api/screenplays/4/scenes') {
+      return Response.json({ scenes: [{ id: 21, scene_number: 1, heading: 'INT. STUDIO - DAY' }] })
+    }
+    throw new Error(`Unexpected fetch ${url}`)
+  })
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(ProjectScreenplays, {
+    props: { projectId: 3, constraintsReady: false },
+    global: { plugins: [pinia] },
+  })
+  try {
+    await flushPromises()
+    expect(wrapper.get('.scene-list button').text()).toBe('INT. STUDIO - DAY')
+    expect(request.mock.calls.filter(([url]) => url === '/api/screenplays/4/scenes')).toHaveLength(1)
+  } finally {
+    wrapper.unmount()
+  }
+})
 
 test('uploads a screenplay and displays its detected scenes', async () => {
   const request = vi.fn()

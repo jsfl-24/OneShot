@@ -1,41 +1,71 @@
-export interface Shot {
-  id: number
-  ref: string
-  status: string
+export const shotTypes = ['Extreme Wide', 'Wide', 'Medium Wide', 'Medium', 'Medium Close-Up', 'Close-Up', 'Extreme Close-Up'] as const
+export const cameraAngles = ['Eye Level', 'High Angle', 'Low Angle', "Bird's Eye", 'Dutch Angle', "Worm's Eye"] as const
+
+export interface ShotFields {
+  is_establishing: boolean | null
   shot_type: string
   camera_angle: string
   lens: string
   camera_movement: string
   duration: number
+  characters: string[]
+  dialogue: string | null
   action: string
   visual_description: string
+  continuity_notes: string | null
+  director_notes: string | null
+}
+
+export interface Shot extends ShotFields {
+  id: number
+  ref: string
+  status: string
   constraint_warnings: string[]
 }
 
-interface ShotList {
+export interface ShotList {
   shots: Shot[]
   warnings: string[]
 }
 
-async function request<T>(path: string, options: RequestInit): Promise<T> {
+async function request(path: string, options: RequestInit): Promise<Response> {
   const response = await fetch(`/api${path}`, options)
   if (!response.ok) {
     const body = await response.json().catch(() => null)
     const message = typeof body?.detail === 'string' ? body.detail : body?.detail?.message
     throw new Error(typeof message === 'string' ? message : `The server returned HTTP ${response.status}.`)
   }
-  return response.json()
+  return response
+}
+
+async function json<T>(path: string, options: RequestInit): Promise<T> {
+  return (await request(path, options)).json()
+}
+
+function mutation(method: string, body: object, signal: AbortSignal): RequestInit {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal }
 }
 
 export function listShots(sceneId: number, signal: AbortSignal) {
-  return request<Shot[]>(`/scenes/${sceneId}/shots`, { signal })
+  return json<Shot[]>(`/scenes/${sceneId}/shots`, { signal })
 }
 
 export function generateShots(sceneId: number, signal: AbortSignal) {
-  return request<ShotList>('/shots/generate', {
-    method: 'POST',
-    signal,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ scene_id: sceneId, replace_existing: false }),
-  })
+  return json<ShotList>('/shots/generate', mutation('POST', { scene_id: sceneId, replace_existing: false }, signal))
+}
+
+export function updateShot(shotId: number, changes: Partial<ShotFields>, signal: AbortSignal) {
+  return json<Shot>(`/shots/${shotId}`, mutation('PATCH', changes, signal))
+}
+
+export function reorderDrafts(anchorId: number, draftIds: number[], signal: AbortSignal) {
+  return json<Shot[]>(`/shots/${anchorId}/reorder`, mutation('PUT', { shot_ids: draftIds }, signal))
+}
+
+export function approveShot(shotId: number, signal: AbortSignal) {
+  return json<Shot>(`/shots/${shotId}/approve`, { method: 'POST', signal })
+}
+
+export async function deleteDraft(shotId: number, signal: AbortSignal) {
+  await request(`/shots/${shotId}`, { method: 'DELETE', signal })
 }

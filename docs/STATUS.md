@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-23
-> Current phase: **Phase 8.1 Milestone 2 workspace and project manager implemented**
+> Current phase: **Phase 8.1 Vue workflows verified by the director**
 > Next: [Verify the native Tauri connection](plan.md#next-session). Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
@@ -11,6 +11,21 @@ retired inference providers and superseded constraint rules.
 ---
 
 ## Phase 8.1 launch — 2026-12-23
+
+- The director manually verified the Vue workflow and approved retiring the
+  temporary HTML harness. FastAPI serves the API without the old static mount.
+  After a restart, the live API returned 404 for `/ui/` and the Vue proxy
+  returned 200 for the project catalog. The Python wheel and source distribution
+  exclude the old assets. The wheel includes all six RAG seed files. The cleanup
+  passed 285 backend tests with two existing deprecation warnings, 25 Vue tests,
+  Ruff, type checking, the Vue build and the Python package build.
+
+- Vue supports scene constraint overrides and location correction, shot editing,
+  draft order and deletion, opening review, approval and protected regeneration
+  for a scene or screenplay. The live walkthrough opened the edit dialog, scene overrides and
+  regeneration preview without saving changes or running generation.
+  All 25 Vue tests, 294 backend tests, type checking, the production build
+  and Ruff passed.
 
 - The launch project manager provides All Projects and Recent collections,
   search, sorting and grid/list views. Its catalog endpoint returns counts
@@ -24,10 +39,13 @@ retired inference providers and superseded constraint rules.
 - The project manager stores archived projects in a separate collection and
   restores them to the active library. Duplicate copies saved screenplay files,
   analysis, constraints, shot order and approvals into an independent project.
-  Migration `06e1ffb38d80` was rehearsed on disposable SQLite. The existing
-  local database still needs an approved backup and upgrade before starting
-  this backend. Twelve Vue tests and 294 backend tests passed, along with
-  Ruff. The backend tests reported two existing deprecation warnings.
+  Migration `06e1ffb38d80` was rehearsed on a disposable copy, then applied to
+  the approved local database after a verified backup. All original row values
+  matched the backup. SQLite integrity, foreign keys and Alembic checks passed.
+  FastAPI restarted successfully. Live archive, restore and duplication worked
+  against a disposable project, which was removed along with its copy and
+  uploads. The Vue proxy served the live catalog. Twelve Vue tests, 294 backend
+  tests and Ruff passed. The backend tests reported two deprecation warnings.
 
 - The shared Vue shell has File and View menus at the upper left and solid
   workspace capsules at the bottom center. New Project opens a dialog from
@@ -180,7 +198,7 @@ overlapped other checks and are not directly comparable with the baseline.
 | 5 | Shot Editing and Validation | DONE | PATCH/DELETE/reorder/approve, draft renumbering, continuity rebuild, 22 new tests |
 | 6 | Cinematic Knowledge / RAG | DONE | M6.1–M6.6 complete: LiteRT-only embeddings, 101-chunk corpus, Qdrant local store, idempotent ingest, retrieval layer + strict pipeline integration with prompt augmentation; live evaluation: golden hit-rate 1.0, k=5 baseline 14 shots / 0 rejections / 0 warnings / 100% constraint adherence |
 | 7 | Storyboard Generation | NOT STARTED | — |
-| 8 | Desktop frontend | NOT STARTED | Vue with FastAPI and Tauri planned. The current /ui is a testing harness. |
+| 8 | Desktop frontend | IN PROGRESS | Vue browser workflows verified. Tauri packaging remains pending. |
 
 ---
 

@@ -8,6 +8,11 @@ export interface Scene {
   scene_number: number
   heading: string
   raw_text?: string
+  main_location?: string
+  location?: string
+  setting?: 'INT' | 'EXT' | null
+  location_unresolved?: boolean
+  requires_establishing?: boolean
   analyzed: boolean
   characters: string[]
   actions: string[]
@@ -47,4 +52,23 @@ export async function analyzeScenes(screenplayId: number, signal: AbortSignal) {
     { method: 'POST', signal },
   )
   return result.scenes
+}
+
+export async function updateSceneLocation(
+  sceneId: number, location: { main_location: string | null; setting: 'INT' | 'EXT' | null },
+  signal: AbortSignal,
+): Promise<Scene> {
+  const response = await fetch(`/api/scenes/${sceneId}/location`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(location),
+    signal,
+  })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    const detail = body?.detail
+    const message = typeof detail === 'string' ? detail : detail?.[0]?.msg
+    throw new Error(typeof message === 'string' ? message : `The server returned HTTP ${response.status}.`)
+  }
+  return response.json()
 }

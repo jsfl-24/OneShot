@@ -36,7 +36,7 @@ where = ["src"]
 include = ["oneshot", "oneshot.*"]
 
 [tool.setuptools.package-data]
-oneshot = ["ui/*.html", "ui/*.js", "ui/*.css", "rag/seed/*.json"]
+oneshot = ["rag/seed/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

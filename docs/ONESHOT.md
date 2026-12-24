@@ -37,9 +37,9 @@ routes in [api](../src/oneshot/api/) call [services](../src/oneshot/services/).
 [SQLModel tables](../src/oneshot/db_models.py) define persistence. Consult the
 running backend's OpenAPI schema at `/openapi.json` for request and response shapes.
 
-The temporary `/ui` tests backend workflows. The planned Vue desktop client
-will call FastAPI over local HTTP and consume server-sent events (SSE). Tauri
-will manage the desktop lifecycle. Both clients depend on the same API rules.
+The Vue workspace calls FastAPI over local HTTP and consumes server-sent events
+(SSE). Tauri will manage the desktop lifecycle. The former HTML test harness
+was retired after the director verified the Vue workflow.
 
 ### Private inference and retrieval
 

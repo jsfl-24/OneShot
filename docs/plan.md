@@ -6,12 +6,15 @@
 starts the Vue project manager and local services. Vue can search, sort, create,
 rename, archive, restore, duplicate and delete projects. The workspace can
 upload screenplays, analyze scenes, confirm project production constraints and
-generate first shot lists. The production constraints inspector
+generate and review shot lists. Vue supports scene overrides, location
+correction, shot edits, draft ordering, approval and protected regeneration.
+The production constraints inspector
 is available from the project header and blocked scenes. The persistent workspace
 shares scene selection between Screenplay and Shot Planning and preserves the
 open project when visiting the library. Next, verify the packaged Tauri connection
-to the local API on Windows with Rust and MSVC. The startup loader remains open. The director
-has deferred Phase 7 and export design. Keep the existing HTML `/ui` available.
+to the local API on Windows with Rust and MSVC. The startup loader remains open.
+The director verified the Vue workflow and approved retirement of the HTML
+harness. Phase 7 and export design remain deferred.
 Verify each increment before moving on. Stop after 8.1 for a walkthrough.
 
 ### Proposed structure
@@ -359,7 +362,7 @@ Deferred alongside storyboard design.
 
 ## Phase 8: Vue + FastAPI + Tauri desktop app
 
-**Status:** Launch in progress. The current HTML interface at `/ui` remains a backend test harness.
+**Status:** The Vue browser workflow is implemented and the HTML harness is retired.
 
 See [Next session](#next-session) for the 8.1 skeleton and directory layout.
 

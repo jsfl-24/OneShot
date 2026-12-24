@@ -12,7 +12,7 @@ uv run --no-sync npx --yes pnpm@11.25.0 --dir frontend dev
 Open http://127.0.0.1:5173/ for the Vue project library. Vite forwards
 `/api` requests to FastAPI at `127.0.0.1:8000` during development.
 Use the [development launcher](../README.md#running-the-application) to start
-the local stack. FastAPI also serves the backup HTML interface at `/ui/`.
+the local stack. FastAPI serves the API and its interactive documentation.
 The production build still needs an API connection before it can load projects.
 
 For Windows desktop development, install the

@@ -22,8 +22,8 @@ library and reserve darker colours for project cover artwork. Keep the
 project navigation at the bottom and separate project creation from
 production constraints.
 
-The dark specifications below still describe the temporary backend `/ui`
-harness. They are not the primary palette for new Vue screens.
+The Vue workspace is the current interface. The dark tokens and stage
+rail below are historical reference for the retired HTML harness.
 
 **Concept — "the camera report".** OneShot is the instrument that sits between the
 script supervisor's camera report and the shot list. The interface borrows that
@@ -261,16 +261,15 @@ separately.
 - All icon-only controls have `aria-label`; status changes use `aria-live`
   where the text is the only signal.
 - Contrast: body text ≥ 7:1 on `--bg`; `--muted` ≥ 4.5:1 on `--panel`.
-- No external network requests from `/ui` (no CDN fonts or styles).
+- Bundle fonts and styles locally for offline use.
 - No colour-only meaning: status dots carry labels/context, errors carry text.
 
 ---
 
 ## 7. Applying the design system
 
-The temporary HTML harness at `/ui` exercises script upload, scene analysis,
-constraints and shot review. Its hash routes and DOM structure are implementation
-details. Use these tokens and interaction rules for the planned Vue workspace.
+Use the Phase 8 light theme and the persistent Vue workspace layout for
+screenplay upload, scene analysis, constraints and shot review.
 
 Keep project and scene context visible during editing. Show inherited constraints,
 protected drafts and approval requirements in text. Distinguish playback order

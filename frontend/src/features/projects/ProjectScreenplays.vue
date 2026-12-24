@@ -3,6 +3,10 @@ import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useWorkspace, type ProjectTool } from '../../app/workspace'
 import SceneShots from './SceneShots.vue'
+import SceneLocationForm from './SceneLocationForm.vue'
+import ScreenplayRegenerate from './ScreenplayRegenerate.vue'
+import type { ScreenplayReplacementResult } from '../../services/shot-replacement'
+import type { ShotList } from '../../services/shots'
 import {
   analyzeScenes, listScenes, listScreenplays, uploadScreenplay, type Scene, type Screenplay,
 } from '../../services/screenplays'
@@ -28,6 +32,10 @@ const sceneRetry = ref(0)
 const analyzing = ref(false)
 const analysisError = ref('')
 const analysisComplete = ref(false)
+const batchRegenerating = ref(false)
+const shotBusyIds = ref(new Set<number>())
+const shotRefresh = ref(0)
+const batchPlans = ref(new Map<number, ShotList>())
 const visitedShotScenes = ref(new Set<number>())
 const selectedScene = computed(() => scenes.value.find((scene) => scene.id === sceneId.value))
 const shotScenes = computed(() => scenes.value.filter((scene) => scene.analyzed && visitedShotScenes.value.has(scene.id)))
@@ -36,6 +44,21 @@ const shotsPane = ref<HTMLElement>()
 let lastLoadedScreenplay: number | undefined
 const paneScroll = { screenplay: 0, shots: 0 }
 const paneFocus: Partial<Record<ProjectTool, HTMLElement>> = {}
+
+function setShotBusy(id: number, busy: boolean) {
+  if (busy) shotBusyIds.value.add(id)
+  else shotBusyIds.value.delete(id)
+}
+
+function applyBatchPlans(result: ScreenplayReplacementResult) {
+  if (result.screenplay_id !== selectedId.value) return
+  batchPlans.value = new Map(result.plans.map((plan) => [plan.scene_id, plan]))
+}
+
+function refreshSavedShots() {
+  batchPlans.value.clear()
+  shotRefresh.value++
+}
 
 watch(tool, async (next, previous) => {
   const oldPane = previous === 'screenplay' ? readingPane.value : shotsPane.value
@@ -59,6 +82,11 @@ function setScenes(result: Scene[]) {
   for (const id of visitedShotScenes.value) {
     if (!currentIds.has(id)) visitedShotScenes.value.delete(id)
   }
+}
+
+function sceneLocationSaved(scene: Scene) {
+  scenes.value = scenes.value.map((item) => item.id === scene.id ? scene : item)
+  sceneRetry.value++
 }
 
 watch([tool, selectedScene], ([activeTool, scene]) => {
@@ -98,7 +126,7 @@ function selectFile() {
 }
 
 async function upload() {
-  if (!file.value || uploading.value || analyzing.value) return
+  if (!file.value || uploading.value || analyzing.value || batchRegenerating.value || shotBusyIds.value.size) return
   if (!/\.(pdf|docx|txt)$/i.test(file.value.name)) {
     uploadError.value = 'Choose a PDF, DOCX or TXT file.'
     return
@@ -124,7 +152,7 @@ async function upload() {
 
 async function runAnalysis() {
   const id = selectedId.value
-  if (id === undefined || analyzing.value || uploading.value || loadingScenes.value) return
+  if (id === undefined || analyzing.value || uploading.value || loadingScenes.value || batchRegenerating.value || shotBusyIds.value.size) return
 
   analyzing.value = true
   analysisError.value = ''
@@ -150,6 +178,7 @@ watch(selectedId, () => {
   analysisComplete.value = false
   sceneId.value = undefined
   visitedShotScenes.value.clear()
+  batchPlans.value.clear()
 })
 
 watch([selectedId, sceneRetry], async ([id], _, onCleanup) => {
@@ -170,7 +199,7 @@ watch([selectedId, sceneRetry], async ([id], _, onCleanup) => {
   } finally {
     if (!controller.signal.aborted) loadingScenes.value = false
   }
-})
+}, { immediate: true })
 
 onMounted(loadScreenplays)
 </script>
@@ -194,10 +223,10 @@ onMounted(loadScreenplays)
             type="file"
             accept=".pdf,.docx,.txt"
             aria-describedby="screenplay-format"
-            :disabled="uploading || analyzing"
+            :disabled="uploading || analyzing || batchRegenerating || !!shotBusyIds.size"
             @change="selectFile"
           />
-          <button :disabled="!file || uploading || analyzing">Upload screenplay</button>
+          <button :disabled="!file || uploading || analyzing || batchRegenerating || !!shotBusyIds.size">Upload screenplay</button>
         </div>
         <p v-if="uploading" role="status">Uploading screenplay…</p>
         <p v-if="uploadError" role="alert">{{ uploadError }}</p>
@@ -206,7 +235,7 @@ onMounted(loadScreenplays)
       <p v-if="!screenplays.length">No screenplays in this project yet.</p>
       <div v-else class="screenplay-select">
         <label for="selected-screenplay">View scenes from</label>
-        <select id="selected-screenplay" v-model="selectedId" :disabled="analyzing">
+        <select id="selected-screenplay" v-model="selectedId" :disabled="analyzing || uploading || batchRegenerating || !!shotBusyIds.size">
           <option v-for="screenplay in screenplays" :key="screenplay.id" :value="screenplay.id">
             {{ screenplay.filename }}
           </option>
@@ -230,11 +259,20 @@ onMounted(loadScreenplays)
     <button
       v-show="tool === 'screenplay'"
       type="button"
-      :disabled="analyzing || uploading || loadingScenes || scenesFailed"
+      :disabled="analyzing || uploading || loadingScenes || scenesFailed || batchRegenerating || !!shotBusyIds.size"
       @click="runAnalysis"
     >
       Analyze scenes
     </button>
+    <ScreenplayRegenerate
+      v-show="tool === 'shots'"
+      :key="selectedId"
+      :screenplay-id="selectedId"
+      :disabled="!constraintsReady || analyzing || uploading || loadingScenes || scenesFailed || !scenes.some((scene) => scene.analyzed) || !!shotBusyIds.size"
+      @busy="batchRegenerating = $event"
+      @regenerated="applyBatchPlans"
+      @refresh="refreshSavedShots"
+    />
     <p v-if="analyzing" role="status">Analyzing this screenplay with the local model. This can take a while.</p>
     <p v-else-if="analysisComplete" role="status">Scene analysis complete.</p>
     <p v-if="analysisError" role="alert">{{ analysisError }}</p>
@@ -258,6 +296,7 @@ onMounted(loadScreenplays)
       </ol>
       <div v-if="selectedScene" class="scene-body">
         <h3>Scene {{ selectedScene.scene_number }} · {{ selectedScene.heading }}</h3>
+        <SceneLocationForm :key="selectedScene.id" :scene="selectedScene" :disabled="analyzing || batchRegenerating || !!shotBusyIds.size" @saved="sceneLocationSaved" />
         <div v-show="tool === 'screenplay'" ref="readingPane" class="tool-pane" @focusin="rememberPaneFocus('screenplay', $event)">
           <p v-if="selectedScene.raw_text" class="scene-text">{{ selectedScene.raw_text }}</p>
           <dl v-if="selectedScene.analyzed" class="scene-analysis">
@@ -292,6 +331,12 @@ onMounted(loadScreenplays)
             :scene-id="scene.id"
             :constraints-ready="constraintsReady"
             :inspector-open="inspectorOpen"
+            :constraint-revision="workspace.constraintRevision + shotRefresh"
+            :requires-establishing="scene.requires_establishing"
+            :location-unresolved="scene.location_unresolved"
+            :batch-busy="batchRegenerating || analyzing"
+            :batch-result="batchPlans.get(scene.id)"
+            @busy-state="setShotBusy(scene.id, $event)"
             @open-constraints="emit('open-constraints', $event)"
           />
         </div>

@@ -92,8 +92,8 @@ and `uv.lock`. The test and lint tools belong to the optional `dev` extra.
 
 ## UI and skills
 
-- Keep `/ui` a temporary backend testing harness. Production frontend work
-  belongs to Phase 8. Read `DESIGN.md` and `.agents/skills/frontend-design/SKILL.md`
+- Use the Vue workspace for frontend work in Phase 8. Read `DESIGN.md`
+  and `.agents/skills/frontend-design/SKILL.md`
   before creating or reviewing UI. Follow the OneShot design system.
 - Use `.agents/skills/ai-sdk/SKILL.md` only for explicitly approved Vercel
   AI SDK work. Python LiteRT and RAG tasks do not require npm packages or

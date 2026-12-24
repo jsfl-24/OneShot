@@ -45,8 +45,7 @@ repository root:
 .\scripts\start-dev.ps1
 ```
 
-Open the [Vue interface](http://127.0.0.1:5173/). The existing
-[HTML test harness](http://127.0.0.1:8000/ui/) remains available as a backup.
+Open the [OneShot Vue workspace](http://127.0.0.1:5173/).
 The launcher uses the local EmbeddingGemma and LiteRT LLM service directories,
 then runs the OneShot API and Vite frontend in separate PowerShell processes.
 Override the first two paths with `-EmbeddingPath` and `-LlmPath` if needed.
@@ -64,8 +63,7 @@ uv run --locked uvicorn oneshot.main:app
 uv run --locked --extra dev pytest
 ```
 
-Open [the temporary test interface](http://127.0.0.1:8000/ui/) or
-[the API documentation](http://127.0.0.1:8000/docs) after starting FastAPI.
+Open [the API documentation](http://127.0.0.1:8000/docs) after starting FastAPI.
 See the [Phase 8.1 roadmap](docs/plan.md#next-session) for the remaining desktop work.
 
 ## Development guide
