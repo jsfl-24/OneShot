@@ -17,6 +17,10 @@ ordered by shot number and then ID. It preserves shot numbers, IDs, approvals
 and edit markers. Existing establishing intent and both scene location overrides
 start NULL. Allow space for a temporary copy of the shots table during upgrade.
 
+Revision `06e1ffb38d80` adds nullable `projects.archived_at`. Existing projects
+start active with a NULL timestamp. Archiving records a timestamp and restoring
+clears it. A downgrade loses those timestamps.
+
 Upgrade before starting the new backend against an existing database.
 
 ## Data safeguards
@@ -45,7 +49,7 @@ consistent SQLite backup before changing existing data. Verify the backup with
 `PRAGMA integrity_check` and record row counts, shot IDs, scene ordering and
 approval states for comparison. Rehearse on a disposable copy first.
 
-Run `uv run alembic heads` and expect only `6eebad2226be`. For an existing file,
+Run `uv run alembic heads` and expect only `06e1ffb38d80`. For an existing file,
 run `uv run alembic current`. Stop on errors, unexpected revisions or mismatches.
 The first historical revision assumes tables exist. Never replay it on an
 empty database. Startup creates missing tables but cannot upgrade existing ones.
@@ -63,18 +67,21 @@ empty database. Startup creates missing tables but cannot upgrade existing ones.
 - **IMP-04 baseline.** Verify `uv run python tests/verify_migration_schema.py oneshot.db beee78405837`
   before running `uv run alembic upgrade c078abe8296b`. Continue with IMP-01.
 - **IMP-01 baseline.** Verify `uv run python tests/verify_migration_schema.py oneshot.db c078abe8296b`
-  before running `uv run alembic upgrade 6eebad2226be`.
+  before running `uv run alembic upgrade 6eebad2226be`. Continue with IMP-02.
+- **IMP-02 baseline.** Verify `uv run python tests/verify_migration_schema.py oneshot.db 6eebad2226be`
+  before running `uv run alembic upgrade head`. Verify every project starts with
+  `archived_at IS NULL`.
 - **Fresh installation only.** Confirm the target is new and empty. Run
   `uv run python -c "import oneshot.db_models; from oneshot.db import init_db; init_db()"`.
-  Run `uv run python tests/verify_migration_schema.py oneshot.db 6eebad2226be`.
+  Run `uv run python tests/verify_migration_schema.py oneshot.db 06e1ffb38d80`.
   Only after a match record the exact revision with
-  `uv run alembic stamp 6eebad2226be`.
+  `uv run alembic stamp 06e1ffb38d80`.
 - **Already at this revision.** Proceed directly to verification.
 
 ## Verify and recover
 
-Run `uv run alembic current`, confirm `6eebad2226be`, then run
-`uv run python tests/verify_migration_schema.py oneshot.db 6eebad2226be`
+Run `uv run alembic current`, confirm `06e1ffb38d80`, then run
+`uv run python tests/verify_migration_schema.py oneshot.db 06e1ffb38d80`
 and `uv run alembic check`. Compare all recorded counts, shot IDs, ordering
 and statuses. Confirm pre-M6.6 markers start NULL and existing edit markers are preserved.
 

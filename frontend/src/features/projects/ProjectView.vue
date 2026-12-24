@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { nextTick, onActivated, onDeactivated, ref, watch } from 'vue'
+import { onBeforeRouteLeave, RouterLink } from 'vue-router'
+import { useWorkspace } from '../../app/workspace'
 import { getProject, type Project } from '../../services/projects'
 import ProjectScreenplays from './ProjectScreenplays.vue'
 import ProjectConstraints from './ProjectConstraints.vue'
 
-const props = defineProps<{ id: string }>()
+const props = defineProps<{ id: string; nameOverride?: string }>()
+const workspace = useWorkspace()
 const project = ref<Project>()
+const archivedProject = ref<Project>()
 const failed = ref(false)
 const constraintsReady = ref(false)
 const inspectorOpen = ref(false)
@@ -15,6 +18,35 @@ const inspectorButton = ref<HTMLButtonElement>()
 let inspectorTrigger: HTMLElement | null = null
 let sceneSummary: HTMLElement | null = null
 let inspectorUsed = false
+let projectScroll = 0
+let projectFocus: HTMLElement | null = null
+const main = ref<HTMLElement>()
+
+function rememberProjectPosition() {
+  projectScroll = window.scrollY
+  projectFocus = document.activeElement instanceof HTMLElement && main.value?.contains(document.activeElement)
+    ? document.activeElement
+    : null
+}
+
+onBeforeRouteLeave(rememberProjectPosition)
+
+onDeactivated(() => {
+  window.scrollTo(0, 0)
+})
+
+onActivated(async () => {
+  await nextTick()
+  if (projectFocus?.isConnected && projectFocus.getClientRects().length) {
+    projectFocus.focus({ preventScroll: true })
+  }
+  window.scrollTo(0, projectScroll)
+})
+
+function setEditState(dirty: boolean, saving: boolean) {
+  workspace.constraintsDirty = dirty
+  workspace.constraintsSaving = saving
+}
 
 function showInspectorForReview() {
   if (!inspectorUsed) inspectorOpen.value = true
@@ -23,7 +55,7 @@ function showInspectorForReview() {
 async function openInspector(event: MouseEvent) {
   const trigger = event.currentTarget
   inspectorTrigger = trigger instanceof HTMLElement ? trigger : null
-  sceneSummary = inspectorTrigger?.closest('details')?.querySelector('summary') ?? null
+  sceneSummary = main.value?.querySelector('[aria-current="true"]') ?? null
   inspectorUsed = true
   inspectorOpen.value = true
   await nextTick()
@@ -34,14 +66,19 @@ async function closeInspector() {
   inspectorUsed = true
   inspectorOpen.value = false
   await nextTick()
-  const target = [inspectorTrigger, sceneSummary, inspectorButton.value].find((element) => element?.isConnected)
+  const target = [inspectorTrigger, sceneSummary, inspectorButton.value]
+    .find((element) => element?.isConnected && !element.closest('[hidden], [style*="display: none"]'))
   target?.focus()
 }
 
 watch(() => props.id, async (id, _previous, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
+  workspace.openProject(id)
+  projectScroll = 0
+  projectFocus = null
   project.value = undefined
+  archivedProject.value = undefined
   failed.value = false
   constraintsReady.value = false
   inspectorOpen.value = false
@@ -50,7 +87,13 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
   sceneSummary = null
   try {
     const result = await getProject(id, controller.signal)
-    if (!controller.signal.aborted) project.value = result
+    if (controller.signal.aborted) return
+    if (result.archived_at) {
+      archivedProject.value = result
+      workspace.$reset()
+    } else {
+      project.value = result
+    }
   } catch {
     if (!controller.signal.aborted) failed.value = true
   }
@@ -58,11 +101,14 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
 </script>
 
 <template>
-  <main class="page project-page" :class="{ 'with-inspector': inspectorOpen }">
-    <RouterLink to="/">Back to projects</RouterLink>
+  <main ref="main" class="page project-page" :class="{ 'with-inspector': inspectorOpen }">
+    <div class="history-controls" role="group" aria-label="Workspace history">
+      <button type="button" :disabled="!workspace.canGoBack" @click="workspace.back()">Back</button>
+      <button type="button" :disabled="!workspace.canGoForward" @click="workspace.forward()">Forward</button>
+    </div>
     <template v-if="project">
       <header class="project-header">
-        <h1>{{ project.name }}</h1>
+        <h1>{{ nameOverride ?? project.name }}</h1>
         <button
           ref="inspectorButton"
           type="button"
@@ -80,6 +126,7 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
             :key="`constraints-${project.id}`"
             :project-id="project.id"
             @readiness="constraintsReady = $event"
+            @edit-state="setEditState"
             @review-needed="showInspectorForReview"
             @close="closeInspector"
           />
@@ -95,12 +142,22 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
         </div>
       </div>
     </template>
+    <template v-else-if="archivedProject">
+      <h1>{{ archivedProject.name }}</h1>
+      <p>This project is archived. Restore it from the Projects library to open it.</p>
+      <RouterLink to="/">Back to Projects</RouterLink>
+    </template>
     <p v-else-if="failed" role="alert">Couldn’t open this project.</p>
     <p v-else role="status">Opening project…</p>
   </main>
 </template>
 
 <style scoped>
+.project-page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
 .project-page.with-inspector { max-width: 76rem; }
 .project-header {
   display: flex;
@@ -111,9 +168,16 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
   margin-block-start: 16px;
 }
 .project-header h1 { margin: 0; }
-.project-workspace { display: grid; }
+.project-workspace { display: grid; flex: 1; align-content: start; }
 .project-content, .inspector { min-width: 0; }
-
+.history-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.history-controls button {
+  color: var(--text);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
 @media (min-width: 900px) {
   .with-inspector .project-workspace {
     grid-template-columns: minmax(0, 1fr) minmax(19rem, 23rem);
@@ -124,8 +188,8 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
   .with-inspector .inspector {
     grid-area: 1 / 2;
     position: sticky;
-    top: 16px;
-    max-height: calc(100dvh - 32px);
+    top: calc(var(--app-bar-height) + 16px);
+    max-height: calc(100dvh - var(--app-bar-height) - var(--workspace-dock-clearance) - 16px);
     overflow: auto;
     scrollbar-gutter: stable;
   }

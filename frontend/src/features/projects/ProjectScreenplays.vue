@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { storeToRefs } from 'pinia'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useWorkspace, type ProjectTool } from '../../app/workspace'
 import SceneShots from './SceneShots.vue'
 import {
   analyzeScenes, listScenes, listScreenplays, uploadScreenplay, type Scene, type Screenplay,
@@ -9,9 +11,10 @@ const props = defineProps<{ projectId: number; constraintsReady: boolean; inspec
 const emit = defineEmits<{ 'open-constraints': [event: MouseEvent] }>()
 const lifetime = new AbortController()
 onUnmounted(() => lifetime.abort())
+const workspace = useWorkspace()
+const { screenplayId: selectedId, sceneId, tool } = storeToRefs(workspace)
 
 const screenplays = ref<Screenplay[]>([])
-const selectedId = ref<number>()
 const loading = ref(true)
 const listFailed = ref(false)
 const fileInput = ref<HTMLInputElement>()
@@ -25,13 +28,51 @@ const sceneRetry = ref(0)
 const analyzing = ref(false)
 const analysisError = ref('')
 const analysisComplete = ref(false)
-const openedScenes = ref(new Set<number>())
+const visitedShotScenes = ref(new Set<number>())
+const selectedScene = computed(() => scenes.value.find((scene) => scene.id === sceneId.value))
+const shotScenes = computed(() => scenes.value.filter((scene) => scene.analyzed && visitedShotScenes.value.has(scene.id)))
+const readingPane = ref<HTMLElement>()
+const shotsPane = ref<HTMLElement>()
+let lastLoadedScreenplay: number | undefined
+const paneScroll = { screenplay: 0, shots: 0 }
+const paneFocus: Partial<Record<ProjectTool, HTMLElement>> = {}
 
-function trackOpenedScene(sceneId: number, event: Event) {
-  if (event.currentTarget instanceof HTMLDetailsElement && event.currentTarget.open) {
-    openedScenes.value.add(sceneId)
+watch(tool, async (next, previous) => {
+  const oldPane = previous === 'screenplay' ? readingPane.value : shotsPane.value
+  if (oldPane) paneScroll[previous] = oldPane.scrollTop
+  await nextTick()
+  if (tool.value !== next) return
+  const pane = next === 'screenplay' ? readingPane.value : shotsPane.value
+  if (pane) pane.scrollTop = paneScroll[next]
+  const target = paneFocus[next]
+  if (target?.isConnected && target.getClientRects().length) target.focus({ preventScroll: true })
+})
+
+function rememberPaneFocus(view: ProjectTool, event: FocusEvent) {
+  if (event.target instanceof HTMLElement) paneFocus[view] = event.target
+}
+
+function setScenes(result: Scene[]) {
+  scenes.value = result
+  if (!result.some((scene) => scene.id === sceneId.value)) sceneId.value = result[0]?.id
+  const currentIds = new Set(result.map((scene) => scene.id))
+  for (const id of visitedShotScenes.value) {
+    if (!currentIds.has(id)) visitedShotScenes.value.delete(id)
   }
 }
+
+watch([tool, selectedScene], ([activeTool, scene]) => {
+  if (activeTool === 'shots' && scene?.analyzed) visitedShotScenes.value.add(scene.id)
+})
+
+watch(sceneId, () => {
+  paneScroll.screenplay = 0
+  paneScroll.shots = 0
+  delete paneFocus.screenplay
+  delete paneFocus.shots
+  if (readingPane.value) readingPane.value.scrollTop = 0
+  if (shotsPane.value) shotsPane.value.scrollTop = 0
+})
 
 async function loadScreenplays() {
   if (uploading.value) return
@@ -91,7 +132,7 @@ async function runAnalysis() {
   try {
     const results = await analyzeScenes(id, lifetime.signal)
     if (lifetime.signal.aborted || selectedId.value !== id) return
-    scenes.value = results
+    setScenes(results)
     analysisComplete.value = true
   } catch (error) {
     if (lifetime.signal.aborted || selectedId.value !== id) return
@@ -107,19 +148,23 @@ async function runAnalysis() {
 watch(selectedId, () => {
   analysisError.value = ''
   analysisComplete.value = false
-  openedScenes.value.clear()
+  sceneId.value = undefined
+  visitedShotScenes.value.clear()
 })
 
 watch([selectedId, sceneRetry], async ([id], _, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
-  scenes.value = []
   scenesFailed.value = false
   loadingScenes.value = id !== undefined
+  if (id === undefined || id !== lastLoadedScreenplay) scenes.value = []
   if (id === undefined) return
   try {
     const result = await listScenes(id, controller.signal)
-    if (!controller.signal.aborted) scenes.value = result
+    if (!controller.signal.aborted) {
+      lastLoadedScreenplay = id
+      setScenes(result)
+    }
   } catch {
     if (!controller.signal.aborted) scenesFailed.value = true
   } finally {
@@ -131,7 +176,7 @@ onMounted(loadScreenplays)
 </script>
 
 <template>
-  <section class="screenplays" aria-labelledby="screenplays-heading">
+  <section v-show="tool === 'screenplay'" class="screenplays" aria-labelledby="screenplays-heading">
     <h2 id="screenplays-heading">Screenplays</h2>
     <p v-if="loading" role="status">Loading screenplays…</p>
     <div v-else-if="listFailed">
@@ -170,9 +215,20 @@ onMounted(loadScreenplays)
     </template>
   </section>
 
+  <section v-if="tool === 'shots' && selectedId === undefined" class="screenplays" aria-labelledby="no-shot-scenes">
+    <h2 id="no-shot-scenes">Shot Planning</h2>
+    <p v-if="loading" role="status">Loading screenplays…</p>
+    <template v-else>
+      <p v-if="listFailed" role="alert">Couldn’t load screenplays.</p>
+      <p v-else>Upload a screenplay and analyze its scenes to start planning shots.</p>
+      <button type="button" @click="workspace.openTool('screenplay')">Open Screenplay</button>
+    </template>
+  </section>
+
   <section v-if="selectedId !== undefined" class="screenplays" aria-labelledby="scenes-heading">
     <h2 id="scenes-heading">Scenes</h2>
     <button
+      v-show="tool === 'screenplay'"
       type="button"
       :disabled="analyzing || uploading || loadingScenes || scenesFailed"
       @click="runAnalysis"
@@ -188,43 +244,59 @@ onMounted(loadScreenplays)
       <button type="button" @click="sceneRetry++">Retry</button>
     </div>
     <p v-else-if="!scenes.length">No scene headings found in this screenplay.</p>
-    <ol v-else class="scene-list">
-      <li v-for="scene in scenes" :key="scene.id" :value="scene.scene_number">
-        <details v-if="scene.analyzed" @toggle="trackOpenedScene(scene.id, $event)">
-          <summary>{{ scene.heading }}</summary>
-          <dl class="scene-analysis">
+    <div v-else class="scene-workspace">
+      <ol class="scene-list" aria-label="Scenes">
+        <li v-for="scene in scenes" :key="scene.id" :value="scene.scene_number">
+          <button
+            type="button"
+            :aria-current="scene.id === sceneId ? 'true' : undefined"
+            @click="sceneId = scene.id"
+          >
+            {{ scene.heading }}
+          </button>
+        </li>
+      </ol>
+      <div v-if="selectedScene" class="scene-body">
+        <h3>Scene {{ selectedScene.scene_number }} · {{ selectedScene.heading }}</h3>
+        <div v-show="tool === 'screenplay'" ref="readingPane" class="tool-pane" @focusin="rememberPaneFocus('screenplay', $event)">
+          <p v-if="selectedScene.raw_text" class="scene-text">{{ selectedScene.raw_text }}</p>
+          <dl v-if="selectedScene.analyzed" class="scene-analysis">
             <dt>Characters</dt>
-            <dd>{{ scene.characters.join(', ') || 'None identified' }}</dd>
+            <dd>{{ selectedScene.characters.join(', ') || 'None identified' }}</dd>
             <dt>Actions</dt>
-            <dd v-if="scene.actions.length">
+            <dd v-if="selectedScene.actions.length">
               <ul>
-                <li v-for="(action, index) in scene.actions" :key="index">{{ action }}</li>
+                <li v-for="(action, index) in selectedScene.actions" :key="index">{{ action }}</li>
               </ul>
             </dd>
             <dd v-else>None identified</dd>
             <dt>Dialogue</dt>
-            <dd v-if="scene.dialogue.length">
+            <dd v-if="selectedScene.dialogue.length">
               <ul>
-                <li v-for="(line, index) in scene.dialogue" :key="index">{{ line }}</li>
+                <li v-for="(line, index) in selectedScene.dialogue" :key="index">{{ line }}</li>
               </ul>
             </dd>
             <dd v-else>None identified</dd>
-            <template v-if="scene.narrative_context">
+            <template v-if="selectedScene.narrative_context">
               <dt>Narrative context</dt>
-              <dd>{{ scene.narrative_context }}</dd>
+              <dd>{{ selectedScene.narrative_context }}</dd>
             </template>
           </dl>
+        </div>
+        <div v-show="tool === 'shots'" ref="shotsPane" class="tool-pane" @focusin="rememberPaneFocus('shots', $event)">
+          <p v-if="!selectedScene.analyzed">Analyze this screenplay in Screenplay before planning shots.</p>
           <SceneShots
-            v-if="openedScenes.has(scene.id)"
+            v-for="scene in shotScenes"
+            v-show="scene.id === sceneId"
+            :key="scene.id"
             :scene-id="scene.id"
             :constraints-ready="constraintsReady"
             :inspector-open="inspectorOpen"
             @open-constraints="emit('open-constraints', $event)"
           />
-        </details>
-        <template v-else>{{ scene.heading }}</template>
-      </li>
-    </ol>
+        </div>
+      </div>
+    </div>
   </section>
 </template>
 
@@ -243,9 +315,10 @@ select {
   padding: 8px;
   border-radius: 8px;
 }
-.scene-list { padding-inline-start: 2em; }
+.scene-workspace { display: grid; gap: 16px; }
+.scene-list { margin: 0; padding-inline-start: 2em; max-height: 16rem; overflow-y: auto; }
 .scene-list > li {
-  padding-block: 12px;
+  padding-block: 4px;
   border-bottom: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
   overflow-wrap: anywhere;
 }
@@ -253,7 +326,23 @@ select {
   font-family: ui-monospace, Consolas, monospace;
   font-variant-numeric: tabular-nums;
 }
-summary { cursor: pointer; }
+.scene-list button {
+  color: var(--text);
+  background: transparent;
+  text-align: start;
+  width: 100%;
+}
+.scene-list button[aria-current] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.scene-body { min-width: 0; overflow-wrap: anywhere; }
+.tool-pane { max-height: 55vh; overflow-y: auto; }
+.scene-text { white-space: pre-wrap; }
+@media (min-width: 760px) {
+  .scene-workspace { grid-template-columns: minmax(9rem, 1fr) minmax(0, 2fr); }
+  .scene-list { max-height: 55vh; }
+}
 .scene-analysis dt { font-weight: 700; }
 .scene-analysis dd { margin: 4px 0 12px; }
 </style>

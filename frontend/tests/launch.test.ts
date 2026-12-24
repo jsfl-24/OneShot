@@ -14,7 +14,7 @@ test('the initial route lists projects from the backend', async () => {
   const wrapper = mount(RouterView, { global: { plugins: [router] } })
   await router.isReady()
   await flushPromises()
-  expect(fetchProjects).toHaveBeenCalledWith('/api/projects', undefined)
+  expect(fetchProjects).toHaveBeenCalledWith('/api/projects/catalog', undefined)
   expect(wrapper.get('main h1').text()).toBe('Projects')
   expect(wrapper.get('a').attributes('href')).toBe('#/projects/12')
   wrapper.unmount()

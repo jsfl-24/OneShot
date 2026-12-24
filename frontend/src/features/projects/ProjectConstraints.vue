@@ -6,7 +6,12 @@ import {
 } from '../../services/constraints'
 
 const props = defineProps<{ projectId: number }>()
-const emit = defineEmits<{ readiness: [confirmed: boolean]; 'review-needed': []; close: [] }>()
+const emit = defineEmits<{
+  readiness: [confirmed: boolean]
+  'edit-state': [dirty: boolean, saving: boolean]
+  'review-needed': []
+  close: []
+}>()
 const lifetime = new AbortController()
 onUnmounted(() => lifetime.abort())
 
@@ -81,9 +86,11 @@ function changedValues(previous: ConstraintValues): Partial<ConstraintValues> {
   return changed
 }
 
-const dirty = computed(() => saved.value !== undefined && Object.keys(changedValues(saved.value)).length > 0)
+const dirty = computed(() => saved.value !== undefined
+  && (invalidLimit.value || Object.keys(changedValues(saved.value)).length > 0))
 const ready = computed(() => saved.value?.confirmed === true && !dirty.value && !saving.value && !error.value)
 watch(ready, (confirmed) => emit('readiness', confirmed), { immediate: true })
+watch([dirty, saving], ([hasEdits, isSaving]) => emit('edit-state', hasEdits, isSaving))
 
 async function load() {
   loading.value = true

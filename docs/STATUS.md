@@ -1,8 +1,8 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-23
-> Current phase: **Phase 8.1 production constraints inspector implemented**
-> Next: [Persistent workspace and shared scene selection](plan.md#next-session). Phase 7 and export design remain deferred.
+> Current phase: **Phase 8.1 Milestone 2 workspace and project manager implemented**
+> Next: [Verify the native Tauri connection](plan.md#next-session). Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
@@ -11,6 +11,41 @@ retired inference providers and superseded constraint rules.
 ---
 
 ## Phase 8.1 launch — 2026-12-23
+
+- The launch project manager provides All Projects and Recent collections,
+  search, sorting and grid/list views. Its catalog endpoint returns counts
+  and recorded activity without loading screenplay text. Progress shows
+  scenes with saved shots. Cover art is decorative. New Project can upload
+  a screenplay and opens the project directly. Rename and name-confirmed
+  deletion are available.
+  Eleven Vue tests, 290 backend tests, type checking, the production build and
+  Ruff passed. Edge previews used disposable fixture projects.
+
+- The project manager stores archived projects in a separate collection and
+  restores them to the active library. Duplicate copies saved screenplay files,
+  analysis, constraints, shot order and approvals into an independent project.
+  Migration `06e1ffb38d80` was rehearsed on disposable SQLite. The existing
+  local database still needs an approved backup and upgrade before starting
+  this backend. Twelve Vue tests and 294 backend tests passed, along with
+  Ruff. The backend tests reported two existing deprecation warnings.
+
+- The shared Vue shell has File and View menus at the upper left and solid
+  workspace capsules at the bottom center. New Project opens a dialog from
+  the library or File menu. Creating a project updates the library while
+  leaving the current workspace open. The Vue suite passed 10 tests and the
+  production build passed. Edge previews used disposable fixture data.
+
+- Milestone 2 adds a persistent project workspace with Screenplay and Shot Planning
+  views. Back and Forward revisit those views while keeping the current scene.
+  The library retains the open project during the session. Opening another project
+  guards unsaved constraint edits. Recovery and autosave remain later milestones.
+- A Vue integration test follows Scene 21 into Shot Planning, switches to Scene 22,
+  then goes Back and Forward. It also verifies returning from the library without
+  reloading the workspace and canceling a project switch with unsaved edits.
+  Nine Vue tests, 289 backend tests, type checking, the production build and
+  Ruff passed. The backend suite reported two existing deprecation warnings.
+  Workspace navigation used browser component fixtures. Native Tauri launch
+  and live inference were outside this check.
 
 - The project header and blocked shot generation both open the production
   constraints inspector. It opens automatically when confirmation is needed

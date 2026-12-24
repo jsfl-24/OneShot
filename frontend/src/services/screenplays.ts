@@ -7,6 +7,7 @@ export interface Scene {
   id: number
   scene_number: number
   heading: string
+  raw_text?: string
   analyzed: boolean
   characters: string[]
   actions: string[]

@@ -12,6 +12,10 @@
   --text: #222220;
   --accent: #a94722;
   --highlight: #f4c258;
+  --shell-line: color-mix(in srgb, var(--text) 25%, transparent);
+  --shell-surface: color-mix(in srgb, var(--bg) 55%, white);
+  --app-bar-height: 48px;
+  --workspace-dock-clearance: 72px;
   --font-sans: "Space Grotesk", system-ui, sans-serif;
   --font-heading: system-ui, "Segoe UI", sans-serif;
   --stage-size: 23px;
@@ -98,3 +102,20 @@ a {
   border-bottom: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
   overflow-wrap: anywhere;
 }
+
+.project-dialog {
+  box-sizing: border-box;
+  width: min(29rem, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  border: 1px solid var(--shell-line);
+  border-radius: 12px;
+  background: var(--shell-surface);
+  color: var(--text);
+  padding: 24px;
+}
+.project-dialog::backdrop { background: rgb(34 34 32 / 42%); }
+.project-dialog h2 { margin: 0 0 20px; font-family: var(--font-heading); }
+.project-dialog label { display: block; margin-block-end: 6px; }
+.project-dialog input { box-sizing: border-box; width: 100%; }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-block-start: 24px; }
+.dialog-actions .quiet { color: var(--text); background: transparent; border-color: var(--shell-line); }

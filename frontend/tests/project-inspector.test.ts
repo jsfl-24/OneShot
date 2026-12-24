@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import ProjectView from '../src/features/projects/ProjectView.vue'
@@ -20,7 +21,7 @@ test('opens unconfirmed constraints and keeps edits when the inspector closes', 
     throw new Error(`Unexpected URL ${url}`)
   })
   vi.stubGlobal('fetch', request)
-  const wrapper = mount(ProjectView, { attachTo: document.body, props: { id: '8' }, global: { plugins: [router] } })
+  const wrapper = mount(ProjectView, { attachTo: document.body, props: { id: '8' }, global: { plugins: [router, createPinia()] } })
   try {
     await flushPromises()
     const toolbar = wrapper.get('button[aria-controls=production-constraints]')

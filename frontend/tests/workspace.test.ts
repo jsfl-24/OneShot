@@ -1,0 +1,89 @@
+// @vitest-environment jsdom
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { afterEach, expect, test, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import App from '../src/app/App.vue'
+import ProjectLibrary from '../src/features/projects/ProjectLibrary.vue'
+import ProjectView from '../src/features/projects/ProjectView.vue'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+test('shares scenes across tools and resumes a project from the library', async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: ProjectLibrary },
+      { path: '/projects/:id', component: ProjectView, props: true },
+    ],
+  })
+  await router.push('/projects/8')
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const confirmDiscard = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  const projects = [{ id: 8, name: 'Project A' }, { id: 9, name: 'Project B' }]
+  const scenes = [21, 22].map((number) => ({
+    id: number, scene_number: number, heading: `INT. STUDIO ${number}`, raw_text: `Script for scene ${number}`,
+    analyzed: true, characters: [], actions: [], dialogue: [],
+  }))
+  const responses: Record<string, unknown> = {
+    '/api/projects/catalog': projects,
+    '/api/projects/8': projects[0],
+    '/api/projects/8/constraints': {
+      confirmed: true, available_lenses: [], camera_movement_allowed: [],
+      high_angle_possible: true, low_angle_possible: true, location_constraints: null,
+      equipment_constraints: null, director_preferences: null, additional_notes: null,
+    },
+    '/api/screenplays/projects/8': [{ id: 80, filename: 'script.txt' }],
+    '/api/screenplays/80/scenes': { scenes },
+    '/api/scenes/21/shots': [{
+      id: 1, ref: 'Scene 21 - Shot 01', status: 'draft', shot_type: 'Wide',
+      camera_angle: 'Eye Level', lens: '35 mm', camera_movement: 'Static', duration: 3,
+      action: 'Set lights', visual_description: 'Studio wide', constraint_warnings: [],
+    }],
+    '/api/scenes/22/shots': [],
+  }
+  const request = vi.fn(async (url: string) => {
+    if (!(url in responses)) throw new Error(`Unexpected request ${url}`)
+    return Response.json(responses[url])
+  })
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(App, { global: { plugins: [router, createPinia()] } })
+  try {
+    await flushPromises()
+    expect(wrapper.get('.scene-text').text()).toBe('Script for scene 21')
+    await wrapper.get('.workspace-nav button:last-child').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.shot-list').isVisible()).toBe(true)
+    expect(wrapper.get('.shot-list').text()).toContain('Scene 21 - Shot 01')
+    await wrapper.get('.scene-list li:last-child button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.scene-body h3').text()).toContain('Scene 22')
+    await wrapper.get('.history-controls button:first-child').trigger('click')
+    expect(wrapper.get('.scene-text').text()).toBe('Script for scene 22')
+    expect(wrapper.get('.scene-text').isVisible()).toBe(true)
+    await wrapper.get('.history-controls button:last-child').trigger('click')
+    expect(wrapper.get('.scene-body h3').text()).toContain('Scene 22')
+
+    await wrapper.get('.project-header button').trigger('click')
+    await wrapper.get('#lens-mode').setValue('limited')
+    await wrapper.get('#lens-list').setValue('50 mm')
+    await router.push('/')
+    await flushPromises()
+    await router.push('/projects/9')
+    expect(confirmDiscard).toHaveBeenCalledOnce()
+    expect(router.currentRoute.value.path).toBe('/')
+    await router.push('/projects/8')
+    await flushPromises()
+
+    expect(wrapper.get('.scene-body h3').text()).toContain('Scene 22')
+    expect(wrapper.get<HTMLTextAreaElement>('#lens-list').element.value).toBe('50 mm')
+    for (const endpoint of ['/api/projects/8', '/api/screenplays/80/scenes', '/api/scenes/22/shots']) {
+      expect(request.mock.calls.filter(([url]) => url === endpoint)).toHaveLength(1)
+    }
+  } finally {
+    wrapper.unmount()
+  }
+})

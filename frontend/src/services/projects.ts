@@ -2,17 +2,28 @@ export interface Project {
   id: number
   name: string
   description: string | null
+  updated_at?: string
+  archived_at?: string | null
+}
+
+export interface CatalogProject extends Project {
+  screenplay_count: number
+  scene_count: number
+  analyzed_scene_count: number
+  shot_count: number
+  scenes_with_shots: number
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`/api/projects${path}`, options)
   if (!response.ok) {
-    throw new Error(`Project request failed (${response.status}).`)
+    const body = await response.json().catch(() => null)
+    throw new Error(typeof body?.detail === 'string' ? body.detail : `The server returned HTTP ${response.status}.`)
   }
   return response.json()
 }
 
-export const listProjects = () => request<Project[]>('')
+export const listProjects = () => request<CatalogProject[]>('/catalog')
 export const getProject = (id: string, signal: AbortSignal) =>
   request<Project>(`/${encodeURIComponent(id)}`, { signal })
 export const createProject = (name: string) =>
@@ -21,3 +32,12 @@ export const createProject = (name: string) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
   })
+export const renameProject = (id: number, name: string) => request<Project>(`/${id}`, {
+  method: 'PATCH',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ name }),
+})
+export const deleteProject = (id: number) => request<{ deleted: boolean }>(`/${id}`, { method: 'DELETE' })
+export const archiveProject = (id: number) => request<Project>(`/${id}/archive`, { method: 'POST' })
+export const restoreProject = (id: number) => request<Project>(`/${id}/restore`, { method: 'POST' })
+export const duplicateProject = (id: number) => request<Project>(`/${id}/duplicate`, { method: 'POST' })

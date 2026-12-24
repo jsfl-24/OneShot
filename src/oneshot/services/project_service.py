@@ -1,13 +1,215 @@
-"""Project lifecycle service: isolated hard deletion and source cleanup."""
+"""Project catalog, archive, duplication and deletion."""
 
+import logging
+from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import delete, or_
+from sqlalchemy import case, delete, func, or_
 from sqlmodel import Session, select
 
 from oneshot.config import settings
 from oneshot.db_models import ProductionConstraints, Project, Scene, Screenplay, Shot
+from oneshot.schemas import ProjectRead, ProjectSummary
 from oneshot.services.errors import ConflictError, NotFoundError
+from oneshot.services.screenplay_service import save_source
+
+logger = logging.getLogger(__name__)
+
+
+def project_catalog(session: Session) -> list[ProjectSummary]:
+    screenplay_stats = (
+        select(
+            Screenplay.project_id,
+            func.count().label("total"),
+            func.max(
+                Screenplay.created_at, type_=Screenplay.__table__.c.created_at.type
+            ).label("latest"),
+        )
+        .group_by(Screenplay.project_id)
+        .subquery()
+    )
+    scene_stats = (
+        select(
+            Scene.project_id,
+            func.count().label("total"),
+            func.sum(case((Scene.analyzed.is_(True), 1), else_=0)).label("analyzed"),
+            func.max(Scene.created_at, type_=Scene.__table__.c.created_at.type).label("latest"),
+        )
+        .join(Screenplay, Screenplay.id == Scene.screenplay_id)
+        .where(Screenplay.project_id == Scene.project_id)
+        .group_by(Scene.project_id)
+        .subquery()
+    )
+    shot_stats = (
+        select(
+            Scene.project_id,
+            func.count().label("total"),
+            func.count(func.distinct(Shot.scene_id)).label("covered"),
+            func.max(Shot.updated_at, type_=Shot.__table__.c.updated_at.type).label("latest"),
+        )
+        .select_from(Shot)
+        .join(Scene, Scene.id == Shot.scene_id)
+        .join(Screenplay, Screenplay.id == Scene.screenplay_id)
+        .where(Screenplay.project_id == Scene.project_id)
+        .group_by(Scene.project_id)
+        .subquery()
+    )
+    query = (
+        select(
+            Project, screenplay_stats.c.total, scene_stats.c.total, scene_stats.c.analyzed,
+            shot_stats.c.total, shot_stats.c.covered, screenplay_stats.c.latest,
+            scene_stats.c.latest, shot_stats.c.latest,
+        )
+        .outerjoin(screenplay_stats, screenplay_stats.c.project_id == Project.id)
+        .outerjoin(scene_stats, scene_stats.c.project_id == Project.id)
+        .outerjoin(shot_stats, shot_stats.c.project_id == Project.id)
+    )
+    summaries = []
+    for project, screenplays, scenes, analyzed, shots, covered, *activity in session.exec(query):
+        values = ProjectRead.model_validate(project, from_attributes=True).model_dump()
+        timestamps = (timestamp for timestamp in [project.updated_at, *activity] if timestamp)
+        values["updated_at"] = max(
+            timestamp.replace(tzinfo=UTC) if timestamp.tzinfo is None else timestamp
+            for timestamp in timestamps
+        )
+        summaries.append(ProjectSummary(
+            **values,
+            screenplay_count=screenplays or 0,
+            scene_count=scenes or 0,
+            analyzed_scene_count=analyzed or 0,
+            shot_count=shots or 0,
+            scenes_with_shots=covered or 0,
+        ))
+    return summaries
+
+
+def rename_project(project_id: int, name: str, session: Session) -> Project:
+    project = session.get(Project, project_id)
+    if project is None:
+        raise NotFoundError(f"Project {project_id} not found")
+    project.name = name
+    project.updated_at = datetime.now(UTC)
+    session.commit()
+    session.refresh(project)
+    return project
+
+
+def set_archived(project_id: int, archived: bool, session: Session) -> Project:
+    with session.begin():
+        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        project = session.get(Project, project_id)
+        if project is None:
+            raise NotFoundError(f"Project {project_id} not found")
+        if archived != (project.archived_at is not None):
+            now = datetime.now(UTC)
+            project.archived_at = now if archived else None
+            project.updated_at = now
+    session.refresh(project)
+    return project
+
+
+def _copy_name(session: Session, name: str) -> str:
+    base = f"{name} (copy"
+    names = set(session.exec(select(Project.name).where(Project.name.startswith(
+        base, autoescape=True
+    ))))
+    candidate = f"{base})"
+    count = 2
+    while candidate in names:
+        candidate = f"{base} {count})"
+        count += 1
+    return candidate
+
+
+def _copy_source(screenplay: Screenplay) -> Path:
+    source = Path(screenplay.source_path)
+    try:
+        if (
+            source.parent.resolve() != settings.UPLOAD_DIR.resolve()
+            or source.is_symlink()
+            or not source.is_file()
+        ):
+            raise ConflictError(f"Screenplay {screenplay.id} has no safe local upload to copy.")
+        with source.open("rb") as handle:
+            return save_source(handle, screenplay.filename)
+    except ConflictError:
+        raise
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise ConflictError(f"Could not copy the upload for screenplay {screenplay.id}.") from exc
+
+
+def _copy_project_rows(
+    session: Session, source_id: int, copy_id: int, copied_files: list[Path]
+) -> None:
+    screenplay_ids: dict[int, int] = {}
+    for screenplay in session.exec(select(Screenplay).where(Screenplay.project_id == source_id)):
+        path = _copy_source(screenplay)
+        copied_files.append(path)
+        copy = Screenplay(
+            **screenplay.model_dump(exclude={"id", "project_id", "source_path"}),
+            project_id=copy_id,
+            source_path=str(path),
+        )
+        session.add(copy)
+        session.flush()
+        screenplay_ids[screenplay.id] = copy.id
+
+    scene_ids: dict[int, int] = {}
+    for scene in session.exec(select(Scene).where(Scene.project_id == source_id)):
+        copy = Scene(
+            **scene.model_dump(exclude={"id", "project_id", "screenplay_id"}),
+            project_id=copy_id,
+            screenplay_id=screenplay_ids[scene.screenplay_id],
+        )
+        session.add(copy)
+        session.flush()
+        scene_ids[scene.id] = copy.id
+
+    source_shots = select(Shot).join(Scene, Scene.id == Shot.scene_id).where(
+        Scene.project_id == source_id
+    )
+    for shot in session.exec(source_shots):
+        session.add(Shot(
+            **shot.model_dump(exclude={"id", "scene_id"}),
+            scene_id=scene_ids[shot.scene_id],
+        ))
+
+    constraints = select(ProductionConstraints).where(
+        ProductionConstraints.project_id == source_id
+    )
+    for row in session.exec(constraints):
+        session.add(ProductionConstraints(
+            **row.model_dump(exclude={"id", "project_id", "scene_id"}),
+            project_id=copy_id,
+            scene_id=scene_ids[row.scene_id] if row.scene_id is not None else None,
+        ))
+
+
+def duplicate_project(project_id: int, session: Session) -> Project:
+    """Copy saved project data and independent uploads, without rerunning inference."""
+    copied_files: list[Path] = []
+    try:
+        with session.begin():
+            session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            source = session.get(Project, project_id)
+            if source is None:
+                raise NotFoundError(f"Project {project_id} not found")
+            _check_ownership(session, project_id)
+            copy = Project(name=_copy_name(session, source.name), description=source.description)
+            session.add(copy)
+            session.flush()
+            _copy_project_rows(session, project_id, copy.id, copied_files)
+    except Exception:
+        for path in copied_files:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                logger.warning(
+                    "Could not remove an incomplete duplicate upload for project %s.", project_id
+                )
+        raise
+    session.refresh(copy)
+    return copy
 
 
 def _check_ownership(session: Session, project_id: int) -> None:

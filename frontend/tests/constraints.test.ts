@@ -50,6 +50,11 @@ test('saves a partial draft, then confirms explicit unrestricted lists and angle
   expect(wrapper.emitted('readiness')?.at(-1)).toEqual([true])
   expect(wrapper.get<HTMLTextAreaElement>('#equipment_constraints').element.value).toBe('Tripod only')
 
+  await wrapper.get('#lens-mode').setValue('limited')
+  expect(wrapper.emitted('edit-state')?.at(-1)).toEqual([true, false])
+  expect(wrapper.emitted('readiness')?.at(-1)).toEqual([false])
+  expect(confirm.element.disabled).toBe(true)
+  await wrapper.get('#lens-mode').setValue('any')
   await wrapper.get('#low-angle').setValue('false')
   expect(wrapper.emitted('readiness')?.at(-1)).toEqual([false])
   wrapper.unmount()

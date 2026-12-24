@@ -3,6 +3,7 @@
 import shutil
 import uuid
 from pathlib import Path
+from typing import BinaryIO
 
 from fastapi import UploadFile
 from sqlmodel import Session, select
@@ -15,20 +16,24 @@ from oneshot.parsers.scene_detector import detect_scenes
 from oneshot.services.errors import NotFoundError
 
 
-def save_upload(upload: UploadFile) -> Path:
-    """Save an uploaded file to the uploads directory and return its path."""
-    suffix = Path(upload.filename or "file").suffix
+def save_source(source: BinaryIO, filename: str) -> Path:
+    """Create an independent file in the uploads directory."""
+    suffix = Path(filename).suffix
     destination = settings.UPLOAD_DIR / f"{uuid.uuid4().hex}{suffix}"
     destination.parent.mkdir(parents=True, exist_ok=True)
     # Acquire ownership before entering cleanup so a collision cannot remove another file.
     output = destination.open("xb")
     try:
         with output:
-            shutil.copyfileobj(upload.file, output)
+            shutil.copyfileobj(source, output)
     except Exception:
         destination.unlink(missing_ok=True)
         raise
     return destination
+
+
+def save_upload(upload: UploadFile) -> Path:
+    return save_source(upload.file, upload.filename or "file")
 
 
 def extract_text(file_path: Path, filename: str, project_id: int, session: Session) -> Screenplay:

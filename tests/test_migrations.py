@@ -14,7 +14,7 @@ from oneshot import (
     db_models,  # noqa: F401 - register tables without importing the app
 )
 from oneshot.config import settings
-from tests.verify_migration_schema import CURRENT, IMP01, IMP04, M66, PRIOR, SCHEMA, verify
+from tests.verify_migration_schema import CURRENT, IMP01, IMP02, IMP04, M66, PRIOR, SCHEMA, verify
 
 
 @pytest.fixture
@@ -66,11 +66,35 @@ def test_upgrade_preserves_shot_history(populated):
         with closing(sqlite3.connect(path)) as conn:
             assert conn.execute("SELECT version_num FROM alembic_version").fetchall() == [(CURRENT,)]
             for table, rows in before.items():
-                added = {"production_constraints": (None,), "scenes": (None, None)}
+                added = {
+                    "projects": (None,),
+                    "production_constraints": (None,),
+                    "scenes": (None, None),
+                }
                 expected = [(*row, *added.get(table, ())) for row in rows]
                 if table == "shots":
                     expected = [(*row, None, row[2], None) for row in rows]
                 assert conn.execute(f"SELECT * FROM {table} ORDER BY id").fetchall() == expected
+
+
+def test_archive_upgrade_starts_active_and_preserves_stored_archive_time(populated):
+    path, config, _ = populated
+    command.upgrade(config, IMP02)
+    verify(path, IMP02)
+    command.upgrade(config, "head")
+    verify(path, CURRENT)
+    command.check(config)
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute("SELECT id, archived_at FROM projects").fetchall() == [(1, None)]
+        conn.execute("UPDATE projects SET archived_at='2026-12-23 08:00:00' WHERE id=1")
+        conn.commit()
+    command.upgrade(config, "head")
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute("SELECT archived_at FROM projects WHERE id=1").fetchone() == (
+            "2026-12-23 08:00:00",
+        )
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
 
 
 def test_confirmation_preserves_legacy_settings_without_consent(populated):

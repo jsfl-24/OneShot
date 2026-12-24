@@ -5,7 +5,7 @@ from sqlmodel import select
 
 from oneshot.api.deps import DbSession
 from oneshot.db_models import Project
-from oneshot.schemas import ProjectCreate, ProjectRead
+from oneshot.schemas import ProjectCreate, ProjectRead, ProjectRename, ProjectSummary
 from oneshot.services import project_service
 from oneshot.services.errors import ConflictError, NotFoundError
 
@@ -23,7 +23,12 @@ def create_project(project: ProjectCreate, session: DbSession):
 
 @router.get("", response_model=list[ProjectRead])
 def list_projects(session: DbSession):
-    return list(session.exec(select(Project)).all())
+    return list(session.exec(select(Project).where(Project.archived_at.is_(None))).all())
+
+
+@router.get("/catalog", response_model=list[ProjectSummary])
+def project_catalog(session: DbSession):
+    return project_service.project_catalog(session)
 
 
 @router.get("/{project_id}", response_model=ProjectRead)
@@ -32,6 +37,14 @@ def get_project(project_id: int, session: DbSession):
     if project is None:
         raise HTTPException(status_code=404, detail=f"Project {project_id} not found")
     return project
+
+
+@router.patch("/{project_id}", response_model=ProjectRead)
+def rename_project(project_id: int, payload: ProjectRename, session: DbSession):
+    try:
+        return project_service.rename_project(project_id, payload.name, session)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.delete("/{project_id}")
@@ -43,3 +56,30 @@ def delete_project(project_id: int, session: DbSession):
     except ConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"id": project_id, "deleted": True}
+
+
+def _set_archived(project_id: int, archived: bool, session: DbSession):
+    try:
+        return project_service.set_archived(project_id, archived, session)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/{project_id}/archive", response_model=ProjectRead)
+def archive_project(project_id: int, session: DbSession):
+    return _set_archived(project_id, True, session)
+
+
+@router.post("/{project_id}/restore", response_model=ProjectRead)
+def restore_project(project_id: int, session: DbSession):
+    return _set_archived(project_id, False, session)
+
+
+@router.post("/{project_id}/duplicate", response_model=ProjectRead)
+def duplicate_project(project_id: int, session: DbSession):
+    try:
+        return project_service.duplicate_project(project_id, session)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc

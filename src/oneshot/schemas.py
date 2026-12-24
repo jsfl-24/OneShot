@@ -53,6 +53,24 @@ class ProjectRead(BaseModel):
     description: str | None = None
     created_at: datetime
     updated_at: datetime
+    archived_at: datetime | None = None
+
+
+class ProjectRename(BaseModel):
+    name: str = Field(min_length=1)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def trim_name(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+
+class ProjectSummary(ProjectRead):
+    screenplay_count: int
+    scene_count: int
+    analyzed_scene_count: int
+    shot_count: int
+    scenes_with_shots: int
 
 
 # --- Screenplay ---

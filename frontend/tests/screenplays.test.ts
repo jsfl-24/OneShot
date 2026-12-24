@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { afterEach, expect, test, vi } from 'vitest'
 import ProjectScreenplays from '../src/features/projects/ProjectScreenplays.vue'
 
@@ -13,7 +14,7 @@ test('uploads a screenplay and displays its detected scenes', async () => {
       scenes: [{ id: 19, scene_number: 1, heading: 'INT. STUDIO - DAY' }],
     }))
   vi.stubGlobal('fetch', request)
-  const wrapper = mount(ProjectScreenplays, { props: { projectId: 3, constraintsReady: false } })
+  const wrapper = mount(ProjectScreenplays, { props: { projectId: 3, constraintsReady: false }, global: { plugins: [createPinia()] } })
   await flushPromises()
 
   const input = wrapper.get<HTMLInputElement>('input[type=file]')
@@ -28,7 +29,7 @@ test('uploads a screenplay and displays its detected scenes', async () => {
   expect(request.mock.calls[1][1].method).toBe('POST')
   expect(request.mock.calls[1][1].body.get('file').name).toBe('script.txt')
   expect(request.mock.calls[2][0]).toBe('/api/screenplays/8/scenes')
-  expect(wrapper.get('li').text()).toBe('INT. STUDIO - DAY')
+  expect(wrapper.get('li button').text()).toBe('INT. STUDIO - DAY')
   wrapper.unmount()
 })
 
@@ -41,7 +42,7 @@ test('analyzes the selected screenplay and displays the returned scene details',
     .mockResolvedValueOnce(Response.json({ scenes: [{ ...scene, analyzed: false }] }))
     .mockReturnValueOnce(pendingAnalysis)
   vi.stubGlobal('fetch', request)
-  const wrapper = mount(ProjectScreenplays, { props: { projectId: 3, constraintsReady: false } })
+  const wrapper = mount(ProjectScreenplays, { props: { projectId: 3, constraintsReady: false }, global: { plugins: [createPinia()] } })
   await flushPromises()
 
   const button = wrapper.get<HTMLButtonElement>('section[aria-labelledby="scenes-heading"] button')
@@ -60,8 +61,8 @@ test('analyzes the selected screenplay and displays the returned scene details',
   }] }))
   await flushPromises()
 
-  expect(wrapper.get('summary').text()).toBe(scene.heading)
-  expect(wrapper.get('details').text()).toContain('Checks the lights.')
+  expect(wrapper.get('button[aria-current=true]').text()).toBe(scene.heading)
+  expect(wrapper.get('.scene-analysis').text()).toContain('Checks the lights.')
   expect(wrapper.get('[role=status]').text()).toBe('Scene analysis complete.')
   wrapper.unmount()
 })

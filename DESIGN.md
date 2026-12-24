@@ -12,6 +12,16 @@ controls on the background. Use golden yellow for brief highlights and the
 film-leader sweep, with dark text on filled yellow controls. Screenplay type,
 panel colours, and detailed spacing tokens remain to be chosen.
 
+Keep one desktop window with the application menu at the upper left.
+Center the workspace names along the bottom in solid rounded capsules.
+Use an in-window dialog for project creation and return focus to the
+control that opened it when the dialog closes.
+
+The launch view is the project manager. Use the warm light theme for the
+library and reserve darker colours for project cover artwork. Keep the
+project navigation at the bottom and separate project creation from
+production constraints.
+
 The dark specifications below still describe the temporary backend `/ui`
 harness. They are not the primary palette for new Vue screens.
 

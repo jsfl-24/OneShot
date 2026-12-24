@@ -17,6 +17,7 @@ class Project(SQLModel, table=True):
     description: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    archived_at: datetime | None = None
 
 
 class Screenplay(SQLModel, table=True):
