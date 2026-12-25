@@ -79,6 +79,10 @@ export function splitDraft(shotId: number, signal: AbortSignal) {
   return json<Shot[]>(`/shots/${shotId}/split`, { method: 'POST', signal })
 }
 
+export function undoShotChange(sceneId: number, before: Shot[], expected: Shot[], signal: AbortSignal) {
+  return json<Shot[]>(`/shots/scenes/${sceneId}/undo`, mutation('POST', { before, expected }, signal))
+}
+
 export async function deleteDraft(shotId: number, signal: AbortSignal) {
   await request(`/shots/${shotId}`, { method: 'DELETE', signal })
 }

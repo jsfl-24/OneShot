@@ -826,6 +826,75 @@ def _copy_draft(source: Shot) -> Shot:
     return draft
 
 
+def undo_draft_change(
+    scene_id: int, before: list[ShotSchema], expected: list[ShotSchema], session: Session
+) -> list[ShotSchema]:
+    try:
+        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        scene = session.get(Scene, scene_id)
+        if scene is None:
+            raise NotFoundError(f"Scene {scene_id} not found")
+        shots = list_shots(scene_id, session)
+        current = [to_schema(shot, scene.scene_number) for shot in shots]
+        if len(current) != len(expected) or any(
+            actual.model_dump(exclude={"constraint_warnings"})
+            != seen.model_dump(exclude={"constraint_warnings"})
+            for actual, seen in zip(current, expected)
+        ):
+            raise ConflictError("The shot list changed. Refresh before making another edit.")
+
+        previous = {shot.id: shot for shot in before}
+        if len(previous) != len(before) or any(shot.scene_id != scene_id for shot in before):
+            raise InvalidDataError("Invalid scene undo state.")
+        approved = {shot.id for shot in shots if shot.status == "approved"}
+        if approved != {shot.id for shot in before if shot.status == "approved"}:
+            raise ConflictError("Undo cannot change shot approvals.")
+        if [shot.id for shot in shots if shot.id in approved] != [
+            shot.id for shot in sorted(before, key=lambda shot: (shot.position, shot.id))
+            if shot.id in approved
+        ]:
+            raise ConflictError("Undo cannot change the relative order of approved shots.")
+
+        existing = {shot.id: shot for shot in shots}
+        for record in before:
+            shot = existing.get(record.id)
+            if record.id in approved:
+                shot.position = record.position
+                continue
+            fields = record.model_dump(mode="json", exclude={
+                "id", "scene_id", "scene_number", "created_at", "ref", "status",
+                "constraint_warnings",
+            })
+            if shot is None:
+                if session.get(Shot, record.id) is not None:
+                    raise ConflictError("The deleted shot ID is already in use.")
+                shot = Shot(id=record.id, scene_id=scene_id, **fields)
+                if record.created_at is not None:
+                    shot.created_at = record.created_at
+                session.add(shot)
+            elif to_schema(shot, scene.scene_number).created_at != record.created_at:
+                raise ConflictError("The original shot was replaced.")
+            else:
+                if all(getattr(shot, field) == value for field, value in fields.items()):
+                    continue
+                for field, value in fields.items():
+                    setattr(shot, field, value)
+            if errors := _structural_errors(shot):
+                raise InvalidDataError("; ".join(errors))
+            shot.manually_edited = True
+            shot.updated_at = datetime.now(UTC)
+        for shot in shots:
+            if shot.id not in previous:
+                session.delete(shot)
+        session.flush()
+        result = list_shot_schemas(scene, session)
+        session.commit()
+        return result
+    except Exception:
+        session.rollback()
+        raise
+
+
 def split_draft(shot_id: int, session: Session) -> list[ShotSchema]:
     try:
         session.connection().exec_driver_sql("BEGIN IMMEDIATE")

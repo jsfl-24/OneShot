@@ -15,6 +15,7 @@ from oneshot.schemas import (
     ShotGenerateRequest,
     ShotListResponse,
     ShotReorderRequest,
+    ShotUndoRequest,
     ShotUpdate,
 )
 from oneshot.services import shot_service
@@ -25,6 +26,14 @@ from oneshot.services.errors import (
 )
 
 router = APIRouter(prefix="/shots", tags=["shots"])
+
+
+@router.post("/scenes/{scene_id}/undo", response_model=list[Shot])
+def undo_draft_change(scene_id: int, payload: ShotUndoRequest, session: DbSession):
+    try:
+        return shot_service.undo_draft_change(scene_id, payload.before, payload.expected, session)
+    except (NotFoundError, ConflictError, InvalidDataError) as exc:
+        raise http_error(exc)
 
 
 @router.post("/scenes/{scene_id}", response_model=Shot, status_code=201)

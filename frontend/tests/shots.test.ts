@@ -53,12 +53,13 @@ test('protects approved shots from draft moves and deletion', async () => {
   wrapper.unmount()
 })
 
-test('splits a draft and shows the two parts in playback order', async () => {
+test('splits a draft and undoes the latest change', async () => {
   const approved = { ...shot, id: 2, status: 'approved', ref: 'Approved shot' }
   const secondPart = { ...shot, id: 3, ref: 'Second part', duration: 2 }
   const request = vi.fn()
     .mockResolvedValueOnce(Response.json([shot, approved]))
     .mockResolvedValueOnce(Response.json([{ ...shot, duration: 2 }, secondPart, approved]))
+    .mockResolvedValueOnce(Response.json([shot, approved]))
   vi.stubGlobal('fetch', request)
   const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
   try {
@@ -70,6 +71,14 @@ test('splits a draft and shows the two parts in playback order', async () => {
     expect(wrapper.findAll('h4').map((heading) => heading.text())).toEqual([
       `${shot.ref} draft`, 'Second part draft', 'Approved shot approved',
     ])
+    const undo = () => wrapper.findAll('button').find((button) => button.text() === 'Undo last change')
+    await undo()!.trigger('click')
+    await flushPromises()
+    expect(request).toHaveBeenLastCalledWith('/api/shots/scenes/2/undo', expect.objectContaining({ method: 'POST' }))
+    expect(wrapper.findAll('h4').map((heading) => heading.text())).toEqual([
+      `${shot.ref} draft`, 'Approved shot approved',
+    ])
+    expect(undo()).toBeUndefined()
   } finally {
     wrapper.unmount()
   }

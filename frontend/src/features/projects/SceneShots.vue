@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   approveShot, createShot, deleteDraft, duplicateShot, generateShots, listShots, reorderDrafts, splitDraft, updateShot,
+  undoShotChange,
   type Shot, type ShotFields, type ShotList,
 } from '../../services/shots'
 import { shotCanEstablish } from '../../services/scene-opening'
@@ -30,6 +31,7 @@ onUnmounted(() => {
 })
 
 const shots = ref<Shot[]>([])
+const undo = ref<{ before: Shot[]; expected: Shot[] }>()
 const shotFilter = ref<'all' | 'draft' | 'approved'>('all')
 const warnings = ref<string[]>([])
 const loading = ref(true)
@@ -82,6 +84,7 @@ let loadingRequest = false
 async function load() {
   if (busy.value || loadingRequest) return
   loadingRequest = true
+  undo.value = undefined
   loading.value = true
   loadFailed.value = false
   try {
@@ -118,6 +121,7 @@ async function generate() {
 }
 
 function applyGeneration(result: ShotList) {
+  undo.value = undefined
   shots.value = result.shots
   warnings.value = result.warnings
   error.value = result.shots.length ? '' : 'No shots were saved. Review the generation warnings before trying again.'
@@ -147,15 +151,19 @@ async function closeEditor() {
   editOpener = null
 }
 
-async function act(operation: () => Promise<void>, message: string | (() => string), editor = false) {
+async function act(
+  operation: () => Promise<void>, message: string | (() => string), editor = false, undoable = true,
+) {
   if (busy.value || loading.value || loadFailed.value) return
   mutating.value = true
   status.value = ''
   error.value = ''
   editError.value = ''
+  const before = shots.value
   try {
     await operation()
     if (lifetime.signal.aborted) return
+    if (shots.value !== before) undo.value = undoable ? { before, expected: shots.value } : undefined
     status.value = typeof message === 'function' ? message() : message
   } catch (cause) {
     if (lifetime.signal.aborted) return
@@ -186,7 +194,7 @@ async function saveEdit(changes: Partial<ShotFields>, clearDraft: () => void) {
   }, () => {
     if (!shot) return 'Draft shot created.'
     return returnedToDraft ? 'Saved as draft. Review and approve the shot again.' : 'Shot saved.'
-  }, true)
+  }, true, shot?.status !== 'approved')
 }
 
 function approvalBlock(shot: Shot) {
@@ -206,7 +214,17 @@ function approve(shot: Shot) {
   return act(async () => {
     const approved = await approveShot(shot.id, lifetime.signal)
     if (!lifetime.signal.aborted) replaceShot(approved)
-  }, `${shot.ref} approved.`)
+  }, `${shot.ref} approved.`, false, false)
+}
+
+function undoLastChange() {
+  const change = undo.value
+  if (!change || controlsLocked.value) return
+  return act(async () => {
+    shots.value = await undoShotChange(props.sceneId, change.before, change.expected, lifetime.signal)
+    warnings.value = []
+    shotChange.value++
+  }, 'Last draft change undone.', false, false)
 }
 
 function appendDraft(draft: Shot) {
@@ -258,17 +276,15 @@ function move(shot: Shot, delta: number) {
 
 async function confirmDelete(shot: Shot) {
   if (deleting.value !== shot.id || shot.status === 'approved') return
-  let removed = false
   await act(async () => {
     await deleteDraft(shot.id, lifetime.signal)
     if (lifetime.signal.aborted) return
-    removed = true
-    shots.value = shots.value.filter((item) => item.id !== shot.id)
+    undo.value = undefined
+    shots.value = await listShots(props.sceneId, lifetime.signal)
     warnings.value = []
     deleting.value = undefined
     shotChange.value++
   }, 'Draft shot deleted.')
-  if (removed) await load()
 }
 
 function refreshOpening() {
@@ -332,6 +348,7 @@ onMounted(load)
       <p v-if="!constraintsReady">Confirm production constraints before regenerating shots.</p>
     </div>
     <button v-if="!loading && !loadFailed" type="button" class="shot-action" :disabled="controlsLocked" @click="openEditor(undefined, $event)">Add shot</button>
+    <button v-if="undo" type="button" class="shot-action" :disabled="controlsLocked" @click="undoLastChange">Undo last change</button>
     <p v-if="mutating" role="status">Saving shot changes…</p>
     <p v-else-if="status" role="status">{{ status }}</p>
     <p v-if="error" role="alert">{{ error }} <button type="button" class="shot-action" :disabled="busy" @click="load">Refresh shots</button></p>

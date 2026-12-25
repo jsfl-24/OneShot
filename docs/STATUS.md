@@ -12,6 +12,11 @@ retired inference providers and superseded constraint rules.
 
 ## Phase 8.1 Milestone 9 in progress
 
+- **Undo last change** reverses the latest draft edit, add, duplicate, split,
+  reorder, or deletion in the open scene. Reloading clears undo. The API rejects
+  stale plans and changes to approvals. Split and delete recovery passed against
+  SQLite test data, and the Vue shot tests verified the Undo action.
+
 - Shot Planning filters all shots, drafts, and approved shots.
 - Duplicate appends a manual draft to the scene and preserves the source
   shot's approval. The copy starts without an establishing designation.

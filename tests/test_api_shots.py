@@ -366,6 +366,8 @@ async def test_split_draft_preserves_duration_and_approved_shots(client, monkeyp
     assert client.patch(url, json={"duration": 1}).status_code == 200
     assert client.post(f"{url}/split").status_code == 400
     assert client.patch(url, json={"duration": 5}).status_code == 200
+    scene_url = f"/scenes/{scene['id']}/shots"
+    before = client.get(scene_url).json()
     response = client.post(f"{url}/split")
     assert response.status_code == 200, response.json()
     saved = response.json()
@@ -377,7 +379,22 @@ async def test_split_draft_preserves_duration_and_approved_shots(client, monkeyp
     assert right["id"] != left["id"]
     assert right["is_establishing"] is False
     assert client.get(approved_url).json() == approved
-    assert client.get(f"/scenes/{scene['id']}/shots").json() == saved
+    assert client.get(scene_url).json() == saved
+
+    undo_url = f"/shots/scenes/{scene['id']}/undo"
+    assert client.patch(url, json={"duration": 4}).status_code == 200
+    assert client.post(undo_url, json={"before": before, "expected": saved}).status_code == 409
+    current = client.get(scene_url).json()
+    response = client.post(undo_url, json={"before": before, "expected": current})
+    assert response.status_code == 200, response.json()
+    assert response.json() == before
+    assert client.get(approved_url).json() == approved
+
+    assert client.delete(url).status_code == 204
+    current = client.get(scene_url).json()
+    response = client.post(undo_url, json={"before": before, "expected": current})
+    assert response.status_code == 200, response.json()
+    assert response.json() == before
 
 
 async def test_manual_shot_preserves_approved_shot(client, monkeypatch):

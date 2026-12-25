@@ -20,7 +20,7 @@ diagnostics and retry, and includes an isolated offline demo. Next is
 Milestone 8 adds screenplay search, scene search and analysis filters, quick
 navigation, and persistent director ordering while preserving original script
 numbers. Milestone 9 now supports filtering, adding, duplicating and splitting
-shots. Undo and coverage checks remain.
+shots, plus undo for the latest draft change. Coverage checks remain.
 Keep Tauri integration and Windows packaging for the final release milestone.
 The startup loader remains open.
 The director verified the Vue workflow and approved retirement of the HTML

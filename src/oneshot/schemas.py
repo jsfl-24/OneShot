@@ -291,6 +291,11 @@ class Shot(BaseModel):
     constraint_warnings: list[str] = Field(default_factory=list)
 
 
+class ShotUndoRequest(BaseModel):
+    before: list[Shot]
+    expected: list[Shot]
+
+
 class ShotListResponse(BaseModel):
     shots: list[Shot]
     scene_id: int
