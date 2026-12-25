@@ -253,6 +253,7 @@ class OpeningState(BaseModel):
 class Shot(BaseModel):
     id: int
     scene_id: int
+    created_at: datetime | None = None
     scene_number: int  # for display only; derived from the linked scene
     shot_number: int
     position: int

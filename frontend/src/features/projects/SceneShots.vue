@@ -8,6 +8,9 @@ import { shotCanEstablish } from '../../services/scene-opening'
 import ShotEditor from './ShotEditor.vue'
 import SceneRegenerate from './SceneRegenerate.vue'
 import SceneOpeningReview from './SceneOpeningReview.vue'
+import { listRecoveryDrafts, removeRecoveryDraft, useRecoveryKey } from './useRecoveryDraft'
+
+const recoveryKey = useRecoveryKey()
 
 const props = defineProps<{
   sceneId: number
@@ -45,6 +48,27 @@ const interactionBusy = computed(() => busy.value || loading.value || !!editing.
 const controlsLocked = computed(() => interactionBusy.value || props.batchBusy || loadFailed.value)
 const drafts = computed(() => shots.value.filter((shot) => shot.status !== 'approved'))
 const opener = computed(() => shots.value[0])
+const discardedDrafts = ref<string[]>([])
+const missingShotDrafts = computed(() => {
+  if (loading.value || loadFailed.value || editing.value) return []
+  const prefix = recoveryKey(`shot:${props.sceneId}:`)
+  const missing = listRecoveryDrafts(prefix).filter(({ key }) =>
+    !shots.value.some((shot) => key === `${prefix}${shot.id}`))
+  if (!props.requiresEstablishing || props.locationUnresolved || !opener.value
+    || (opener.value.status === 'approved' && opener.value.is_establishing && shotCanEstablish(opener.value))) {
+    const key = recoveryKey(`opening:${props.sceneId}`)
+    missing.push(...listRecoveryDrafts(key).filter((entry) => entry.key === key))
+  }
+  return missing.filter(({ key }) => !discardedDrafts.value.includes(key))
+})
+function discardMissingDraft(key: string) {
+  try {
+    removeRecoveryDraft(key)
+    discardedDrafts.value.push(key)
+  } catch {
+    error.value = 'Couldn’t discard the saved shot edit.'
+  }
+}
 let editOpener: HTMLElement | null = null
 let constraintsRefreshPending = false
 let loadingRequest = false
@@ -108,6 +132,7 @@ function openEditor(shot: Shot, event: MouseEvent) {
 }
 
 async function closeEditor() {
+  discardedDrafts.value = []
   editing.value = undefined
   await nextTick()
   if (editOpener?.isConnected) editOpener.focus({ preventScroll: true })
@@ -136,13 +161,14 @@ async function act(operation: () => Promise<void>, message: string | (() => stri
   }
 }
 
-async function saveEdit(changes: Partial<ShotFields>) {
+async function saveEdit(changes: Partial<ShotFields>, clearDraft: () => void) {
   const shot = editing.value
   if (!shot) return
   let returnedToDraft = false
   await act(async () => {
     const updated = await updateShot(shot.id, changes, lifetime.signal)
     if (lifetime.signal.aborted) return
+    clearDraft()
     returnedToDraft = shot.status === 'approved' && updated.status !== 'approved'
     replaceShot(updated)
     await closeEditor()
@@ -298,7 +324,19 @@ onMounted(load)
         </div>
       </li>
     </ul>
-    <ShotEditor v-if="editing" :shot="editing" :busy="mutating" :error="editError" @dismiss="closeEditor" @save="saveEdit" />
+    <div v-if="missingShotDrafts.length">
+      <details v-for="draft in missingShotDrafts" :key="draft.key">
+        <summary>{{ draft.key === recoveryKey(`opening:${sceneId}`) ? 'Recovered opening draft' : 'Recovered edit for an unavailable shot' }}</summary>
+        <dl>
+          <template v-for="(value, field) in (draft.value as Record<string, unknown>)" :key="field">
+            <dt>{{ String(field).replaceAll('_', ' ') }}</dt>
+            <dd>{{ value }}</dd>
+          </template>
+        </dl>
+        <button type="button" class="quiet" @click="discardMissingDraft(draft.key)">Discard draft</button>
+      </details>
+    </div>
+    <ShotEditor v-if="editing" :scene-id="sceneId" :shot="editing" :busy="mutating" :error="editError" @dismiss="closeEditor" @save="saveEdit" />
   </section>
 </template>
 

@@ -317,9 +317,13 @@ def validate_shot(
 # --- Serialization ---
 
 def to_schema(shot: Shot, scene_number: int, saved: dict | None = None) -> ShotSchema:
+    created_at = shot.created_at
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=UTC)
     return ShotSchema(
         id=shot.id,
         scene_id=shot.scene_id,
+        created_at=created_at,
         scene_number=scene_number,
         shot_number=shot.shot_number,
         position=shot.position,

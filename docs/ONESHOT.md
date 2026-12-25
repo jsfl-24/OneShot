@@ -129,6 +129,12 @@ Recompute affected first visits and review existing plans after correction.
 
 ## Editing and regeneration
 
+Use **Save draft** to keep unfinished form edits in the current browser profile.
+OneShot restores a saved draft when you open its form again. Confirming
+constraints or applying an edit remains a separate action. If a shot changed,
+review the recovered text before discarding it. Drafts for unavailable shots
+appear in the scene shot list. Select screenplay files again after reopening.
+
 Playback follows `position` within a scene. Inserting an opener assigns the
 next shot number while preserving approved references. Reorder only draft
 slots. Saving a content change to an approved shot returns it to draft in the

@@ -5,6 +5,8 @@ import {
   type ConstraintValues, type ProjectConstraints,
 } from '../../services/constraints'
 import SceneConstraints from './SceneConstraints.vue'
+import RecoveryDraftActions from './RecoveryDraftActions.vue'
+import { useRecoveryDraft } from './useRecoveryDraft'
 
 const props = defineProps<{ projectId: number; sceneId?: number }>()
 const emit = defineEmits<{
@@ -40,6 +42,25 @@ const low = ref<boolean | null>(null)
 const noteFields = ref({ location_constraints: '', equipment_constraints: '', director_preferences: '', additional_notes: '' })
 const scope = ref<'project' | 'scene'>('project')
 const sceneEdits = ref(new Map<number, { dirty: boolean; saving: boolean }>())
+const recovery = useRecoveryDraft(
+  () => `project:${props.projectId}:constraints`,
+  () => saved.value,
+  () => ({
+    lensMode: lensMode.value, lensText: lensText.value,
+    movementMode: movementMode.value, movements: [...movements.value],
+    high: high.value, low: low.value, notes: { ...noteFields.value },
+  }),
+  (draft) => {
+    lensMode.value = draft.lensMode
+    lensText.value = draft.lensText
+    movementMode.value = draft.movementMode
+    movements.value = draft.movements
+    high.value = draft.high
+    low.value = draft.low
+    noteFields.value = draft.notes
+  },
+)
+const { stale } = recovery
 
 function setSceneEditState(sceneId: number, dirty: boolean, saving: boolean) {
   if (dirty || saving) sceneEdits.value.set(sceneId, { dirty, saving })
@@ -99,7 +120,8 @@ const dirty = computed(() => saved.value !== undefined
   && (invalidLimit.value || Object.keys(changedValues(saved.value)).length > 0))
 const ready = computed(() => saved.value?.confirmed === true && !dirty.value && !saving.value && !error.value)
 watch(ready, (confirmed) => emit('readiness', confirmed), { immediate: true })
-const hasEdits = computed(() => dirty.value || Array.from(sceneEdits.value.values()).some((item) => item.dirty))
+const hasEdits = computed(() => (dirty.value && !recovery.matchesSaved.value)
+  || Array.from(sceneEdits.value.values()).some((item) => item.dirty))
 const isSaving = computed(() => saving.value || Array.from(sceneEdits.value.values()).some((item) => item.saving))
 watch([hasEdits, isSaving], ([edited, pending]) => emit('edit-state', edited, pending))
 
@@ -110,6 +132,7 @@ async function load() {
     const result = await getConstraints(props.projectId, lifetime.signal)
     if (!lifetime.signal.aborted) {
       populate(result)
+      recovery.load()
       if (!result.confirmed) emit('review-needed')
     }
   } catch {
@@ -122,15 +145,16 @@ async function load() {
   }
 }
 
-async function save(confirm: boolean) {
-  if (!saved.value || saving.value || invalidLimit.value || (confirm && !complete.value)) return
+async function save() {
+  if (!saved.value || saving.value || stale.value || !complete.value) return
   saving.value = true
   error.value = ''
   message.value = ''
   try {
-    const result = await saveConstraints(props.projectId, changedValues(saved.value), confirm, lifetime.signal)
+    const result = await saveConstraints(props.projectId, changedValues(saved.value), true, lifetime.signal)
     if (lifetime.signal.aborted) return
     populate(result)
+    if (recovery.clear()) recovery.load()
     message.value = result.confirmed ? 'Production constraints are confirmed.' : 'Changes saved. Confirm them before generating shots.'
     emit('saved')
   } catch (cause) {
@@ -157,12 +181,12 @@ onMounted(load)
       <button type="button" :aria-pressed="scope === 'scene'" @click="scope = 'scene'">Selected scene</button>
     </div>
     <div v-show="scope === 'project'">
-    <p v-if="saved" class="constraint-status">{{ dirty ? 'Unsaved changes' : ready ? 'Confirmed' : 'Confirmation needed' }}</p>
+    <p v-if="saved" class="constraint-status">{{ dirty ? 'Unconfirmed edits' : ready ? 'Confirmed' : 'Confirmation needed' }}</p>
     <p v-if="loading" role="status">Loading production constraints…</p>
     <template v-else>
       <p v-if="error" role="alert">{{ error }}</p>
       <button v-if="!saved" type="button" @click="load">Retry</button>
-      <form v-else @submit.prevent="save(true)">
+      <form v-else @submit.prevent="save">
         <p>These settings apply across the project. Choose lenses, movement and both angles before confirming.</p>
         <fieldset :disabled="saving">
           <legend>Camera setup</legend>
@@ -214,8 +238,8 @@ onMounted(load)
         </fieldset>
         <p v-if="invalidLimit">Enter at least one lens or select at least one movement for any list you chose to limit.</p>
         <div class="form-row">
-          <button class="secondary" type="button" :disabled="saving || invalidLimit" @click="save(false)">Save draft</button>
-          <button type="submit" :disabled="saving || !complete">Save and confirm</button>
+          <RecoveryDraftActions :recovery="recovery" :disabled="saving" />
+          <button type="submit" :disabled="saving || stale || !complete">Save and confirm</button>
         </div>
         <p v-if="saving" role="status">Saving constraints…</p>
         <p v-else-if="message && !dirty" role="status">{{ message }}</p>

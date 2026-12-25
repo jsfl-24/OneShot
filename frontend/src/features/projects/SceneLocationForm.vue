@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onUnmounted, ref, watch } from 'vue'
 import { updateSceneLocation, type Scene } from '../../services/screenplays'
+import RecoveryDraftActions from './RecoveryDraftActions.vue'
+import { useRecoveryDraft } from './useRecoveryDraft'
 
 const props = defineProps<{ scene: Scene; disabled?: boolean }>()
 const emit = defineEmits<{ saved: [scene: Scene] }>()
@@ -12,16 +14,34 @@ const setting = ref<'INT' | 'EXT' | null>(null)
 const saving = ref(false)
 const error = ref('')
 const message = ref('')
+const locationBaseline = (scene: Scene) => ({
+  heading: scene.heading,
+  location: scene.main_location || scene.location || '',
+  setting: scene.setting ?? null,
+})
+const recovery = useRecoveryDraft(
+  () => `scene:${props.scene.id}:location`,
+  () => locationBaseline(props.scene),
+  () => ({ location: location.value, setting: setting.value }),
+  (draft) => {
+    location.value = draft.location
+    setting.value = draft.setting
+  },
+)
+const { saved, stale } = recovery
 
 function populate(scene: Scene) {
   location.value = scene.main_location || scene.location || ''
   setting.value = scene.setting ?? null
 }
 
-watch(() => props.scene, (scene) => populate(scene), { immediate: true })
+watch(() => JSON.stringify([props.scene.id, locationBaseline(props.scene)]), () => {
+  populate(props.scene)
+  recovery.load()
+}, { immediate: true })
 
 async function save(reset = false) {
-  if (saving.value || props.disabled || (!reset && (!location.value.trim() || !setting.value))) return
+  if (saving.value || stale.value || props.disabled || (!reset && (!location.value.trim() || !setting.value))) return
   saving.value = true
   error.value = ''
   message.value = ''
@@ -32,6 +52,7 @@ async function save(reset = false) {
     }, lifetime.signal)
     if (lifetime.signal.aborted) return
     populate(result)
+    if (recovery.clear()) recovery.load()
     emit('saved', result)
     message.value = reset ? 'Location reset to the scene heading.' : 'Scene location saved.'
   } catch (cause) {
@@ -45,7 +66,7 @@ async function save(reset = false) {
 </script>
 
 <template>
-  <details class="scene-location" :open="scene.location_unresolved || undefined">
+  <details class="scene-location" :open="scene.location_unresolved || saved || undefined">
     <summary>{{ scene.location_unresolved ? 'Resolve scene location' : 'Scene location' }}</summary>
     <form @submit.prevent="save()">
       <p v-if="scene.location_unresolved">Choose the main location and setting before generating or approving shots.</p>
@@ -58,8 +79,9 @@ async function save(reset = false) {
         <option value="EXT">Exterior</option>
       </select>
       <div class="form-row">
-        <button type="submit" :disabled="disabled || saving || !location.trim() || !setting">Save location</button>
-        <button type="button" class="secondary" :disabled="disabled || saving" @click="save(true)">Use scene heading</button>
+        <RecoveryDraftActions :recovery="recovery" :disabled="disabled || saving" />
+        <button type="submit" :disabled="disabled || saving || stale || !location.trim() || !setting">Save location</button>
+        <button type="button" class="secondary" :disabled="disabled || saving || stale" @click="save(true)">Use scene heading</button>
       </div>
       <p v-if="saving" role="status">Saving scene location…</p>
       <p v-if="error" role="alert">{{ error }}</p>

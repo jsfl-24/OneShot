@@ -3,6 +3,10 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { cameraMovements } from '../../services/constraints'
 import { getOpening, openingShotTypes, reviewOpening, shotCanEstablish, type OpeningDraft, type OpeningState } from '../../services/scene-opening'
 import { cameraAngles, listShots, type Shot } from '../../services/shots'
+import RecoveryDraftActions from './RecoveryDraftActions.vue'
+import { listRecoveryDrafts, useRecoveryDraft, useRecoveryKey } from './useRecoveryDraft'
+
+const recoveryKey = useRecoveryKey()
 
 const props = defineProps<{ sceneId: number; firstShot?: Shot; disabled?: boolean; revision?: number }>()
 const emit = defineEmits<{ busy: [busy: boolean]; refresh: [] }>()
@@ -34,6 +38,12 @@ function emptyDraft() {
 }
 
 const draft = ref(emptyDraft())
+const recovery = useRecoveryDraft(
+  () => `opening:${props.sceneId}`,
+  () => fingerprint(checkedShot.value),
+  () => ({ ...draft.value }),
+  (value) => { draft.value = value },
+)
 const busy = computed(() => checking.value || saving.value || props.disabled)
 const eligible = computed(() => shotCanEstablish(checkedShot.value))
 const validOpening = computed(() => eligible.value && checkedShot.value?.is_establishing === true)
@@ -44,6 +54,7 @@ const complete = computed(() => {
   return value.lens.trim() && value.action.trim() && value.visual_description.trim()
     && Number.isInteger(value.duration) && Number(value.duration) >= 1 && Number(value.duration) <= 120
 })
+const canInsert = computed(() => !alreadyApproved.value && !opening.value?.approved && !validOpening.value)
 
 function fingerprint(shot?: Shot) {
   return shot ? JSON.stringify(shot, Object.keys(shot).sort()) : ''
@@ -82,6 +93,8 @@ async function check() {
     }
     opening.value = result
     checkedShot.value = first
+    const key = recoveryKey(`opening:${props.sceneId}`)
+    if (listRecoveryDrafts(key).some((entry) => entry.key === key)) startDraft()
   } catch (cause) {
     if (!lifetime.signal.aborted) {
       error.value = cause instanceof Error ? cause.message : 'Couldn’t check the opening shot.'
@@ -97,12 +110,13 @@ async function check() {
 
 function startDraft() {
   draft.value = emptyDraft()
+  recovery.load()
   inserting.value = true
   error.value = ''
 }
 
 async function apply(newShot: OpeningDraft | null) {
-  if (busy.value || !opening.value) return
+  if (busy.value || !opening.value || (newShot && (!canInsert.value || recovery.stale.value))) return
   saving.value = true
   error.value = ''
   emit('busy', true)
@@ -110,6 +124,7 @@ async function apply(newShot: OpeningDraft | null) {
   try {
     await reviewOpening(props.sceneId, opening.value, newShot, lifetime.signal)
     if (lifetime.signal.aborted) return
+    if (newShot) recovery.clear()
     resetReview()
     refresh = true
     message.value = newShot ? 'Opening draft inserted.' : 'First shot confirmed as establishing.'
@@ -210,7 +225,8 @@ function insert() {
             <label>Director notes <textarea v-model="draft.director_notes" rows="2" /></label>
           </details>
           <div class="opening-actions">
-            <button type="submit" :disabled="!complete">Insert opening draft</button>
+            <RecoveryDraftActions :recovery="recovery" :disabled="busy" />
+            <button type="submit" :disabled="!complete || !canInsert || recovery.stale.value">Insert opening draft</button>
             <button type="button" @click="inserting = false">Cancel</button>
           </div>
         </fieldset>

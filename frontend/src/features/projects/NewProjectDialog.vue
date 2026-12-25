@@ -2,6 +2,8 @@
 import { ref } from 'vue'
 import { createProject, type Project } from '../../services/projects'
 import { uploadScreenplay } from '../../services/screenplays'
+import RecoveryDraftActions from './RecoveryDraftActions.vue'
+import { useRecoveryDraft } from './useRecoveryDraft'
 
 const emit = defineEmits<{ created: [project: Project] }>()
 const dialog = ref<HTMLDialogElement>()
@@ -12,6 +14,7 @@ const file = ref<File>()
 const created = ref<Project>()
 const fileInput = ref<HTMLInputElement>()
 let returnFocus: HTMLElement | null = null
+const recovery = useRecoveryDraft(() => 'new-project', () => null, () => name.value, (value) => { name.value = value })
 
 function open(trigger: HTMLElement | null) {
   if (!dialog.value || dialog.value.open) return
@@ -21,6 +24,7 @@ function open(trigger: HTMLElement | null) {
   file.value = undefined
   created.value = undefined
   if (fileInput.value) fileInput.value.value = ''
+  recovery.load()
   dialog.value.showModal()
 }
 
@@ -40,6 +44,7 @@ async function submit() {
   error.value = ''
   try {
     created.value ??= await createProject(title)
+    recovery.clear()
     if (file.value) {
       await uploadScreenplay(created.value.id, file.value, new AbortController().signal)
     }
@@ -96,6 +101,7 @@ defineExpose({ open })
         <p id="new-project-formats">PDF, DOCX or TXT</p>
       </div>
       <p v-if="error" role="alert">{{ error }}</p>
+      <RecoveryDraftActions v-if="!created" :recovery="recovery" :disabled="saving" />
       <div class="dialog-actions">
         <button v-if="!created" class="quiet" type="button" :disabled="saving" @click="cancel()">Cancel</button>
         <button v-if="created && !saving" type="button" @click="finish">Open project</button>

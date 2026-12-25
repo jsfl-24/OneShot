@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { nextTick, onActivated, onDeactivated, ref, watch } from 'vue'
+import { nextTick, onActivated, onDeactivated, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, RouterLink } from 'vue-router'
 import { useWorkspace } from '../../app/workspace'
 import { getProject, type Project } from '../../services/projects'
 import ProjectScreenplays from './ProjectScreenplays.vue'
 import ProjectConstraints from './ProjectConstraints.vue'
+import { recoveryProjectScope } from './useRecoveryDraft'
 
 const props = defineProps<{ id: string; nameOverride?: string }>()
 const workspace = useWorkspace()
 const project = ref<Project>()
+provide(recoveryProjectScope, () => `workspace:${project.value?.id}:${project.value?.created_at ?? ''}:`)
 const archivedProject = ref<Project>()
 const failed = ref(false)
 const constraintsReady = ref(false)

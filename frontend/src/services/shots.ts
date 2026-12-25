@@ -18,6 +18,7 @@ export interface ShotFields {
 
 export interface Shot extends ShotFields {
   id: number
+  created_at?: string | null
   ref: string
   status: string
   constraint_warnings: string[]

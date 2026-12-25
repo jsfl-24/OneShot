@@ -2,9 +2,11 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { cameraMovements } from '../../services/constraints'
 import { cameraAngles, shotTypes, type Shot, type ShotFields } from '../../services/shots'
+import RecoveryDraftActions from './RecoveryDraftActions.vue'
+import { useRecoveryDraft } from './useRecoveryDraft'
 
-const props = defineProps<{ shot: Shot; busy: boolean; error: string }>()
-const emit = defineEmits<{ save: [changes: Partial<ShotFields>]; dismiss: [] }>()
+const props = defineProps<{ sceneId: number; shot: Shot; busy: boolean; error: string }>()
+const emit = defineEmits<{ save: [changes: Partial<ShotFields>, clearDraft: () => void]; dismiss: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const source = props.shot
 const form = reactive({
@@ -21,6 +23,12 @@ const form = reactive({
   continuity_notes: source.continuity_notes ?? '',
   director_notes: source.director_notes ?? '',
 })
+const recovery = useRecoveryDraft(
+  () => `shot:${props.sceneId}:${source.id}`,
+  () => props.shot,
+  () => ({ ...form }),
+  (value) => Object.assign(form, value),
+)
 
 const changes = computed(() => {
   const patch: Partial<ShotFields> = {}
@@ -43,7 +51,9 @@ const changes = computed(() => {
 })
 
 function save() {
-  if (!props.busy && Object.keys(changes.value).length) emit('save', changes.value)
+  if (!props.busy && !recovery.stale.value && Object.keys(changes.value).length) {
+    emit('save', changes.value, () => { recovery.clear() })
+  }
 }
 
 function dismiss(event?: Event) {
@@ -51,7 +61,10 @@ function dismiss(event?: Event) {
   if (!props.busy) emit('dismiss')
 }
 
-onMounted(() => dialog.value?.showModal())
+onMounted(() => {
+  recovery.load()
+  dialog.value?.showModal()
+})
 </script>
 
 <template>
@@ -98,9 +111,10 @@ onMounted(() => dialog.value?.showModal())
         </details>
       </fieldset>
       <p v-if="error" role="alert">{{ error }}</p>
+      <RecoveryDraftActions :recovery="recovery" :disabled="busy" />
       <div class="dialog-actions">
         <button type="button" class="quiet" :disabled="busy" @click="dismiss()">Cancel</button>
-        <button type="submit" :disabled="busy || !Object.keys(changes).length">{{ busy ? 'Saving…' : 'Save changes' }}</button>
+        <button type="submit" :disabled="busy || recovery.stale.value || !Object.keys(changes).length">{{ busy ? 'Saving…' : 'Save changes' }}</button>
       </div>
     </form>
   </dialog>

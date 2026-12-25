@@ -11,8 +11,10 @@ correction, shot edits, draft ordering, approval and protected regeneration.
 The production constraints inspector
 is available from the project header and blocked scenes. The persistent workspace
 shares scene selection between Screenplay and Shot Planning and preserves the
-open project when visiting the library. Next, verify the packaged Tauri connection
-to the local API on Windows with Rust and MSVC. The startup loader remains open.
+open project when visiting the library. Milestone 3 adds manual local recovery
+for editable forms. Next is Milestone 4, autosave and application settings.
+Keep Tauri integration and Windows packaging for the final release milestone.
+The startup loader remains open.
 The director verified the Vue workflow and approved retirement of the HTML
 harness. Phase 7 and export design remain deferred.
 Verify each increment before moving on. Stop after 8.1 for a walkthrough.

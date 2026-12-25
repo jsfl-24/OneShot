@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
+import RecoveryDraftActions from './RecoveryDraftActions.vue'
+import { useRecoveryDraft } from './useRecoveryDraft'
 import {
   archiveProject, deleteProject, duplicateProject, renameProject, restoreProject, type Project,
 } from '../../services/projects'
@@ -17,6 +19,12 @@ const name = ref('')
 const pending = ref(false)
 const error = ref('')
 const discardsDraft = ref(false)
+const recovery = useRecoveryDraft(
+  () => `rename:${project.value?.id}`,
+  () => [project.value?.name, project.value?.created_at],
+  () => name.value,
+  (value) => { name.value = value },
+)
 let opener: HTMLElement | null = null
 const titles: Record<ProjectAction, string> = {
   rename: 'Rename project',
@@ -27,7 +35,7 @@ const titles: Record<ProjectAction, string> = {
 }
 const invalid = computed(() => action.value === 'delete'
   ? name.value !== project.value?.name
-  : action.value === 'rename' && !name.value.trim())
+  : action.value === 'rename' && (!name.value.trim() || recovery.stale.value))
 
 async function open(target: Project, operation: ProjectAction, trigger: HTMLElement | null, dirty = false) {
   project.value = target
@@ -36,6 +44,7 @@ async function open(target: Project, operation: ProjectAction, trigger: HTMLElem
   error.value = ''
   discardsDraft.value = dirty
   opener = trigger
+  if (operation === 'rename') recovery.load()
   await nextTick()
   if (!dialog.value?.open) dialog.value?.showModal()
 }
@@ -52,9 +61,12 @@ async function submit() {
         await deleteProject(target.id)
         emit('deleted', target.id)
         break
-      case 'rename':
-        emit('updated', await renameProject(target.id, name.value.trim()))
+      case 'rename': {
+        const renamed = await renameProject(target.id, name.value.trim())
+        recovery.clear(`rename:${target.id}`)
+        emit('updated', renamed)
         break
+      }
       case 'archive':
         emit('updated', await archiveProject(target.id))
         break
@@ -96,6 +108,7 @@ defineExpose({ open })
       <input v-if="action === 'rename' || action === 'delete'" id="project-action-name" v-model="name" autofocus required :disabled="pending" />
       <p v-if="discardsDraft">Any unsaved production constraint edits will be discarded.</p>
       <p v-if="error" role="alert">{{ error }}</p>
+      <RecoveryDraftActions v-if="action === 'rename'" :recovery="recovery" :disabled="pending" />
       <div class="dialog-actions">
         <button class="quiet" type="button" :autofocus="action !== 'rename' && action !== 'delete'" :disabled="pending" @click="dialog?.close()">Cancel</button>
         <button type="submit" :disabled="pending || invalid">

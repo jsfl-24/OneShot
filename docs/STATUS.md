@@ -1,14 +1,29 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-23
-> Current phase: **Phase 8.1 Vue workflows verified by the director**
-> Next: [Verify the native Tauri connection](plan.md#next-session). Phase 7 and export design remain deferred.
+> Current phase: **Phase 8.1 Milestone 3 draft recovery**
+> Next is [Milestone 4 autosave and application settings](plan.md#next-session). Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Phase 8.1 Milestone 3
+
+- Save draft stores editable form values on the current browser origin. Reopening
+  a form restores its saved draft. File selections must be chosen again.
+- Recovery does not write approved shots or confirmed constraints. A changed
+  record blocks applying its recovered draft. Unavailable shot edits can be
+  reviewed and discarded from the scene shot list.
+- Shot responses include the existing creation timestamp so reused SQLite IDs
+  can be distinguished during recovery. The database requires no migration.
+- Workspace drafts include the project's creation timestamp in their storage
+  scope. A new project does not inherit drafts when SQLite reuses an ID.
+- Verification passed 31 Vue tests, 285 backend tests with two existing
+  deprecation warnings, Vue type checking and production build, Ruff, and
+  `git diff --check`. Live LiteRT, Qdrant, and native Tauri were not exercised.
 
 ## Phase 8.1 launch — 2026-12-23
 

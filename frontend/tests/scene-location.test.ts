@@ -4,7 +4,10 @@ import { afterEach, expect, test, vi } from 'vitest'
 import SceneLocationForm from '../src/features/projects/SceneLocationForm.vue'
 import type { Scene } from '../src/services/screenplays'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  localStorage.clear()
+  vi.unstubAllGlobals()
+})
 
 test('resolves an ambiguous location and can reset to the original heading', async () => {
   const scene: Scene = {
@@ -28,10 +31,32 @@ test('resolves an ambiguous location and can reset to the original heading', asy
     expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ main_location: 'Garage', setting: 'EXT' })
     expect(wrapper.emitted('saved')?.[0]).toEqual([resolved])
 
-    await wrapper.get('button[type=button]').trigger('click')
+    await wrapper.findAll('button[type=button]').find(button => button.text() === 'Use scene heading')!.trigger('click')
     await flushPromises()
     expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({ main_location: null, setting: null })
     expect(wrapper.emitted('saved')?.[1]).toEqual([scene])
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+test('reopens an unfinished location correction without changing the scene', async () => {
+  const scene: Scene = {
+    id: 22, scene_number: 4, heading: 'INT. LOFT - DAY', analyzed: true,
+    main_location: 'LOFT', setting: 'INT', location_unresolved: false,
+    characters: [], actions: [], dialogue: [], narrative_context: null,
+  }
+  const request = vi.fn()
+  vi.stubGlobal('fetch', request)
+  let wrapper = mount(SceneLocationForm, { props: { scene } })
+  try {
+    await wrapper.get('input').setValue('')
+    await wrapper.get('button[type=button]').trigger('click')
+    wrapper.unmount()
+    wrapper = mount(SceneLocationForm, { props: { scene } })
+    expect(wrapper.get<HTMLInputElement>('input').element.value).toBe('')
+    expect(wrapper.get<HTMLDetailsElement>('details').element.open).toBe(true)
+    expect(request).not.toHaveBeenCalled()
   } finally {
     wrapper.unmount()
   }

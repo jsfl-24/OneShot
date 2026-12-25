@@ -4,6 +4,8 @@ import {
   cameraMovements, getSceneConstraints, saveSceneConstraints, type ConstraintValues,
   type SceneConstraints,
 } from '../../services/constraints'
+import RecoveryDraftActions from './RecoveryDraftActions.vue'
+import { useRecoveryDraft } from './useRecoveryDraft'
 
 const props = defineProps<{ projectId: number; sceneId: number; defaults?: ConstraintValues }>()
 const emit = defineEmits<{
@@ -44,6 +46,22 @@ const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
 const message = ref('')
+const recovery = useRecoveryDraft(
+  () => `project:${props.projectId}:scene:${props.sceneId}:constraints`,
+  () => original.value,
+  () => ({
+    fields: { ...draft }, lensMode: lensMode.value, lensText: lensText.value,
+    movementMode: movementMode.value, movements: [...movements.value],
+  }),
+  (snapshot) => {
+    Object.assign(draft, snapshot.fields)
+    lensMode.value = snapshot.lensMode
+    lensText.value = snapshot.lensText
+    movementMode.value = snapshot.movementMode
+    movements.value = snapshot.movements
+  },
+)
+const { stale } = recovery
 
 function mode(items: unknown[] | null): Mode {
   return items === null ? 'inherit' : items.length ? 'limited' : 'any'
@@ -77,7 +95,8 @@ const changed = computed(() => {
   return edits
 })
 const dirty = computed(() => !!original.value && (invalid.value || Object.keys(changed.value).length > 0))
-watch([dirty, saving], ([edited, pending]) => emit('edit-state', props.sceneId, edited, pending))
+const hasUnsavedEdits = computed(() => dirty.value && !recovery.matchesSaved.value)
+watch([hasUnsavedEdits, saving], ([edited, pending]) => emit('edit-state', props.sceneId, edited, pending))
 
 function inherited(key: keyof ConstraintValues): string {
   const value = props.defaults?.[key]
@@ -92,7 +111,10 @@ async function load() {
   error.value = ''
   try {
     const result = await getSceneConstraints(props.projectId, props.sceneId, lifetime.signal)
-    if (!lifetime.signal.aborted) populate(result)
+    if (!lifetime.signal.aborted) {
+      populate(result)
+      recovery.load()
+    }
   } catch (cause) {
     if (!lifetime.signal.aborted) {
       error.value = cause instanceof Error ? cause.message : 'Couldn’t load scene overrides.'
@@ -103,7 +125,7 @@ async function load() {
 }
 
 async function save() {
-  if (saving.value || invalid.value || !dirty.value) return
+  if (saving.value || stale.value || invalid.value || !dirty.value) return
   saving.value = true
   error.value = ''
   message.value = ''
@@ -111,6 +133,7 @@ async function save() {
     const result = await saveSceneConstraints(props.projectId, props.sceneId, changed.value, lifetime.signal)
     if (lifetime.signal.aborted) return
     populate(result)
+    if (recovery.clear()) recovery.load()
     message.value = 'Scene overrides saved.'
     emit('saved')
   } catch (cause) {
@@ -187,7 +210,8 @@ onMounted(load)
       </fieldset>
       <p v-if="invalid">Add at least one item to each restricted list.</p>
       <div class="form-row">
-        <button type="submit" :disabled="saving || invalid || !dirty">Save scene overrides</button>
+        <RecoveryDraftActions :recovery="recovery" :disabled="saving" />
+        <button type="submit" :disabled="saving || stale || invalid || !dirty">Save scene overrides</button>
       </div>
       <p v-if="saving" role="status">Saving scene overrides…</p>
       <p v-else-if="message && !dirty" role="status">{{ message }}</p>
