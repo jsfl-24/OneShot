@@ -24,7 +24,7 @@ test('shares scenes across tools and resumes a project from the library', async 
   await router.push('/projects/8')
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   localStorage.setItem('oneshot:autosave', 'off')
-  const projects = [{ id: 8, name: 'Project A' }, { id: 9, name: 'Project B' }]
+  const projects = [{ id: 8, name: 'Project A', created_at: '2026-12-23T12:00:00Z' }, { id: 9, name: 'Project B' }]
   const scenes = [21, 22].map((number) => ({
     id: number, scene_number: number, heading: `INT. STUDIO ${number}`, raw_text: `Script for scene ${number}`,
     analyzed: true, characters: [], actions: [], dialogue: [],
@@ -100,5 +100,19 @@ test('shares scenes across tools and resumes a project from the library', async 
     }
   } finally {
     wrapper.unmount()
+  }
+
+  await router.push('/')
+  const reopened = mount(App, { attachTo: document.body, global: { plugins: [router, createPinia()] } })
+  try {
+    await flushPromises()
+    const resume = reopened.findAll('a').find((link) => link.text() === 'Resume Project A')
+    expect(resume).toBeDefined()
+    await resume!.trigger('click')
+    await flushPromises()
+    expect(reopened.get('.scene-body h3').text()).toContain('Scene 22')
+    expect(reopened.get('.workspace-nav button:last-child').attributes('aria-current')).toBe('page')
+  } finally {
+    reopened.unmount()
   }
 })

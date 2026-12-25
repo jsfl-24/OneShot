@@ -1,8 +1,8 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-26
-> Current phase: **Phase 8.1 Milestone 10 project backups**
-> Library organization and resume improvements remain open. Phase 7 and export design remain deferred.
+> Current phase: **Phase 8.1 Milestone 10 project library and backups complete**
+> Next is Milestone 11, screenplay revisions. Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
@@ -10,7 +10,13 @@ retired inference providers and superseded constraint rules.
 
 ---
 
-## Phase 8.1 Milestone 10 in progress
+## Phase 8.1 Milestone 10
+
+- Pin active projects from their card menu to keep them at the top. Resume
+  opens the most recently viewed active project at its saved workspace,
+  screenplay, and scene. Pins and position are stored in the browser profile.
+- A fresh app mount resumed Scene 22 in Shot Planning. Pin ordering, all 45
+  Vue tests, type checking, and the production build passed.
 
 - The library downloads a versioned project backup containing saved screenplay
   files, analysis, scene order, constraints, and shots with approvals. Backups

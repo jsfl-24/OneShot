@@ -4,7 +4,10 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import ProjectLibrary from '../src/features/projects/ProjectLibrary.vue'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  localStorage.clear()
+  vi.unstubAllGlobals()
+})
 
 test('restores a picked backup as a separate library project', async () => {
   const router = createRouter({
@@ -56,6 +59,11 @@ test('finds projects and requires the exact name before permanent deletion', asy
   const wrapper = mount(ProjectLibrary, { global: { plugins: [router] } })
   try {
     await flushPromises()
+    const pin = wrapper.findAll('.project-card').find((card) => card.get('h2').text() === 'Quiet Hours')
+      ?.findAll('button').find((button) => button.text() === 'Pin project')
+    await pin!.trigger('click')
+    expect(wrapper.get('.project-card h2').text()).toBe('Quiet Hours')
+    expect(localStorage.getItem('oneshot:library:pinned')).toBe('["1:"]')
     await wrapper.get('#project-search').setValue('light')
     expect(wrapper.findAll('.project-card')).toHaveLength(1)
     expect(wrapper.get('.project-card h2').text()).toBe('Afterlight')

@@ -255,7 +255,9 @@ watch(selectedId, () => {
   batchPlans.value.clear()
 })
 
-watch([selectedId, sceneRetry], async ([id], _, onCleanup) => {
+const listedScreenplayId = computed(() => screenplays.value.some((item) => item.id === selectedId.value)
+  ? selectedId.value : undefined)
+watch([listedScreenplayId, sceneRetry], async ([id], _, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   scenesFailed.value = false

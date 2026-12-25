@@ -3,6 +3,7 @@ import { inject, nextTick, onActivated, onDeactivated, provide, ref, watch } fro
 import { onBeforeRouteLeave, RouterLink } from 'vue-router'
 import { requestDraftLeaveKey } from '../../app/draftAutosave'
 import { useWorkspace } from '../../app/workspace'
+import { projectKey, readLibraryState, writeLibraryState } from '../../app/projectLibraryState'
 import { getProject, type Project } from '../../services/projects'
 import ProjectScreenplays from './ProjectScreenplays.vue'
 import ProjectConstraints from './ProjectConstraints.vue'
@@ -89,6 +90,26 @@ async function closeInspector() {
   target?.focus()
 }
 
+function restorePosition(result: Project) {
+  const key = projectKey(result)
+  const saved = readLibraryState(`position:${key}`) as Record<string, unknown> | null
+  if (Number.isSafeInteger(saved?.screenplayId) && Number(saved?.screenplayId) > 0) {
+    workspace.screenplayId = Number(saved?.screenplayId)
+  }
+  if (workspace.screenplayId && Number.isSafeInteger(saved?.sceneId) && Number(saved?.sceneId) > 0) {
+    workspace.sceneId = Number(saved?.sceneId)
+  }
+  if (saved?.tool === 'shots') workspace.openTool('shots')
+  writeLibraryState('last-opened', key)
+}
+
+watch(() => [workspace.screenplayId, workspace.sceneId, workspace.tool], () => {
+  if (!project.value || String(project.value.id) !== workspace.projectId) return
+  writeLibraryState(`position:${projectKey(project.value)}`, {
+    screenplayId: workspace.screenplayId, sceneId: workspace.sceneId, tool: workspace.tool,
+  })
+})
+
 watch(() => props.id, async (id, _previous, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
@@ -110,6 +131,7 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
       archivedProject.value = result
       workspace.$reset()
     } else {
+      restorePosition(result)
       project.value = result
     }
   } catch {

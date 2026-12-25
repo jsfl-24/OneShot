@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import { projectKey, readLibraryState, writeLibraryState } from '../../app/projectLibraryState'
 import ProjectActionDialog from './ProjectActionDialog.vue'
 import {
   downloadProjectBackup, listProjects, restoreProjectBackup, type CatalogProject, type Project,
@@ -26,6 +27,10 @@ const actionMessage = ref('')
 const backupError = ref('')
 const backupBusy = ref(false)
 const backupFile = ref<HTMLInputElement>()
+const savedPins = readLibraryState('pinned')
+const pinned = ref(new Set<string>(Array.isArray(savedPins)
+  ? savedPins.filter((key): key is string => typeof key === 'string') : []))
+const lastOpened = ref(readLibraryState('last-opened'))
 const sort = ref<'updated' | 'name'>('updated')
 const view = ref<'grid' | 'list'>('grid')
 const actions = ref<InstanceType<typeof ProjectActionDialog>>()
@@ -36,6 +41,14 @@ const catalog = computed(() => [
   ...projects.value,
   ...(props.createdProjects ?? []).filter((project) => !projects.value.some((item) => item.id === project.id)),
 ])
+const resumeProject = computed(() => catalog.value.find((project) =>
+  !project.archived_at && projectKey(project) === lastOpened.value))
+
+function togglePin(project: Project) {
+  const key = projectKey(project)
+  if (!pinned.value.delete(key)) pinned.value.add(key)
+  writeLibraryState('pinned', [...pinned.value])
+}
 
 const number = new Intl.NumberFormat()
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
@@ -53,9 +66,13 @@ const displayProjects = computed(() => {
     .filter((item) => filter.value === 'archived' ? !!item.archived_at : !item.archived_at)
     .filter((item) => filter.value !== 'recent' || timestamp(item.updated_at) >= cutoff)
     .filter((item) => !query || item.name.toLocaleLowerCase().includes(query))
-    .sort((a, b) => sort.value === 'name'
-      ? a.name.localeCompare(b.name) || a.id - b.id
-      : timestamp(b.updated_at) - timestamp(a.updated_at) || b.id - a.id)
+    .sort((a, b) => {
+      const pinOrder = Number(pinned.value.has(projectKey(b))) - Number(pinned.value.has(projectKey(a)))
+      if (filter.value !== 'archived' && pinOrder) return pinOrder
+      return sort.value === 'name'
+        ? a.name.localeCompare(b.name) || a.id - b.id
+        : timestamp(b.updated_at) - timestamp(a.updated_at) || b.id - a.id
+    })
 })
 
 function stage(project: CatalogProject) {
@@ -170,6 +187,7 @@ function deleted(id: number) {
 
 onMounted(load)
 onActivated(() => {
+  lastOpened.value = readLibraryState('last-opened')
   if (!firstActivation) void load()
   firstActivation = false
 })
@@ -192,6 +210,9 @@ onActivated(() => {
         <button type="button" @click="emit('new-project', $event)">+ New project</button>
       </header>
       <p v-if="filter === 'recent'" class="subtle">Updated in the last 7 days.</p>
+      <p v-if="resumeProject">
+        <RouterLink :to="`/projects/${resumeProject.id}`">Resume {{ resumeProject.name }}</RouterLink>
+      </p>
 
       <div class="catalog-controls">
         <input id="project-search" v-model="search" type="search" aria-label="Search projects" placeholder="Search projects" />
@@ -238,6 +259,7 @@ onActivated(() => {
             </div>
             <div class="project-info">
               <h2>{{ project.name }}</h2>
+              <span v-if="!project.archived_at && pinned.has(projectKey(project))" class="subtle">Pinned</span>
               <template v-if="hasSummary(project)">
                 <p class="subtle">{{ number.format(project.scene_count) }} scenes · {{ number.format(project.shot_count) }} shots</p>
                 <p class="project-meta"><span>{{ stage(project) }}</span><time v-if="timestamp(project.updated_at)" :datetime="project.updated_at">{{ date.format(timestamp(project.updated_at)) }}</time></p>
@@ -255,6 +277,7 @@ onActivated(() => {
             <div class="action-panel">
               <template v-if="!project.archived_at">
                 <RouterLink :to="`/projects/${project.id}`" @click="($event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open')">Open project</RouterLink>
+                <button type="button" :aria-pressed="pinned.has(projectKey(project))" @click="togglePin(project)">{{ pinned.has(projectKey(project)) ? 'Unpin project' : 'Pin project' }}</button>
                 <button type="button" @click="openAction(project, 'rename', $event)">Rename…</button>
                 <button
                   type="button"
