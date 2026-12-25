@@ -59,12 +59,24 @@ export function updateShot(shotId: number, changes: Partial<ShotFields>, signal:
   return json<Shot>(`/shots/${shotId}`, mutation('PATCH', changes, signal))
 }
 
+export function createShot(sceneId: number, fields: Partial<ShotFields>, signal: AbortSignal) {
+  return json<Shot>(`/shots/scenes/${sceneId}`, mutation('POST', fields, signal))
+}
+
 export function reorderDrafts(anchorId: number, draftIds: number[], signal: AbortSignal) {
   return json<Shot[]>(`/shots/${anchorId}/reorder`, mutation('PUT', { shot_ids: draftIds }, signal))
 }
 
 export function approveShot(shotId: number, signal: AbortSignal) {
   return json<Shot>(`/shots/${shotId}/approve`, { method: 'POST', signal })
+}
+
+export function duplicateShot(shotId: number, signal: AbortSignal) {
+  return json<Shot>(`/shots/${shotId}/duplicate`, { method: 'POST', signal })
+}
+
+export function splitDraft(shotId: number, signal: AbortSignal) {
+  return json<Shot[]>(`/shots/${shotId}/split`, { method: 'POST', signal })
 }
 
 export async function deleteDraft(shotId: number, signal: AbortSignal) {

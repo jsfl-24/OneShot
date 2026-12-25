@@ -53,6 +53,76 @@ test('protects approved shots from draft moves and deletion', async () => {
   wrapper.unmount()
 })
 
+test('splits a draft and shows the two parts in playback order', async () => {
+  const approved = { ...shot, id: 2, status: 'approved', ref: 'Approved shot' }
+  const secondPart = { ...shot, id: 3, ref: 'Second part', duration: 2 }
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json([shot, approved]))
+    .mockResolvedValueOnce(Response.json([{ ...shot, duration: 2 }, secondPart, approved]))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
+  try {
+    await flushPromises()
+    expect(wrapper.find('button[aria-label="Split Approved shot"]').exists()).toBe(false)
+    await wrapper.get(`button[aria-label="Split ${shot.ref}"]`).trigger('click')
+    await flushPromises()
+    expect(request).toHaveBeenLastCalledWith('/api/shots/1/split', expect.objectContaining({ method: 'POST' }))
+    expect(wrapper.findAll('h4').map((heading) => heading.text())).toEqual([
+      `${shot.ref} draft`, 'Second part draft', 'Approved shot approved',
+    ])
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+test('duplicates an approved shot and displays the new draft', async () => {
+  const approved = { ...shot, status: 'approved' }
+  const copy = { ...shot, id: 2, ref: 'Scene 02 - Shot 02' }
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json([approved]))
+    .mockResolvedValueOnce(Response.json(copy, { status: 201 }))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
+  try {
+    await flushPromises()
+    await wrapper.get(`button[aria-label="Duplicate ${shot.ref}"]`).trigger('click')
+    await flushPromises()
+    expect(request).toHaveBeenLastCalledWith('/api/shots/1/duplicate', expect.objectContaining({ method: 'POST' }))
+    expect(wrapper.findAll('h4').map((heading) => heading.text())).toEqual([
+      `${approved.ref} approved`, `${copy.ref} draft`,
+    ])
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+test('filters approved shots and drafts without changing saved approval states', async () => {
+  const approved = { ...shot, id: 2, status: 'approved', ref: 'Scene 02 - Shot 02' }
+  const secondDraft = { ...shot, id: 3, ref: 'Scene 02 - Shot 03' }
+  const request = vi.fn().mockResolvedValueOnce(Response.json([shot, approved, secondDraft]))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
+  try {
+    await flushPromises()
+    expect(wrapper.findAll('.shot-list > li')).toHaveLength(3)
+
+    await wrapper.get('#shot-filter').setValue('approved')
+    expect(wrapper.findAll('.shot-list > li').map((item) => item.text())).toEqual([
+      expect.stringContaining('Scene 02 - Shot 02'),
+    ])
+    expect(wrapper.text()).toContain('1 of 3')
+    expect(wrapper.findAll('.shot-action').map((button) => button.attributes('aria-label')))
+      .not.toContain('Delete Scene 02 - Shot 02')
+
+    await wrapper.get('#shot-filter').setValue('draft')
+    expect(wrapper.findAll('.shot-list > li')).toHaveLength(2)
+    expect(wrapper.text()).toContain('2 of 3')
+    expect(request).toHaveBeenCalledTimes(1)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('reorders draft IDs around an approved shot and approves through the dedicated endpoint', async () => {
   const approved = { ...shot, id: 2, status: 'approved', ref: 'Approved middle' }
   const draft = { ...shot, id: 3, ref: 'Later draft' }
@@ -105,6 +175,34 @@ test('saves only the changed fields and displays backend demotion to draft', asy
     expect(wrapper.get('h4').text()).toBe(`${shot.ref} draft`)
   } finally {
     HTMLDialogElement.prototype.showModal = defaultShowModal
+    wrapper.unmount()
+  }
+})
+
+test('creates a manual draft from the empty shot list', async () => {
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json([]))
+    .mockResolvedValueOnce(Response.json(shot, { status: 201 }))
+  vi.stubGlobal('fetch', request)
+  const showModal = HTMLDialogElement.prototype.showModal
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
+  try {
+    await flushPromises()
+    await wrapper.get('button.shot-action').trigger('click')
+    const editor = wrapper.get('dialog')
+    await editor.get('input').setValue('35mm')
+    const [description, action] = editor.findAll('textarea')
+    await description.setValue(shot.visual_description)
+    await action.setValue(shot.action)
+    await editor.get('form').trigger('submit')
+    await flushPromises()
+    const [url, options] = request.mock.calls[1]
+    expect(url).toBe('/api/shots/scenes/2')
+    expect(JSON.parse(options.body)).toMatchObject({ lens: '35mm', is_establishing: false, action: shot.action })
+    expect(wrapper.get('h4').text()).toBe(`${shot.ref} draft`)
+  } finally {
+    HTMLDialogElement.prototype.showModal = showModal
     wrapper.unmount()
   }
 })

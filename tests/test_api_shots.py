@@ -352,6 +352,79 @@ async def test_delete_approved_shot_is_protected(client, monkeypatch):
     assert client.get(f"/shots/{shots[0]['id']}").status_code == 200
 
 
+async def test_split_draft_preserves_duration_and_approved_shots(client, monkeypatch):
+    await _mock_shots(monkeypatch)
+    _, upload = _upload(client)
+    scene = _first_scene(client, upload)
+    first, second, *_ = _generate(client, scene)["shots"]
+    approved_url = f"/shots/{first['id']}"
+    approved = client.post(f"{approved_url}/approve").json()
+    assert approved["status"] == "approved"
+    assert client.post(f"{approved_url}/split").status_code == 409
+
+    url = f"/shots/{second['id']}"
+    assert client.patch(url, json={"duration": 1}).status_code == 200
+    assert client.post(f"{url}/split").status_code == 400
+    assert client.patch(url, json={"duration": 5}).status_code == 200
+    response = client.post(f"{url}/split")
+    assert response.status_code == 200, response.json()
+    saved = response.json()
+    left, right = saved[1:3]
+    assert left["id"] == second["id"]
+    assert left["duration"] == 2
+    assert right["duration"] == 3
+    assert left["status"] == right["status"] == "draft"
+    assert right["id"] != left["id"]
+    assert right["is_establishing"] is False
+    assert client.get(approved_url).json() == approved
+    assert client.get(f"/scenes/{scene['id']}/shots").json() == saved
+
+
+async def test_manual_shot_preserves_approved_shot(client, monkeypatch):
+    await _mock_shots(monkeypatch)
+    _, upload = _upload(client)
+    scene = _first_scene(client, upload)
+    shots = _generate(client, scene)["shots"]
+    source = f"/shots/{shots[0]['id']}"
+    approved = client.post(f"{source}/approve").json()
+    assert approved["status"] == "approved"
+    payload = {
+        **{field: approved[field] for field in (
+            "shot_type", "camera_angle", "lens", "camera_movement",
+        )},
+        "duration": 4, "is_establishing": False,
+        "action": "Maya steps away.", "visual_description": "Maya crosses frame.",
+        "status": "approved",
+    }
+    response = client.post(f"/shots/scenes/{scene['id']}", json=payload)
+    assert response.status_code == 201, response.json()
+    draft = response.json()
+    assert draft["status"] == "draft"
+    saved = client.get(f"/scenes/{scene['id']}/shots").json()
+    assert saved[-1] == draft
+    assert client.get(source).json() == approved
+
+
+async def test_duplicate_approved_shot_appends_independent_draft(client, monkeypatch):
+    await _mock_shots(monkeypatch)
+    _, upload = _upload(client)
+    scene = _first_scene(client, upload)
+    shots = _generate(client, scene)["shots"]
+    url = f"/shots/{shots[0]['id']}"
+    approved = client.post(f"{url}/approve").json()
+    assert approved["status"] == "approved"
+
+    response = client.post(f"{url}/duplicate")
+    assert response.status_code == 201
+    copy = response.json()
+    assert copy["status"] == "draft"
+    assert copy["is_establishing"] is False
+    assert copy["visual_description"] == approved["visual_description"]
+    assert client.get(url).json() == approved
+    saved = client.get(f"/scenes/{scene['id']}/shots").json()
+    assert [item["id"] for item in saved] == [*(shot["id"] for shot in shots), copy["id"]]
+
+
 async def test_delete_missing_shot_returns_404(client):
     assert client.delete("/shots/999999").status_code == 404
 

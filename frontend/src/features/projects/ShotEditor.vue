@@ -6,11 +6,24 @@ import { cameraAngles, shotTypes, type Shot, type ShotFields } from '../../servi
 import RecoveryDraftActions from './RecoveryDraftActions.vue'
 import { useRecoveryDraft } from './useRecoveryDraft'
 
-const props = defineProps<{ sceneId: number; shot: Shot; busy: boolean; error: string }>()
+const props = defineProps<{ sceneId: number; shot?: Shot; busy: boolean; error: string }>()
 const emit = defineEmits<{ save: [changes: Partial<ShotFields>, clearDraft: () => void]; dismiss: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const requestDraftLeave = inject(requestDraftLeaveKey, async () => true)
-const source = props.shot
+const source = props.shot ?? {
+  is_establishing: false,
+  shot_type: 'Medium',
+  camera_angle: 'Eye Level',
+  lens: '',
+  camera_movement: 'Static',
+  duration: 4,
+  characters: [],
+  dialogue: null,
+  action: '',
+  visual_description: '',
+  continuity_notes: null,
+  director_notes: null,
+}
 const form = reactive({
   is_establishing: source.is_establishing ?? null,
   shot_type: source.shot_type,
@@ -26,8 +39,8 @@ const form = reactive({
   director_notes: source.director_notes ?? '',
 })
 const recovery = useRecoveryDraft(
-  () => `shot:${props.sceneId}:${source.id}`,
-  () => props.shot,
+  () => props.shot ? `shot:${props.sceneId}:${props.shot.id}` : `new-shot:${props.sceneId}`,
+  () => props.shot ?? source,
   () => ({ ...form }),
   (value) => Object.assign(form, value),
 )
@@ -36,14 +49,14 @@ const changes = computed(() => {
   const patch: Partial<ShotFields> = {}
   const cameraFields = ['shot_type', 'camera_angle', 'lens', 'camera_movement', 'action', 'visual_description'] as const
   for (const field of cameraFields) {
-    if (form[field] !== source[field]) patch[field] = form[field].trim()
+    if (!props.shot || form[field] !== source[field]) patch[field] = form[field].trim()
   }
   const noteFields = ['dialogue', 'continuity_notes', 'director_notes'] as const
   for (const field of noteFields) {
     if (form[field] !== (source[field] ?? '')) patch[field] = form[field].trim() || null
   }
-  if (form.duration !== source.duration) patch.duration = Number(form.duration)
-  if (form.is_establishing !== null && form.is_establishing !== source.is_establishing) {
+  if (!props.shot || form.duration !== source.duration) patch.duration = Number(form.duration)
+  if (form.is_establishing !== null && (!props.shot || form.is_establishing !== source.is_establishing)) {
     patch.is_establishing = form.is_establishing
   }
   if (form.characters !== (source.characters ?? []).join('\n')) {
@@ -52,8 +65,12 @@ const changes = computed(() => {
   return patch
 })
 
+const canSave = computed(() => props.shot
+  ? Object.keys(changes.value).length > 0
+  : !!(form.lens.trim() && form.action.trim() && form.visual_description.trim()))
+
 function save() {
-  if (!props.busy && !recovery.stale.value && Object.keys(changes.value).length) {
+  if (!props.busy && !recovery.stale.value && canSave.value) {
     emit('save', changes.value, () => { recovery.clear() })
   }
 }
@@ -72,8 +89,8 @@ onMounted(() => {
 <template>
   <dialog ref="dialog" class="project-dialog shot-editor" aria-labelledby="shot-editor-title" @cancel="dismiss">
     <form @submit.prevent="save">
-      <h2 id="shot-editor-title">Edit {{ shot.ref }}</h2>
-      <p v-if="shot.status === 'approved'">Saving changes returns this shot to draft. Review and approve it again after editing.</p>
+      <h2 id="shot-editor-title">{{ shot ? `Edit ${shot.ref}` : 'Add shot' }}</h2>
+      <p v-if="shot?.status === 'approved'">Saving changes returns this shot to draft. Review and approve it again after editing.</p>
       <fieldset :disabled="busy">
         <legend>Camera and timing</legend>
         <div class="camera-fields">
@@ -116,7 +133,7 @@ onMounted(() => {
       <RecoveryDraftActions :recovery="recovery" :disabled="busy" />
       <div class="dialog-actions">
         <button type="button" class="quiet" :disabled="busy" @click="dismiss()">Cancel</button>
-        <button type="submit" :disabled="busy || recovery.stale.value || !Object.keys(changes).length">{{ busy ? 'Saving…' : 'Save changes' }}</button>
+        <button type="submit" :disabled="busy || recovery.stale.value || !canSave">{{ busy ? 'Saving…' : shot ? 'Save changes' : 'Create draft' }}</button>
       </div>
     </form>
   </dialog>

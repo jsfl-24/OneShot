@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 from oneshot.api.deps import DbSession
 from oneshot.api.errors import http_error
 from oneshot.schemas import (
+    AIShotData,
     ReplacementPreview,
     ReplacementPreviewRequest,
     Shot,
@@ -24,6 +25,14 @@ from oneshot.services.errors import (
 )
 
 router = APIRouter(prefix="/shots", tags=["shots"])
+
+
+@router.post("/scenes/{scene_id}", response_model=Shot, status_code=201)
+def create_manual_shot(scene_id: int, payload: AIShotData, session: DbSession):
+    try:
+        return shot_service.create_manual_shot(scene_id, payload, session)
+    except (NotFoundError, ConflictError, InvalidDataError) as exc:
+        raise http_error(exc)
 
 
 @router.post("/replacement-preview", response_model=ReplacementPreview)
@@ -72,6 +81,22 @@ def update_shot(shot_id: int, payload: ShotUpdate, session: DbSession):
     """Partially update editable shot fields (approval uses its own endpoint)."""
     try:
         return shot_service.update_shot(shot_id, payload, session)
+    except (NotFoundError, ConflictError, InvalidDataError) as exc:
+        raise http_error(exc)
+
+
+@router.post("/{shot_id}/split", response_model=list[Shot])
+def split_draft(shot_id: int, session: DbSession):
+    try:
+        return shot_service.split_draft(shot_id, session)
+    except (NotFoundError, ConflictError, InvalidDataError) as exc:
+        raise http_error(exc)
+
+
+@router.post("/{shot_id}/duplicate", response_model=Shot, status_code=201)
+def duplicate_shot(shot_id: int, session: DbSession):
+    try:
+        return shot_service.duplicate_shot(shot_id, session)
     except (NotFoundError, ConflictError, InvalidDataError) as exc:
         raise http_error(exc)
 

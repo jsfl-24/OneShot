@@ -10,6 +10,20 @@ retired inference providers and superseded constraint rules.
 
 ---
 
+## Phase 8.1 Milestone 9 in progress
+
+- Shot Planning filters all shots, drafts, and approved shots.
+- Duplicate appends a manual draft to the scene and preserves the source
+  shot's approval. The copy starts without an establishing designation.
+- Add shot reuses the shot editor and recovers unfinished entries by scene.
+  Creating a shot validates saved constraints and appends a draft. The API
+  test verifies that the existing approved shot stays intact.
+- Split divides a draft's duration between two adjacent drafts and preserves
+  the total duration. The second part copies the editable description and
+  action so the director can revise them. Approved shots cannot be split.
+- Verification passed 34 shot API tests, 43 Vue tests, the production build
+  with type checking, and Ruff.
+
 ## Phase 8.1 Milestone 8
 
 - Screenplay selection can be searched by filename. Scenes can be searched by

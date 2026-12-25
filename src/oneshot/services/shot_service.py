@@ -784,6 +784,98 @@ def update_shot(
     return to_schema(shot, scene.scene_number)
 
 
+def _append_manual_draft(draft: Shot, scene: Scene, session: Session) -> ShotSchema:
+    shots = list_shots(draft.scene_id, session)
+    draft.shot_number = max((shot.shot_number for shot in shots), default=0) + 1
+    draft.position = max((shot.position for shot in shots), default=0) + 1
+    draft.manually_edited = True
+    if errors := _structural_errors(draft):
+        raise InvalidDataError("; ".join(errors))
+    if conflicts := _constraint_errors(draft, scene, session):
+        raise ConflictError("; ".join(conflicts))
+    session.add(draft)
+    session.flush()
+    result = to_schema(draft, scene.scene_number)
+    session.commit()
+    return result
+
+
+def create_manual_shot(scene_id: int, data: AIShotData, session: Session) -> ShotSchema:
+    try:
+        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        scene = session.get(Scene, scene_id)
+        if scene is None:
+            raise NotFoundError(f"Scene {scene_id} not found")
+        return _append_manual_draft(_to_db(data, scene_id), scene, session)
+    except Exception:
+        session.rollback()
+        raise
+
+
+def _copy_draft(source: Shot) -> Shot:
+    draft = Shot(
+        **source.model_dump(exclude={
+            "id", "shot_number", "position", "status", "created_at", "updated_at",
+            "manually_edited", "is_establishing",
+        }),
+        shot_number=0,
+        is_establishing=False,
+        manually_edited=True,
+    )
+    _strip_auto_continuity(draft)
+    return draft
+
+
+def split_draft(shot_id: int, session: Session) -> list[ShotSchema]:
+    try:
+        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        source = get_shot(shot_id, session)
+        if source is None:
+            raise NotFoundError(f"Shot {shot_id} not found")
+        if source.status == "approved":
+            raise ConflictError("Approved shots cannot be split.")
+        if source.duration < 2:
+            raise InvalidDataError("A shot must be at least two seconds long to split.")
+        scene = _scene_for_shot(source, session)
+        shots = list_shots(scene.id, session)
+        draft = _copy_draft(source)
+        draft.duration = source.duration - source.duration // 2
+        if errors := _structural_errors(draft):
+            raise InvalidDataError("; ".join(errors))
+        if conflicts := _constraint_errors(draft, scene, session):
+            raise ConflictError("; ".join(conflicts))
+        source.duration //= 2
+        source.manually_edited = True
+        source.updated_at = datetime.now(UTC)
+        draft.shot_number = max(shot.shot_number for shot in shots) + 1
+        index = shots.index(source) + 1
+        shots.insert(index, draft)
+        for position, shot in enumerate(shots[index:], start=source.position + 1):
+            shot.position = position
+        session.add(draft)
+        session.flush()
+        saved = effective_constraints(session, scene.project_id, scene.id)
+        result = [to_schema(shot, scene.scene_number, saved) for shot in shots]
+        session.commit()
+        return result
+    except Exception:
+        session.rollback()
+        raise
+
+
+def duplicate_shot(shot_id: int, session: Session) -> ShotSchema:
+    try:
+        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        source = get_shot(shot_id, session)
+        if source is None:
+            raise NotFoundError(f"Shot {shot_id} not found")
+        scene = _scene_for_shot(source, session)
+        return _append_manual_draft(_copy_draft(source), scene, session)
+    except Exception:
+        session.rollback()
+        raise
+
+
 def delete_shot(shot_id: int, session: Session) -> None:
     """Delete a draft shot; approved shots are protected. Renumbers remaining drafts."""
     shot = get_shot(shot_id, session)

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
-  approveShot, deleteDraft, generateShots, listShots, reorderDrafts, updateShot,
+  approveShot, createShot, deleteDraft, duplicateShot, generateShots, listShots, reorderDrafts, splitDraft, updateShot,
   type Shot, type ShotFields, type ShotList,
 } from '../../services/shots'
 import { shotCanEstablish } from '../../services/scene-opening'
@@ -30,6 +30,7 @@ onUnmounted(() => {
 })
 
 const shots = ref<Shot[]>([])
+const shotFilter = ref<'all' | 'draft' | 'approved'>('all')
 const warnings = ref<string[]>([])
 const loading = ref(true)
 const loadFailed = ref(false)
@@ -38,19 +39,24 @@ const mutating = ref(false)
 const regenerating = ref(false)
 const reviewingOpening = ref(false)
 const editing = ref<Shot>()
+const creating = ref(false)
+const editorOpen = computed(() => creating.value || !!editing.value)
 const editError = ref('')
 const deleting = ref<number>()
 const shotChange = ref(0)
 const status = ref('')
 const error = ref('')
 const busy = computed(() => generating.value || mutating.value || regenerating.value || reviewingOpening.value)
-const interactionBusy = computed(() => busy.value || loading.value || !!editing.value || deleting.value !== undefined)
+const interactionBusy = computed(() => busy.value || loading.value || editorOpen.value || deleting.value !== undefined)
 const controlsLocked = computed(() => interactionBusy.value || props.batchBusy || loadFailed.value)
 const drafts = computed(() => shots.value.filter((shot) => shot.status !== 'approved'))
+const visibleShots = computed(() => shots.value.filter((shot) =>
+  shotFilter.value === 'all'
+    || (shotFilter.value === 'approved' ? shot.status === 'approved' : shot.status !== 'approved')))
 const opener = computed(() => shots.value[0])
 const discardedDrafts = ref<string[]>([])
 const missingShotDrafts = computed(() => {
-  if (loading.value || loadFailed.value || editing.value) return []
+  if (loading.value || loadFailed.value || editorOpen.value) return []
   const prefix = recoveryKey(`shot:${props.sceneId}:`)
   const missing = listRecoveryDrafts(prefix).filter(({ key }) =>
     !shots.value.some((shot) => key === `${prefix}${shot.id}`))
@@ -125,15 +131,17 @@ function replaceShot(updated: Shot) {
   shotChange.value++
 }
 
-function openEditor(shot: Shot, event: MouseEvent) {
+function openEditor(shot: Shot | undefined, event: MouseEvent) {
   editOpener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
   editError.value = ''
   editing.value = shot
+  creating.value = !shot
 }
 
 async function closeEditor() {
   discardedDrafts.value = []
   editing.value = undefined
+  creating.value = false
   await nextTick()
   if (editOpener?.isConnected) editOpener.focus({ preventScroll: true })
   editOpener = null
@@ -163,16 +171,22 @@ async function act(operation: () => Promise<void>, message: string | (() => stri
 
 async function saveEdit(changes: Partial<ShotFields>, clearDraft: () => void) {
   const shot = editing.value
-  if (!shot) return
+  if (!shot && !creating.value) return
   let returnedToDraft = false
   await act(async () => {
-    const updated = await updateShot(shot.id, changes, lifetime.signal)
+    const updated = shot
+      ? await updateShot(shot.id, changes, lifetime.signal)
+      : await createShot(props.sceneId, changes, lifetime.signal)
     if (lifetime.signal.aborted) return
     clearDraft()
-    returnedToDraft = shot.status === 'approved' && updated.status !== 'approved'
-    replaceShot(updated)
+    returnedToDraft = shot?.status === 'approved' && updated.status !== 'approved'
+    if (shot) replaceShot(updated)
+    else appendDraft(updated)
     await closeEditor()
-  }, () => returnedToDraft ? 'Saved as draft. Review and approve the shot again.' : 'Shot saved.', true)
+  }, () => {
+    if (!shot) return 'Draft shot created.'
+    return returnedToDraft ? 'Saved as draft. Review and approve the shot again.' : 'Shot saved.'
+  }, true)
 }
 
 function approvalBlock(shot: Shot) {
@@ -193,6 +207,32 @@ function approve(shot: Shot) {
     const approved = await approveShot(shot.id, lifetime.signal)
     if (!lifetime.signal.aborted) replaceShot(approved)
   }, `${shot.ref} approved.`)
+}
+
+function appendDraft(draft: Shot) {
+  shots.value = [...shots.value, draft]
+  if (shotFilter.value === 'approved') shotFilter.value = 'all'
+  shotChange.value++
+}
+
+function duplicate(shot: Shot) {
+  if (controlsLocked.value) return
+  return act(async () => {
+    const copy = await duplicateShot(shot.id, lifetime.signal)
+    if (lifetime.signal.aborted) return
+    appendDraft(copy)
+  }, 'Draft copy added to the end of the scene.')
+}
+
+function split(shot: Shot) {
+  if (controlsLocked.value || shot.status === 'approved' || shot.duration < 2) return
+  return act(async () => {
+    const result = await splitDraft(shot.id, lifetime.signal)
+    if (lifetime.signal.aborted) return
+    shots.value = result
+    warnings.value = []
+    shotChange.value++
+  }, 'Shot split into two drafts. Edit each description to match its action.')
 }
 
 function canMove(shot: Shot, delta: number) {
@@ -237,8 +277,8 @@ function refreshOpening() {
 }
 
 watch(() => props.constraintRevision, () => { constraintsRefreshPending = true })
-watch([() => props.constraintRevision, busy, loading, editing], () => {
-  if (!constraintsRefreshPending || busy.value || loading.value || editing.value) return
+watch([() => props.constraintRevision, busy, loading, editorOpen], () => {
+  if (!constraintsRefreshPending || busy.value || loading.value || editorOpen.value) return
   constraintsRefreshPending = false
   void load()
 })
@@ -278,19 +318,20 @@ onMounted(load)
         :revision="shotChange"
         :scene-id="sceneId"
         :first-shot="opener"
-        :disabled="batchBusy || mutating || regenerating || !!editing || deleting !== undefined || loading"
+        :disabled="batchBusy || mutating || regenerating || editorOpen || deleting !== undefined || loading"
         @busy="reviewingOpening = $event"
         @refresh="refreshOpening"
       />
       <SceneRegenerate
         :scene-id="sceneId"
-        :disabled="batchBusy || !constraintsReady || !!locationUnresolved || mutating || reviewingOpening || loading || !!editing || deleting !== undefined"
+        :disabled="batchBusy || !constraintsReady || !!locationUnresolved || mutating || reviewingOpening || loading || editorOpen || deleting !== undefined"
         @busy="regenerating = $event"
         @regenerated="applyGeneration"
         @refresh="load"
       />
       <p v-if="!constraintsReady">Confirm production constraints before regenerating shots.</p>
     </div>
+    <button v-if="!loading && !loadFailed" type="button" class="shot-action" :disabled="controlsLocked" @click="openEditor(undefined, $event)">Add shot</button>
     <p v-if="mutating" role="status">Saving shot changes…</p>
     <p v-else-if="status" role="status">{{ status }}</p>
     <p v-if="error" role="alert">{{ error }} <button type="button" class="shot-action" :disabled="busy" @click="load">Refresh shots</button></p>
@@ -298,8 +339,18 @@ onMounted(load)
       <p>Generation warnings</p>
       <ul><li v-for="(warning, index) in warnings" :key="index">{{ warning }}</li></ul>
     </div>
-    <ul v-if="shots.length" class="shot-list">
-      <li v-for="shot in shots" :key="shot.id">
+    <div v-if="shots.length > 1" class="shot-filter">
+      <label for="shot-filter">Show</label>
+      <select id="shot-filter" v-model="shotFilter" :disabled="busy || deleting !== undefined">
+        <option value="all">All shots</option>
+        <option value="draft">Drafts</option>
+        <option value="approved">Approved</option>
+      </select>
+      <span>{{ visibleShots.length }} of {{ shots.length }}</span>
+    </div>
+    <p v-if="shots.length && !visibleShots.length" role="status">No {{ shotFilter }} shots in this scene.</p>
+    <ul v-if="visibleShots.length" class="shot-list">
+      <li v-for="shot in visibleShots" :key="shot.id">
         <h4>{{ shot.ref }} <span>{{ shot.status }}</span></h4>
         <p>{{ shot.shot_type }} · {{ shot.camera_angle }} · {{ shot.lens }} · {{ shot.camera_movement }} · {{ shot.duration }} s</p>
         <p>{{ shot.visual_description }}</p>
@@ -309,8 +360,10 @@ onMounted(load)
         </ul>
         <p v-if="shot.status !== 'approved' && approvalBlock(shot)" class="shot-note">{{ approvalBlock(shot) }}</p>
         <div class="shot-actions">
+          <button type="button" class="shot-action" :disabled="controlsLocked" :aria-label="`Duplicate ${shot.ref}`" @click="duplicate(shot)">Duplicate</button>
           <button type="button" class="shot-action" :disabled="controlsLocked" :aria-label="`Edit ${shot.ref}`" @click="openEditor(shot, $event)">Edit</button>
           <template v-if="shot.status !== 'approved'">
+            <button type="button" class="shot-action" title="Divide the duration between two drafts" :disabled="controlsLocked || shot.duration < 2" :aria-label="`Split ${shot.ref}`" @click="split(shot)">Split</button>
             <button type="button" class="shot-action" :disabled="controlsLocked || !canMove(shot, -1)" :aria-label="`Move ${shot.ref} earlier`" @click="move(shot, -1)">Move up</button>
             <button type="button" class="shot-action" :disabled="controlsLocked || !canMove(shot, 1)" :aria-label="`Move ${shot.ref} later`" @click="move(shot, 1)">Move down</button>
             <button type="button" class="shot-action" :disabled="controlsLocked || !!approvalBlock(shot)" :aria-label="`Approve ${shot.ref}`" @click="approve(shot)">Approve</button>
@@ -336,7 +389,7 @@ onMounted(load)
         <button type="button" class="quiet" @click="discardMissingDraft(draft.key)">Discard draft</button>
       </details>
     </div>
-    <ShotEditor v-if="editing" :scene-id="sceneId" :shot="editing" :busy="mutating" :error="editError" @dismiss="closeEditor" @save="saveEdit" />
+    <ShotEditor v-if="editorOpen" :scene-id="sceneId" :shot="editing" :busy="mutating" :error="editError" @dismiss="closeEditor" @save="saveEdit" />
   </section>
 </template>
 
@@ -350,6 +403,8 @@ onMounted(load)
 .shot-list h4, .shot-list p { margin-block: 0 8px; }
 .shot-list h4 span { font-weight: 400; margin-inline-start: 8px; }
 .shot-tools { margin-block: 12px; }
+.shot-filter { display: flex; align-items: center; gap: 8px; margin-block: 12px; }
+.shot-filter select { font: inherit; padding: 6px 8px; border: 1px solid var(--shell-line); border-radius: 8px; background: var(--shell-surface); color: var(--text); }
 .shot-actions, .delete-confirm { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 8px; }
 .delete-confirm p { flex-basis: 100%; }
 .shot-action { color: var(--text); background: var(--shell-surface); border-color: var(--shell-line); padding: 5px 8px; }
