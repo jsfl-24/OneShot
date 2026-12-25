@@ -6,6 +6,39 @@ import ProjectLibrary from '../src/features/projects/ProjectLibrary.vue'
 
 afterEach(() => vi.unstubAllGlobals())
 
+test('restores a picked backup as a separate library project', async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: ProjectLibrary },
+      { path: '/projects/:id', component: { template: '<main>Project</main>' } },
+    ],
+  })
+  await router.push('/')
+  const original = { id: 1, name: 'Quiet Hours' }
+  const copy = { id: 2, name: 'Quiet Hours (copy)' }
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json([original]))
+    .mockResolvedValueOnce(Response.json(copy, { status: 201 }))
+    .mockResolvedValueOnce(Response.json([original, copy]))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(ProjectLibrary, { global: { plugins: [router] } })
+  try {
+    await flushPromises()
+    const input = wrapper.get<HTMLInputElement>('input[type=file]')
+    const file = new File(['{}'], 'project.json', { type: 'application/json' })
+    Object.defineProperty(input.element, 'files', { value: [file] })
+    await input.trigger('change')
+    await flushPromises()
+    expect(request.mock.calls[1][0]).toBe('/api/projects/restore-backup')
+    expect(request.mock.calls[1][1].body.get('file').name).toBe(file.name)
+    expect(wrapper.emitted('duplicated')).toEqual([[copy]])
+    expect(wrapper.findAll('.project-card h2').map((item) => item.text())).toEqual([copy.name, original.name])
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('finds projects and requires the exact name before permanent deletion', async () => {
   const router = createRouter({
     history: createMemoryHistory(),

@@ -1,19 +1,32 @@
 """Project catalog, archive, duplication and deletion."""
 
+import base64
 import logging
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 
 from sqlalchemy import case, delete, func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from oneshot.config import settings
 from oneshot.db_models import ProductionConstraints, Project, Scene, Screenplay, Shot
-from oneshot.schemas import ProjectRead, ProjectRename, ProjectSummary
-from oneshot.services.errors import ConflictError, NotFoundError
+from oneshot.schemas import (
+    CameraAngle,
+    CameraMovement,
+    ProjectBackup,
+    ProjectRead,
+    ProjectRename,
+    ProjectSummary,
+    ShotStatus,
+    ShotType,
+)
+from oneshot.services.errors import ConflictError, InvalidDataError, NotFoundError
 from oneshot.services.screenplay_service import save_source
 
 logger = logging.getLogger(__name__)
+BACKUP_LIMIT = 64 * 1024 * 1024
 
 
 def project_catalog(session: Session) -> list[ProjectSummary]:
@@ -121,16 +134,20 @@ def _copy_name(session: Session, name: str) -> str:
     return candidate
 
 
-def _copy_source(screenplay: Screenplay) -> Path:
+def _local_source(screenplay: Screenplay) -> Path:
     source = Path(screenplay.source_path)
+    if (
+        source.parent.resolve() != settings.UPLOAD_DIR.resolve()
+        or source.is_symlink()
+        or not source.is_file()
+    ):
+        raise ConflictError(f"Screenplay {screenplay.id} has no safe local upload to copy.")
+    return source
+
+
+def _copy_source(screenplay: Screenplay) -> Path:
     try:
-        if (
-            source.parent.resolve() != settings.UPLOAD_DIR.resolve()
-            or source.is_symlink()
-            or not source.is_file()
-        ):
-            raise ConflictError(f"Screenplay {screenplay.id} has no safe local upload to copy.")
-        with source.open("rb") as handle:
+        with _local_source(screenplay).open("rb") as handle:
             return save_source(handle, screenplay.filename)
     except ConflictError:
         raise
@@ -207,6 +224,128 @@ def duplicate_project(project_id: int, session: Session) -> Project:
                 logger.warning(
                     "Could not remove an incomplete duplicate upload for project %s.", project_id
                 )
+        raise
+    session.refresh(copy)
+    return copy
+
+
+def export_backup(project_id: int, session: Session) -> bytes:
+    with session.begin():
+        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        project = session.get(Project, project_id)
+        if project is None:
+            raise NotFoundError(f"Project {project_id} not found")
+        _check_ownership(session, project_id)
+        scripts = []
+        remaining = BACKUP_LIMIT * 3 // 4
+        for script in session.exec(select(Screenplay).where(Screenplay.project_id == project_id)):
+            try:
+                with _local_source(script).open("rb") as handle:
+                    data = handle.read(remaining + 1)
+            except OSError as exc:
+                raise ConflictError(f"Could not read screenplay {script.id}.") from exc
+            remaining -= len(data)
+            if remaining < 0:
+                raise InvalidDataError("Project backup exceeds 64 MiB.")
+            scripts.append({
+                **script.model_dump(mode="json", exclude={"source_path", "project_id"}),
+                "source": base64.b64encode(data).decode("ascii"),
+            })
+        scenes = select(Scene).where(Scene.project_id == project_id).order_by(Scene.id)
+        shots = select(Shot).join(Scene, Scene.id == Shot.scene_id).where(
+            Scene.project_id == project_id
+        ).order_by(Shot.id)
+        constraints = select(ProductionConstraints).where(
+            ProductionConstraints.project_id == project_id
+        )
+        backup = ProjectBackup(
+            version=1,
+            project={"name": project.name, "description": project.description},
+            screenplays=scripts,
+            scenes=[row.model_dump(mode="json", exclude={"project_id"}) for row in session.exec(scenes)],
+            shots=[row.model_dump(mode="json", exclude={"id"}) for row in session.exec(shots)],
+            constraints=[
+                row.model_dump(mode="json", exclude={"id", "project_id"})
+                for row in session.exec(constraints)
+            ],
+        ).model_dump_json().encode()
+        if len(backup) > BACKUP_LIMIT:
+            raise InvalidDataError("Project backup exceeds 64 MiB.")
+        return backup
+
+
+def _backup_id(row: dict, key: str = "id") -> int:
+    value = row[key]
+    if type(value) is not int or value < 1:
+        raise ValueError("Invalid backup reference")
+    return value
+
+
+def restore_backup(backup: ProjectBackup, session: Session) -> Project:
+    paths: list[Path] = []
+    try:
+        with session.begin():
+            session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            copy = Project(
+                name=_copy_name(session, backup.project.name), description=backup.project.description
+            )
+            session.add(copy)
+            session.flush()
+            script_ids: dict[int, int] = {}
+            for row in backup.screenplays:
+                old_id = _backup_id(row)
+                if old_id in script_ids:
+                    raise ValueError("Duplicate screenplay reference")
+                script = Screenplay.model_validate({
+                    **row, "id": None, "project_id": copy.id, "source_path": "",
+                })
+                if Path(script.filename).suffix.lower() not in {".pdf", ".docx", ".txt"}:
+                    raise ValueError("Unsupported screenplay file type")
+                data = base64.b64decode(row["source"], validate=True)
+                path = save_source(BytesIO(data), script.filename)
+                paths.append(path)
+                script.source_path = str(path)
+                session.add(script)
+                session.flush()
+                script_ids[old_id] = script.id
+
+            scene_ids: dict[int, int] = {}
+            for row in backup.scenes:
+                old_id = _backup_id(row)
+                if old_id in scene_ids:
+                    raise ValueError("Duplicate scene reference")
+                scene = Scene.model_validate({
+                    **row, "id": None, "project_id": copy.id,
+                    "screenplay_id": script_ids[_backup_id(row, "screenplay_id")],
+                })
+                session.add(scene)
+                session.flush()
+                scene_ids[old_id] = scene.id
+
+            for row in backup.shots:
+                shot = Shot.model_validate({
+                    **row, "id": None, "scene_id": scene_ids[_backup_id(row, "scene_id")],
+                })
+                ShotType(shot.shot_type)
+                CameraAngle(shot.camera_angle)
+                CameraMovement(shot.camera_movement)
+                ShotStatus(shot.status)
+                session.add(shot)
+            for row in backup.constraints:
+                scene_id = None if row["scene_id"] is None else scene_ids[_backup_id(row, "scene_id")]
+                session.add(ProductionConstraints.model_validate({
+                    **row, "id": None, "project_id": copy.id, "scene_id": scene_id,
+                }))
+    except Exception as exc:
+        for path in paths:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Could not remove an incomplete restored upload.")
+        if isinstance(exc, (ValueError, TypeError, KeyError, IntegrityError, OverflowError)):
+            raise InvalidDataError("The backup contains invalid project data.") from exc
+        if isinstance(exc, OSError):
+            raise ConflictError("Could not save a restored screenplay file.") from exc
         raise
     session.refresh(copy)
     return copy

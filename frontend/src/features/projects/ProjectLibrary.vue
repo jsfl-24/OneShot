@@ -2,7 +2,9 @@
 import { computed, onActivated, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import ProjectActionDialog from './ProjectActionDialog.vue'
-import { listProjects, type CatalogProject, type Project } from '../../services/projects'
+import {
+  downloadProjectBackup, listProjects, restoreProjectBackup, type CatalogProject, type Project,
+} from '../../services/projects'
 
 const props = defineProps<{
   createdProjects?: Project[]
@@ -21,6 +23,9 @@ const loadFailed = ref(false)
 const search = ref('')
 const filter = ref<'all' | 'recent' | 'archived'>('all')
 const actionMessage = ref('')
+const backupError = ref('')
+const backupBusy = ref(false)
+const backupFile = ref<HTMLInputElement>()
 const sort = ref<'updated' | 'name'>('updated')
 const view = ref<'grid' | 'list'>('grid')
 const actions = ref<InstanceType<typeof ProjectActionDialog>>()
@@ -123,6 +128,39 @@ function duplicated(project: Project) {
   void load()
 }
 
+async function runBackupAction(action: () => Promise<void>) {
+  if (backupBusy.value) return
+  backupBusy.value = true
+  backupError.value = ''
+  actionMessage.value = ''
+  try {
+    await action()
+  } catch (error) {
+    backupError.value = error instanceof Error ? error.message : 'The backup action failed.'
+  } finally {
+    backupBusy.value = false
+  }
+}
+
+function backUp(project: Project) {
+  return runBackupAction(async () => {
+    await downloadProjectBackup(project.id)
+    actionMessage.value = `Downloaded backup for ${project.name}.`
+  })
+}
+
+function restoreBackup(event: Event) {
+  const input = event.currentTarget as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  return runBackupAction(async () => {
+    const copy = await restoreProjectBackup(file)
+    duplicated(copy)
+    actionMessage.value = `Restored ${copy.name} as a separate project.`
+  })
+}
+
 function deleted(id: number) {
   loadAttempt++
   loading.value = false
@@ -172,6 +210,10 @@ onActivated(() => {
       </div>
 
       <p v-if="loading && !catalog.length" role="status">Loading projects…</p>
+      <button type="button" :disabled="backupBusy" @click="backupFile?.click()">Restore backup…</button>
+      <input ref="backupFile" type="file" accept=".json,application/json" hidden @change="restoreBackup" />
+      <p v-if="backupBusy" role="status">Working with project backup…</p>
+      <p v-if="backupError" role="alert">{{ backupError }}</p>
       <p v-if="actionMessage" role="status">{{ actionMessage }}</p>
       <div v-if="loadFailed">
         <p role="alert">Couldn’t refresh projects. Check that the local server is running.</p>
@@ -222,6 +264,7 @@ onActivated(() => {
               </template>
               <button v-else type="button" @click="openAction(project, 'restore', $event)">Restore…</button>
               <button type="button" @click="openAction(project, 'duplicate', $event)">Duplicate…</button>
+              <button type="button" :disabled="backupBusy" @click="backUp(project)">Download backup</button>
               <button
                 type="button"
                 :disabled="isCurrentProject(project) && constraintsSaving"

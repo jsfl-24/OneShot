@@ -1,14 +1,26 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-26
-> Current phase: **Phase 8.1 Milestone 9 shot tools complete**
-> Next is Milestone 10, project library and backups. Phase 7 and export design remain deferred.
+> Current phase: **Phase 8.1 Milestone 10 project backups**
+> Library organization and resume improvements remain open. Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Phase 8.1 Milestone 10 in progress
+
+- The library downloads a versioned project backup containing saved screenplay
+  files, analysis, scene order, constraints, and shots with approvals. Backups
+  contain private project data and have a 64 MiB limit.
+- Restoring a backup creates an active copy with new IDs and independent uploads.
+  Browser recovery drafts and app settings are outside the saved project backup.
+- An isolated API round trip restored a project after the original was deleted
+  and checked that a malformed backup left no partial upload.
+- Verification passed 295 backend tests, 45 Vue tests, the production build
+  with type checking, Ruff, and the staged whitespace check.
 
 ## Phase 8.1 Milestone 9
 

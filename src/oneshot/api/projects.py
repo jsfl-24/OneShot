@@ -1,13 +1,16 @@
 """Project API routes."""
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi.responses import Response
+from pydantic import ValidationError
 from sqlmodel import select
 
 from oneshot.api.deps import DbSession
+from oneshot.api.errors import http_error
 from oneshot.db_models import Project
-from oneshot.schemas import ProjectCreate, ProjectRead, ProjectRename, ProjectSummary
+from oneshot.schemas import ProjectBackup, ProjectCreate, ProjectRead, ProjectRename, ProjectSummary
 from oneshot.services import project_service
-from oneshot.services.errors import ConflictError, NotFoundError
+from oneshot.services.errors import ConflictError, InvalidDataError, NotFoundError
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -29,6 +32,35 @@ def list_projects(session: DbSession):
 @router.get("/catalog", response_model=list[ProjectSummary])
 def project_catalog(session: DbSession):
     return project_service.project_catalog(session)
+
+
+@router.post("/restore-backup", response_model=ProjectRead, status_code=201)
+def restore_backup(file: UploadFile, session: DbSession):
+    data = file.file.read(project_service.BACKUP_LIMIT + 1)
+    if len(data) > project_service.BACKUP_LIMIT:
+        raise HTTPException(status_code=413, detail="Project backup exceeds 64 MiB.")
+    try:
+        backup = ProjectBackup.model_validate_json(data)
+        return project_service.restore_backup(backup, session)
+    except ValidationError as exc:
+        raise HTTPException(status_code=400, detail="Invalid or unsupported OneShot backup.") from exc
+    except (ConflictError, InvalidDataError) as exc:
+        raise http_error(exc)
+
+
+@router.get("/{project_id}/backup")
+def download_backup(project_id: int, session: DbSession):
+    try:
+        return Response(
+            project_service.export_backup(project_id, session),
+            media_type="application/json",
+            headers={
+                "Content-Disposition": f'attachment; filename="oneshot-project-{project_id}.json"',
+                "Cache-Control": "no-store",
+            },
+        )
+    except (NotFoundError, ConflictError, InvalidDataError) as exc:
+        raise http_error(exc)
 
 
 @router.get("/{project_id}", response_model=ProjectRead)

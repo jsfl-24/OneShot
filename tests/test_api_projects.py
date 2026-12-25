@@ -1,8 +1,10 @@
 """API tests for project CRUD."""
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from sqlalchemy import func, select
 from sqlmodel import Session, create_engine
 
@@ -132,8 +134,9 @@ def test_archive_and_restore_keep_project_data(client, sample_screenplay_path):
     assert client.get(f"/screenplays/{upload['id']}/scenes").json() == original
 
 
-def test_duplicate_preserves_approvals_order_constraints_and_independent_upload(
-    client, tmp_path, sample_screenplay_path
+@pytest.mark.parametrize("use_backup", [False, True])
+def test_project_copy_preserves_approvals_order_constraints_and_independent_upload(
+    client, tmp_path, sample_screenplay_path, use_backup
 ):
     project_id = client.post("/projects", json={"name": "Film A", "description": "Notes"}).json()["id"]
     upload = client.post(
@@ -161,8 +164,26 @@ def test_duplicate_preserves_approvals_order_constraints_and_independent_upload(
         session.commit()
 
     assert client.post(f"/projects/{project_id}/archive").status_code == 200
-    response = client.post(f"/projects/{project_id}/duplicate")
-    assert response.status_code == 200
+    if use_backup:
+        backup = client.get(f"/projects/{project_id}/backup")
+        assert backup.status_code == 200
+        assert "attachment" in backup.headers["content-disposition"]
+        assert "source_path" not in backup.json()["screenplays"][0]
+        invalid = backup.json()
+        invalid["scenes"][0]["screenplay_id"] = 999999
+        paths = set(settings.UPLOAD_DIR.iterdir())
+        response = client.post("/projects/restore-backup", files={
+            "file": ("invalid.json", json.dumps(invalid), "application/json"),
+        })
+        assert response.status_code == 400
+        assert set(settings.UPLOAD_DIR.iterdir()) == paths
+        response = client.post("/projects/restore-backup", files={
+            "file": ("backup.json", backup.content, "application/json"),
+        })
+        assert response.status_code == 201, response.json()
+    else:
+        response = client.post(f"/projects/{project_id}/duplicate")
+        assert response.status_code == 200
     duplicate = response.json()
     assert duplicate["id"] != project_id
     assert duplicate["name"] == "Film A (copy)"
@@ -202,6 +223,15 @@ def test_duplicate_preserves_approvals_order_constraints_and_independent_upload(
     assert client.delete(f"/projects/{copy_id}").status_code == 200
     assert not copied_path.exists()
     assert original_path.is_file()
+    if use_backup:
+        assert client.delete(f"/projects/{project_id}").status_code == 200
+        assert not original_path.exists()
+        response = client.post("/projects/restore-backup", files={
+            "file": ("backup.json", backup.content, "application/json"),
+        })
+        assert response.status_code == 201
+        scripts = client.get(f"/screenplays/projects/{response.json()['id']}").json()
+        assert Path(scripts[0]["source_path"]).read_bytes() == sample_screenplay_path.read_bytes()
 
 
 def test_duplicate_rolls_back_if_a_source_file_is_missing(client, sample_screenplay_path):

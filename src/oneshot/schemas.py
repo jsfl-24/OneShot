@@ -58,6 +58,15 @@ class ProjectCreate(BaseModel):
     description: str | None = None
 
 
+class ProjectBackup(BaseModel):
+    version: Literal[1]
+    project: ProjectCreate
+    screenplays: list[dict]
+    scenes: list[dict]
+    shots: list[dict]
+    constraints: list[dict]
+
+
 class ProjectRead(BaseModel):
     id: int
     name: str
