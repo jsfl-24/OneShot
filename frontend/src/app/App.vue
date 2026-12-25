@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, provide, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import NewProjectDialog from '../features/projects/NewProjectDialog.vue'
 import type { Project } from '../services/projects'
 import { useWorkspace, type ProjectTool } from './workspace'
+import { createDraftAutosave, draftAutosaveKey, requestDraftLeaveKey } from './draftAutosave'
 
 const router = useRouter()
 const route = useRoute()
@@ -15,6 +16,55 @@ const createdProjects = ref<Project[]>([])
 const lastCreated = ref<Project>()
 const renamedProjects = ref<Record<number, string>>({})
 const projectViewKey = ref(0)
+const autosave = createDraftAutosave()
+const { enabled: autosaveEnabled, settingsError } = autosave
+const settingsDialog = ref<HTMLDialogElement>()
+const unsavedDialog = ref<HTMLDialogElement>()
+const draftSaveError = ref(false)
+let pendingLeave: ((leave: boolean) => void) | undefined
+provide(draftAutosaveKey, autosave)
+provide(requestDraftLeaveKey, requestDraftLeave)
+
+function openSettings() {
+  closeMenu(fileMenu.value, true)
+  settingsDialog.value?.showModal()
+}
+
+function updateAutosave(event: Event) {
+  const checkbox = event.target as HTMLInputElement
+  autosave.setEnabled(checkbox.checked)
+  checkbox.checked = autosaveEnabled.value
+}
+
+function requestDraftLeave(): Promise<boolean> {
+  if (!autosave.dirty()) return Promise.resolve(true)
+  if (pendingLeave || !unsavedDialog.value) return Promise.resolve(false)
+  if (autosaveEnabled.value && autosave.save()) return Promise.resolve(true)
+  draftSaveError.value = autosaveEnabled.value
+  const dialog = unsavedDialog.value
+  return new Promise<boolean>((resolve) => {
+    pendingLeave = resolve
+    dialog.showModal()
+  })
+}
+
+function finishLeave(choice: 'save' | 'discard' | 'cancel') {
+  if (choice === 'save' && !autosave.save()) {
+    draftSaveError.value = true
+    return
+  }
+  if (choice === 'discard') autosave.discard()
+  const resolve = pendingLeave
+  pendingLeave = undefined
+  unsavedDialog.value?.close()
+  resolve?.(choice !== 'cancel')
+}
+
+function beforeUnload(event: BeforeUnloadEvent) {
+  if (!autosave.dirty() || (autosaveEnabled.value && autosave.save())) return
+  event.preventDefault()
+  event.returnValue = true
+}
 
 function closeMenu(menu: HTMLDetailsElement | undefined, restoreFocus = false) {
   if (!menu?.open) return
@@ -69,6 +119,7 @@ function projectDeleted(id: number) {
 async function openTool(tool: ProjectTool) {
   closeMenu(viewMenu.value, true)
   if (!workspace.projectId) return
+  if (tool !== workspace.tool && !await requestDraftLeave()) return
   if (!route.params.id) {
     const failure = await router.push(`/projects/${workspace.projectId}`)
     if (failure) return
@@ -84,11 +135,14 @@ const removeGuard = router.beforeEach((to) => {
     workspace.navigationNotice = 'Wait for the constraint save to finish before opening another project.'
     return false
   }
-  if (workspace.constraintsDirty && !window.confirm('Discard unsaved production constraint edits and open another project?')) {
-    return false
-  }
+  return requestDraftLeave()
 })
-onUnmounted(removeGuard)
+onMounted(() => window.addEventListener('beforeunload', beforeUnload))
+onUnmounted(() => {
+  removeGuard()
+  window.removeEventListener('beforeunload', beforeUnload)
+  pendingLeave?.(false)
+})
 </script>
 
 <template>
@@ -100,6 +154,7 @@ onUnmounted(removeGuard)
         <div class="menu-panel">
           <button type="button" @click="openNewProject">New project…</button>
           <RouterLink to="/" @click="closeMenu(fileMenu, true)">Project library</RouterLink>
+          <button type="button" @click="openSettings">App settings…</button>
         </div>
       </details>
       <details ref="viewMenu" name="desktop-menu" @focusout="closeMenuOnBlur" @keydown.esc.stop="closeMenu(viewMenu, true)">
@@ -127,7 +182,6 @@ onUnmounted(removeGuard)
           :created-projects="createdProjects"
           :active-project-id="workspace.projectId"
           :constraints-saving="workspace.constraintsSaving"
-          :constraints-dirty="workspace.constraintsDirty"
           @new-project="openNewProject"
           @updated="projectUpdated"
           @deleted="projectDeleted"
@@ -150,9 +204,31 @@ onUnmounted(removeGuard)
     </nav>
   </footer>
   <NewProjectDialog ref="newProjectDialog" @created="projectCreated" />
+  <dialog ref="settingsDialog" class="project-dialog" aria-labelledby="settings-title">
+    <h2 id="settings-title">App settings</h2>
+    <label class="autosave-option">
+      <input type="checkbox" :checked="autosaveEnabled" @change="updateAutosave" />
+      Autosave drafts
+    </label>
+    <p v-if="settingsError" role="alert">{{ settingsError }}</p>
+    <div class="dialog-actions">
+      <button type="button" @click="settingsDialog?.close()">Done</button>
+    </div>
+  </dialog>
+  <dialog ref="unsavedDialog" class="project-dialog" aria-labelledby="unsaved-title" @cancel.prevent="finishLeave('cancel')">
+    <h2 id="unsaved-title">Unsaved edits</h2>
+    <p>Save a recovery draft before leaving?</p>
+    <p v-if="draftSaveError" role="alert">Could not save the draft. Your edits are still open.</p>
+    <div class="dialog-actions">
+      <button type="button" class="quiet" autofocus @click="finishLeave('cancel')">Cancel</button>
+      <button type="button" class="quiet" @click="finishLeave('discard')">Discard</button>
+      <button type="button" @click="finishLeave('save')">Save</button>
+    </div>
+  </dialog>
 </template>
 
 <style scoped>
+.autosave-option input { width: auto; }
 .app-titlebar {
   position: sticky;
   top: 0;

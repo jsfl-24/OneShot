@@ -129,7 +129,9 @@ Recompute affected first visits and review existing plans after correction.
 
 ## Editing and regeneration
 
-Use **Save draft** to keep unfinished form edits in the current browser profile.
+Autosave keeps unfinished form edits in the current browser profile. Turn it
+off in **File → App settings** to save drafts manually. OneShot asks
+whether to save, discard, or cancel when an in-app transition would lose edits.
 OneShot restores a saved draft when you open its form again. Confirming
 constraints or applying an edit remains a separate action. If a shot changed,
 review the recovered text before discarding it. Drafts for unavailable shots

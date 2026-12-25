@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { inject, ref } from 'vue'
+import { requestDraftLeaveKey } from '../../app/draftAutosave'
 import { createProject, type Project } from '../../services/projects'
 import { uploadScreenplay } from '../../services/screenplays'
 import RecoveryDraftActions from './RecoveryDraftActions.vue'
@@ -15,6 +16,7 @@ const created = ref<Project>()
 const fileInput = ref<HTMLInputElement>()
 let returnFocus: HTMLElement | null = null
 const recovery = useRecoveryDraft(() => 'new-project', () => null, () => name.value, (value) => { name.value = value })
+const requestDraftLeave = inject(requestDraftLeaveKey, async () => true)
 
 function open(trigger: HTMLElement | null) {
   if (!dialog.value || dialog.value.open) return
@@ -29,6 +31,7 @@ function open(trigger: HTMLElement | null) {
 }
 
 function restoreFocus() {
+  recovery.deactivate()
   if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true })
   returnFocus = null
 }
@@ -45,6 +48,7 @@ async function submit() {
   try {
     created.value ??= await createProject(title)
     recovery.clear()
+    recovery.deactivate()
     if (file.value) {
       await uploadScreenplay(created.value.id, file.value, new AbortController().signal)
     }
@@ -66,10 +70,10 @@ function finish() {
   dialog.value?.close()
 }
 
-function cancel(event?: Event) {
-  if (saving.value || created.value) event?.preventDefault()
+async function cancel(event?: Event) {
+  event?.preventDefault()
   if (!saving.value && created.value) finish()
-  else if (!saving.value && !event) dialog.value?.close()
+  else if (!saving.value && (!recovery.dirty.value || await requestDraftLeave())) dialog.value?.close()
 }
 
 defineExpose({ open })

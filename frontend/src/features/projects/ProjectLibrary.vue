@@ -8,7 +8,6 @@ const props = defineProps<{
   createdProjects?: Project[]
   activeProjectId?: string
   constraintsSaving?: boolean
-  constraintsDirty?: boolean
 }>()
 const emit = defineEmits<{
   'new-project': [event: MouseEvent]
@@ -93,7 +92,7 @@ function openAction(
   if (menu) menu.open = false
   actions.value?.open(
     project, action, menu?.querySelector('summary') ?? null,
-    action === 'archive' && isCurrentProject(project) && props.constraintsDirty,
+    action === 'archive' && isCurrentProject(project),
   )
 }
 

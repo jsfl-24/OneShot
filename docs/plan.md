@@ -12,7 +12,8 @@ The production constraints inspector
 is available from the project header and blocked scenes. The persistent workspace
 shares scene selection between Screenplay and Shot Planning and preserves the
 open project when visiting the library. Milestone 3 adds manual local recovery
-for editable forms. Next is Milestone 4, autosave and application settings.
+for editable forms. Milestone 4 adds autosave and a preference in App
+settings. Next is Milestone 5, project settings and defaults.
 Keep Tauri integration and Windows packaging for the final release milestone.
 The startup loader remains open.
 The director verified the Vue workflow and approved retirement of the HTML

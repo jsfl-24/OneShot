@@ -8,6 +8,7 @@ import ProjectLibrary from '../src/features/projects/ProjectLibrary.vue'
 import ProjectView from '../src/features/projects/ProjectView.vue'
 
 afterEach(() => {
+  localStorage.clear()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -22,7 +23,7 @@ test('shares scenes across tools and resumes a project from the library', async 
   })
   await router.push('/projects/8')
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-  const confirmDiscard = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  localStorage.setItem('oneshot:autosave', 'off')
   const projects = [{ id: 8, name: 'Project A' }, { id: 9, name: 'Project B' }]
   const scenes = [21, 22].map((number) => ({
     id: number, scene_number: number, heading: `INT. STUDIO ${number}`, raw_text: `Script for scene ${number}`,
@@ -72,8 +73,14 @@ test('shares scenes across tools and resumes a project from the library', async 
     await wrapper.get('#lens-list').setValue('50 mm')
     await router.push('/')
     await flushPromises()
-    await router.push('/projects/9')
-    expect(confirmDiscard).toHaveBeenCalledOnce()
+    const dialog = wrapper.get<HTMLDialogElement>('dialog[aria-labelledby="unsaved-title"]')
+    dialog.element.showModal = () => { dialog.element.open = true }
+    dialog.element.close = () => { dialog.element.open = false }
+    const switching = router.push('/projects/9')
+    await flushPromises()
+    expect(dialog.element.open).toBe(true)
+    await dialog.get('button').trigger('click')
+    await switching
     expect(router.currentRoute.value.path).toBe('/')
     await router.push('/projects/8')
     await flushPromises()

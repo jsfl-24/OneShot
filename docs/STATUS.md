@@ -1,14 +1,27 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-23
-> Current phase: **Phase 8.1 Milestone 3 draft recovery**
-> Next is [Milestone 4 autosave and application settings](plan.md#next-session). Phase 7 and export design remain deferred.
+> Current phase: **Phase 8.1 Milestone 4 autosave**
+> Next is [Milestone 5 project settings and defaults](plan.md#next-session). Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Phase 8.1 Milestone 4
+
+- Autosave defaults on. Change it under File → App settings.
+  Edited forms save to local recovery storage. Explicit confirmation and
+  applying shot edits still use their existing buttons.
+- With autosave off, in-app transitions that would drop edits offer Save,
+  Discard, and Cancel. Save stores a recovery draft. Discard returns the form
+  to its last saved draft or its original values. Browser tab close uses the
+  browser's built-in warning. Native quit handling belongs to Tauri integration.
+- Verification passed 34 Vue tests, 285 backend tests with two existing
+  deprecation warnings, Vue type checking and production build, Ruff, and
+  `git diff --check`. Native Tauri and live inference were outside this check.
 
 ## Phase 8.1 Milestone 3
 

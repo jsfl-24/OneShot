@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { nextTick, onActivated, onDeactivated, provide, ref, watch } from 'vue'
+import { inject, nextTick, onActivated, onDeactivated, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, RouterLink } from 'vue-router'
+import { requestDraftLeaveKey } from '../../app/draftAutosave'
 import { useWorkspace } from '../../app/workspace'
 import { getProject, type Project } from '../../services/projects'
 import ProjectScreenplays from './ProjectScreenplays.vue'
@@ -9,6 +10,7 @@ import { recoveryProjectScope } from './useRecoveryDraft'
 
 const props = defineProps<{ id: string; nameOverride?: string }>()
 const workspace = useWorkspace()
+const requestDraftLeave = inject(requestDraftLeaveKey, async () => true)
 const project = ref<Project>()
 provide(recoveryProjectScope, () => `workspace:${project.value?.id}:${project.value?.created_at ?? ''}:`)
 const archivedProject = ref<Project>()
@@ -23,6 +25,10 @@ let inspectorUsed = false
 let projectScroll = 0
 let projectFocus: HTMLElement | null = null
 const main = ref<HTMLElement>()
+
+async function navigateHistory(direction: 'back' | 'forward') {
+  if (await requestDraftLeave()) workspace[direction]()
+}
 
 function rememberProjectPosition() {
   projectScroll = window.scrollY
@@ -105,8 +111,8 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
 <template>
   <main ref="main" class="page project-page" :class="{ 'with-inspector': inspectorOpen }">
     <div class="history-controls" role="group" aria-label="Workspace history">
-      <button type="button" :disabled="!workspace.canGoBack" @click="workspace.back()">Back</button>
-      <button type="button" :disabled="!workspace.canGoForward" @click="workspace.forward()">Forward</button>
+      <button type="button" :disabled="!workspace.canGoBack" @click="navigateHistory('back')">Back</button>
+      <button type="button" :disabled="!workspace.canGoForward" @click="navigateHistory('forward')">Forward</button>
     </div>
     <template v-if="project">
       <header class="project-header">

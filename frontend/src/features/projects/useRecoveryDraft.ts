@@ -1,10 +1,11 @@
-import { computed, hasInjectionContext, inject, ref, shallowRef, type InjectionKey } from 'vue'
+import { computed, getCurrentScope, hasInjectionContext, inject, onScopeDispose, ref, shallowRef, watch, type InjectionKey } from 'vue'
+import { draftAutosaveKey } from '../../app/draftAutosave'
 
 const namespace = 'oneshot:recovery:v1:'
 export const recoveryProjectScope: InjectionKey<() => string> = Symbol('recoveryProjectScope')
 
 export function useRecoveryKey() {
-  const scope = hasInjectionContext() ? inject(recoveryProjectScope) : undefined
+  const scope = hasInjectionContext() ? inject(recoveryProjectScope, undefined) : undefined
   return (key: string) => (scope?.() ?? '') + key
 }
 type Draft = { baseline: string; value: unknown }
@@ -57,7 +58,12 @@ export function useRecoveryDraft<T>(
     JSON.stringify(capture()) === JSON.stringify(entry.value.value))
   const recovered = ref(false)
   const error = ref('')
-  let original: T
+  const original = ref('')
+  const activeKey = ref('')
+  const snapshot = computed(() => JSON.stringify(capture()))
+  const dirty = computed(() => activeKey.value === key() && !stale.value
+    && snapshot.value !== (entry.value ? JSON.stringify(entry.value.value) : original.value))
+  const autosave = hasInjectionContext() ? inject(draftAutosaveKey, undefined) : undefined
 
   function fingerprint() {
     return JSON.stringify(baseline() ?? null)
@@ -68,7 +74,8 @@ export function useRecoveryDraft<T>(
     recovered.value = false
     error.value = ''
     try {
-      original = JSON.parse(JSON.stringify(capture())) as T
+      original.value = snapshot.value
+      activeKey.value = key()
       entry.value = read(key())
       if (entry.value && !stale.value) {
         restore(structuredClone(entry.value.value) as T)
@@ -80,15 +87,17 @@ export function useRecoveryDraft<T>(
   }
 
   function save() {
-    if (stale.value) return
+    if (stale.value || activeKey.value !== key()) return false
     try {
       const draft = JSON.stringify({ baseline: fingerprint(), value: capture() })
       localStorage.setItem(namespace + key(), draft)
       entry.value = JSON.parse(draft) as Draft
       recovered.value = false
       error.value = ''
+      return true
     } catch {
       error.value = 'Could not save the recovery draft. Your edits are still open.'
+      return false
     }
   }
 
@@ -99,6 +108,7 @@ export function useRecoveryDraft<T>(
         entry.value = null
         recovered.value = false
         error.value = ''
+        original.value = snapshot.value
       }
       return true
     } catch {
@@ -115,8 +125,32 @@ export function useRecoveryDraft<T>(
   }
 
   function discard() {
-    if (clear()) restore(structuredClone(original))
+    const initial = original.value
+    if (clear()) {
+      restore(JSON.parse(initial) as T)
+      original.value = snapshot.value
+    }
   }
 
-  return { saved, stale, matchesSaved, recovered, error, load, save, clear, restoreStale, discard }
+  function deactivate() {
+    activeKey.value = ''
+  }
+
+  if (autosave) {
+    const unregister = autosave.register({
+      dirty: () => dirty.value,
+      save,
+      discard: () => {
+        const value = entry.value ? structuredClone(entry.value.value) : JSON.parse(original.value)
+        restore(value as T)
+        error.value = ''
+      },
+    })
+    if (getCurrentScope()) onScopeDispose(unregister)
+    watch([autosave.enabled, snapshot, activeKey], ([enabled]) => {
+      if (enabled && dirty.value) save()
+    })
+  }
+
+  return { saved, stale, dirty, matchesSaved, recovered, error, load, save, clear, restoreStale, discard, deactivate }
 }

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest'
-import { ref } from 'vue'
+import { defineComponent, nextTick, ref } from 'vue'
+import { mount } from '@vue/test-utils'
+import { createDraftAutosave, draftAutosaveKey } from '../src/app/draftAutosave'
 import { listRecoveryDrafts, useRecoveryDraft } from '../src/features/projects/useRecoveryDraft'
 
 afterEach(() => {
@@ -66,4 +68,34 @@ test('editing a recovered object marks it unsaved without altering the stored co
   form.value.notes.location = 'New edits'
   expect(draft.matchesSaved.value).toBe(false)
   expect(listRecoveryDrafts('constraints:1')[0].value).toEqual({ notes: { location: 'First pass' } })
+})
+
+test('autosave persists only recovery edits and off allows save or discard on leave', async () => {
+  const autosave = createDraftAutosave()
+  const form = ref('Original')
+  const wrapper = mount(defineComponent({
+    setup() {
+      const recovery = useRecoveryDraft(() => 'test:1', () => 'Confirmed', () => form.value, (value) => { form.value = value })
+      recovery.load()
+      return () => null
+    },
+  }), { global: { provide: { [draftAutosaveKey]: autosave } } })
+  try {
+    form.value = 'Autosaved'
+    await nextTick()
+    expect(listRecoveryDrafts('test:')).toEqual([{ key: 'test:1', value: 'Autosaved' }])
+    autosave.setEnabled(false)
+    expect(createDraftAutosave().enabled.value).toBe(false)
+    form.value = 'Unsaved'
+    await nextTick()
+    expect(autosave.dirty()).toBe(true)
+    autosave.discard()
+    expect(form.value).toBe('Autosaved')
+    form.value = 'Manually saved'
+    expect(autosave.save()).toBe(true)
+    expect(autosave.dirty()).toBe(false)
+    expect(listRecoveryDrafts('test:')[0].value).toBe('Manually saved')
+  } finally {
+    wrapper.unmount()
+  }
 })

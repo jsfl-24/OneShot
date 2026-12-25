@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { requestDraftLeaveKey } from '../../app/draftAutosave'
 import { useWorkspace, type ProjectTool } from '../../app/workspace'
 import SceneShots from './SceneShots.vue'
 import SceneLocationForm from './SceneLocationForm.vue'
@@ -16,6 +17,7 @@ const emit = defineEmits<{ 'open-constraints': [event: MouseEvent] }>()
 const lifetime = new AbortController()
 onUnmounted(() => lifetime.abort())
 const workspace = useWorkspace()
+const requestDraftLeave = inject(requestDraftLeaveKey, async () => true)
 const { screenplayId: selectedId, sceneId, tool } = storeToRefs(workspace)
 
 const screenplays = ref<Screenplay[]>([])
@@ -125,6 +127,17 @@ function selectFile() {
   uploadError.value = ''
 }
 
+async function selectScreenplay(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const id = Number(select.value)
+  select.value = String(selectedId.value)
+  if (id !== selectedId.value && await requestDraftLeave()) selectedId.value = id
+}
+
+async function selectScene(id: number) {
+  if (id !== sceneId.value && await requestDraftLeave()) sceneId.value = id
+}
+
 async function upload() {
   if (!file.value || uploading.value || analyzing.value || batchRegenerating.value || shotBusyIds.value.size) return
   if (!/\.(pdf|docx|txt)$/i.test(file.value.name)) {
@@ -134,6 +147,7 @@ async function upload() {
   uploading.value = true
   uploadError.value = ''
   try {
+    if (!await requestDraftLeave()) return
     const screenplay = await uploadScreenplay(props.projectId, file.value, lifetime.signal)
     if (lifetime.signal.aborted) return
     screenplays.value.push(screenplay)
@@ -235,7 +249,7 @@ onMounted(loadScreenplays)
       <p v-if="!screenplays.length">No screenplays in this project yet.</p>
       <div v-else class="screenplay-select">
         <label for="selected-screenplay">View scenes from</label>
-        <select id="selected-screenplay" v-model="selectedId" :disabled="analyzing || uploading || batchRegenerating || !!shotBusyIds.size">
+        <select id="selected-screenplay" :value="selectedId" :disabled="analyzing || uploading || batchRegenerating || !!shotBusyIds.size" @change="selectScreenplay">
           <option v-for="screenplay in screenplays" :key="screenplay.id" :value="screenplay.id">
             {{ screenplay.filename }}
           </option>
@@ -288,7 +302,7 @@ onMounted(loadScreenplays)
           <button
             type="button"
             :aria-current="scene.id === sceneId ? 'true' : undefined"
-            @click="sceneId = scene.id"
+            @click="selectScene(scene.id)"
           >
             {{ scene.heading }}
           </button>

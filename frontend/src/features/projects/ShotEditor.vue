@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, inject, onMounted, reactive, ref } from 'vue'
+import { requestDraftLeaveKey } from '../../app/draftAutosave'
 import { cameraMovements } from '../../services/constraints'
 import { cameraAngles, shotTypes, type Shot, type ShotFields } from '../../services/shots'
 import RecoveryDraftActions from './RecoveryDraftActions.vue'
@@ -8,6 +9,7 @@ import { useRecoveryDraft } from './useRecoveryDraft'
 const props = defineProps<{ sceneId: number; shot: Shot; busy: boolean; error: string }>()
 const emit = defineEmits<{ save: [changes: Partial<ShotFields>, clearDraft: () => void]; dismiss: [] }>()
 const dialog = ref<HTMLDialogElement>()
+const requestDraftLeave = inject(requestDraftLeaveKey, async () => true)
 const source = props.shot
 const form = reactive({
   is_establishing: source.is_establishing ?? null,
@@ -56,9 +58,9 @@ function save() {
   }
 }
 
-function dismiss(event?: Event) {
+async function dismiss(event?: Event) {
   event?.preventDefault()
-  if (!props.busy) emit('dismiss')
+  if (!props.busy && (!recovery.dirty.value || await requestDraftLeave())) emit('dismiss')
 }
 
 onMounted(() => {

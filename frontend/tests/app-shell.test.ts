@@ -2,13 +2,66 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, expect, test, vi } from 'vitest'
+import { defineComponent, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import App from '../src/app/App.vue'
+import { useWorkspace } from '../src/app/workspace'
 import ProjectLibrary from '../src/features/projects/ProjectLibrary.vue'
+import { useRecoveryDraft } from '../src/features/projects/useRecoveryDraft'
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  localStorage.clear()
+})
+
+test('autosave setting controls the recovery prompt when switching projects', async () => {
+  const project = defineComponent({
+    props: { id: { type: String, required: true } },
+    setup(props) {
+      useWorkspace().openProject(props.id)
+      const value = ref('')
+      const draft = useRecoveryDraft(() => `test:${props.id}`, () => null, () => value.value, (text) => { value.value = text })
+      draft.load()
+      return { value }
+    },
+    template: '<input aria-label="Edit" v-model="value">',
+  })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/projects/:id', component: project, props: true }],
+  })
+  await router.push('/projects/1')
+  const wrapper = mount(App, { attachTo: document.body, global: { plugins: [router, createPinia()] } })
+  try {
+    for (const dlg of wrapper.findAll<HTMLDialogElement>('dialog')) {
+      dlg.element.showModal = () => { dlg.element.open = true }
+      dlg.element.close = () => { dlg.element.open = false }
+    }
+    await wrapper.get('.menu-panel button:last-child').trigger('click')
+    const toggle = wrapper.get<HTMLInputElement>('[aria-labelledby="settings-title"] input')
+    expect(toggle.element.checked).toBe(true)
+    await toggle.setValue(false)
+    await wrapper.get('[aria-labelledby="settings-title"] button').trigger('click')
+    await wrapper.get('[aria-label="Edit"]').setValue('Saved for later')
+
+    const prompt = wrapper.get<HTMLDialogElement>('[aria-labelledby="unsaved-title"]')
+    const canceled = router.push('/projects/2')
+    await flushPromises()
+    expect(prompt.element.open).toBe(true)
+    await prompt.get('button:first-child').trigger('click')
+    await canceled
+    expect(router.currentRoute.value.path).toBe('/projects/1')
+
+    const saved = router.push('/projects/2')
+    await flushPromises()
+    await prompt.get('button:last-child').trigger('click')
+    await saved
+    expect(router.currentRoute.value.path).toBe('/projects/2')
+    expect(localStorage.getItem('oneshot:recovery:v1:test:1')).toContain('Saved for later')
+  } finally {
+    wrapper.unmount()
+  }
 })
 
 test('creates a project with a screenplay and opens it in the same window', async () => {

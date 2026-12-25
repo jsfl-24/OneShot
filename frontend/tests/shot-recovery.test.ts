@@ -2,6 +2,7 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
 import { nextTick } from 'vue'
+import { requestDraftLeaveKey } from '../src/app/draftAutosave'
 import ShotEditor from '../src/features/projects/ShotEditor.vue'
 import type { Shot } from '../src/services/shots'
 
@@ -55,4 +56,25 @@ test('recovers an approved shot edit locally and blocks it when the saved shot c
   await changed.get('form').trigger('submit')
   expect(changed.emitted('save')).toBeUndefined()
   changed.unmount()
+})
+
+test('keeps unfinished shot edits open when the leave prompt is canceled', async () => {
+  HTMLDialogElement.prototype.showModal = vi.fn()
+  const requestLeave = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  const editor = mount(ShotEditor, {
+    props: { sceneId: 9, shot, busy: false, error: '' },
+    global: { provide: { [requestDraftLeaveKey]: requestLeave } },
+  })
+  try {
+    await editor.get('textarea').setValue('Unfinished view.')
+    const cancel = () => editor.get('.dialog-actions button.quiet').trigger('click')
+    await cancel()
+    expect(editor.emitted('dismiss')).toBeUndefined()
+    expect(editor.get('textarea').element.value).toBe('Unfinished view.')
+    await cancel()
+    expect(editor.emitted('dismiss')).toHaveLength(1)
+    expect(editor.emitted('save')).toBeUndefined()
+  } finally {
+    editor.unmount()
+  }
 })
