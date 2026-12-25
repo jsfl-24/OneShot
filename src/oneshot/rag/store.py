@@ -167,6 +167,15 @@ class QdrantStore:
         """Return the exact number of points in the collection."""
         return self._client.count(collection_name=self.collection, exact=True).count
 
+    def indexed_points(self, dimension: int) -> int:
+        """Inspect an existing index without creating or rebuilding it."""
+        info = self._get_collection_info()
+        if info is None:
+            return 0
+        if getattr(info.config.params.vectors, "size", None) != dimension:
+            raise CollectionMismatchError("The knowledge index uses a different vector dimension.")
+        return info.points_count if info.points_count is not None else self.count()
+
     def search(
         self,
         vector: list[float],
@@ -269,6 +278,7 @@ def open_store(
     path: Path | None = None,
     url: str | None = None,
     collection: str | None = None,
+    timeout: int | None = None,
 ) -> QdrantStore:
     """Open the knowledge store configured by settings (unless overridden)."""
     resolved_mode = (mode if mode is not None else settings.RAG_QDRANT_MODE).strip().lower()
@@ -296,7 +306,8 @@ def open_store(
     if resolved_mode == "http":
         resolved_url = url if url is not None else settings.RAG_QDRANT_URL
         try:
-            client = QdrantClient(url=resolved_url)
+            options = {"timeout": timeout} if timeout is not None else {}
+            client = QdrantClient(url=resolved_url, **options)
         except Exception as exc:
             raise VectorStoreError(
                 f"Could not connect to the Qdrant server at '{resolved_url}': {exc}"

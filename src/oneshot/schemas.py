@@ -4,6 +4,17 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
 
+
+class ServiceDiagnostic(BaseModel):
+    id: str
+    label: str
+    status: Literal["ready", "unavailable"]
+    detail: str
+
+
+class DiagnosticsResponse(BaseModel):
+    services: list[ServiceDiagnostic]
+
 # --- Enums ---
 
 class ShotType(str, Enum):

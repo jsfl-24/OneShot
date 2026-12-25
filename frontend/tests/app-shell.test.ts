@@ -83,6 +83,32 @@ test('autosave setting controls the recovery prompt when switching projects', as
   }
 })
 
+test('opens the offline demo from the startup status and returns to live mode', async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/', component: { template: '<main>Live project library</main>' } }],
+  })
+  await router.push('/')
+  const request = vi.fn().mockRejectedValue(new TypeError('Offline'))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(App, { global: { plugins: [router, createPinia()] } })
+  try {
+    await flushPromises()
+    expect(wrapper.text()).toContain('Some local services need attention.')
+    await wrapper.get('.startup-status').findAll('button')[1].trigger('click')
+    await flushPromises()
+    expect(wrapper.get('main').text()).toContain('Read-only sample project')
+    expect(wrapper.text()).not.toContain('Live project library')
+    expect(request).toHaveBeenCalledTimes(1)
+    await wrapper.get('main button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('main').text()).toContain('Live project library')
+    expect(request).toHaveBeenCalledTimes(2)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('creates a project with a screenplay and opens it in the same window', async () => {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -96,12 +122,17 @@ test('creates a project with a screenplay and opens it in the same window', asyn
     .mockResolvedValueOnce(Response.json([]))
     .mockResolvedValueOnce(Response.json({ id: 12, name: 'Night Shoot' }))
     .mockResolvedValueOnce(Response.json({ id: 4, filename: 'script.txt' }))
-  vi.stubGlobal('fetch', request)
+  vi.stubGlobal('fetch', (url: string, options?: RequestInit) => {
+    if (url === '/api/health') return Promise.resolve(Response.json({ status: 'ok' }))
+    if (url === '/api/diagnostics') return Promise.resolve(Response.json({ services: [] }))
+    return request(url, options)
+  })
 
   const wrapper = mount(App, { attachTo: document.body, global: { plugins: [router, createPinia()] } })
   try {
     await flushPromises()
-    const dialog = wrapper.get<HTMLDialogElement>('dialog').element
+    const projectDialog = wrapper.get<HTMLDialogElement>('dialog[aria-labelledby="new-project-title"]')
+    const dialog = projectDialog.element
     dialog.showModal = () => {
       dialog.open = true
       dialog.querySelector('input')?.focus()
@@ -113,7 +144,7 @@ test('creates a project with a screenplay and opens it in the same window', asyn
     const fileMenu = wrapper.get<HTMLDetailsElement>('.app-menu details')
     fileMenu.element.open = true
     await fileMenu.get('button').trigger('click')
-    expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(true)
+    expect(projectDialog.element.open).toBe(true)
     expect(document.activeElement).toBe(wrapper.get('#project-name').element)
     expect(fileMenu.element.open).toBe(false)
 
@@ -122,13 +153,13 @@ test('creates a project with a screenplay and opens it in the same window', asyn
     const input = wrapper.get<HTMLInputElement>('#new-project-screenplay')
     Object.defineProperty(input.element, 'files', { value: [file] })
     await input.trigger('change')
-    await wrapper.get('dialog form').trigger('submit')
+    await projectDialog.get('form').trigger('submit')
     await flushPromises()
 
     expect(request.mock.calls[1][1].method).toBe('POST')
     expect(request.mock.calls[2][0]).toBe('/api/screenplays/projects/12/upload')
     expect(request.mock.calls[2][1].body.get('file').name).toBe('script.txt')
-    expect(wrapper.get<HTMLDialogElement>('dialog').element.open).toBe(false)
+    expect(projectDialog.element.open).toBe(false)
     expect(document.activeElement).toBe(fileMenu.get('summary').element)
     expect(router.currentRoute.value.path).toBe('/projects/12')
   } finally {

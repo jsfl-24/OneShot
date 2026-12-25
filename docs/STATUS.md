@@ -1,14 +1,29 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-23
-> Current phase: **Phase 8.1 Milestone 6 application commands**
-> Next is [Milestone 7 startup, service diagnostics, and demo mode](plan.md#next-session). Phase 7 and export design remain deferred.
+> Current phase: **Phase 8.1 Milestone 7 startup and offline demo**
+> Next is [Milestone 8 screenplay tools](plan.md#next-session). Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Phase 8.1 Milestone 7
+
+- Launch checks the local API and reports separate statuses for LiteRT LLM,
+  EmbeddingGemma, and the cinematic knowledge index. Help → Service diagnostics
+  shows results and runs checks again on request.
+- The checks use model metadata, a fixed-text embedding, and a read of the
+  existing Qdrant index. No screenplay text is used in the probes.
+- Help → Open offline demo opens an isolated, read-only example screenplay and
+  shot list. The demo needs no live API, model service, or project database.
+- Verification passed 38 Vue tests, 288 backend tests with two existing
+  deprecation warnings, Vue type checking and production build, Ruff, and
+  `git diff --check`. The live LiteRT model check passed. EmbeddingGemma returned
+  768 values on a direct request, but the Python diagnostic probe timed out.
+  Qdrant checks used temporary data. The running FastAPI service was not restarted.
 
 ## Phase 8.1 Milestone 6
 

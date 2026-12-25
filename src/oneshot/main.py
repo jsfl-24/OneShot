@@ -7,7 +7,16 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from oneshot.api import constraints, export, projects, providers, scenes, screenplays, shots
+from oneshot.api import (
+    constraints,
+    diagnostics,
+    export,
+    projects,
+    providers,
+    scenes,
+    screenplays,
+    shots,
+)
 from oneshot.config import settings
 from oneshot.db import init_db
 from oneshot.rag.ingest import seed_knowledge_if_needed
@@ -67,6 +76,7 @@ app.include_router(shots.router)
 app.include_router(constraints.router)
 app.include_router(export.router)
 app.include_router(providers.router)
+app.include_router(diagnostics.router)
 
 
 @app.get("/health")

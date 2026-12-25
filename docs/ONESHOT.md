@@ -36,6 +36,11 @@ recovery drafts. On macOS, use Command in place of Ctrl. Help lists the
 shortcuts. A browser can reserve some shortcuts, so the same actions are
 available through the menus.
 
+OneShot checks local services at launch. Open **Help → Service diagnostics**
+for service status and **Retry checks**. Use **Help → Open offline demo**
+to browse a sample screenplay and shot list without the API. **Exit demo**
+returns to the live workspace.
+
 The [Python backend](../src/oneshot/) owns data and business rules. Thin FastAPI
 routes in [api](../src/oneshot/api/) call [services](../src/oneshot/services/).
 [Parsers](../src/oneshot/parsers/) extract documents. Pydantic

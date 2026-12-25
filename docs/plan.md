@@ -15,8 +15,9 @@ open project when visiting the library. Milestone 3 adds manual local recovery
 for editable forms. Milestone 4 adds autosave and a preference in App
 settings. Milestone 5 adds Project Settings for project details and access
 to production defaults. Milestone 6 adds application menus, shortcuts, and
-command search. Next is Milestone 7, startup, service diagnostics, and demo
-mode. Keep the startup screen tied to real readiness.
+command search. Milestone 7 checks local service readiness at launch, offers
+diagnostics and retry, and includes an isolated offline demo. Next is
+Milestone 8, screenplay search, filtering, navigation, and scene order.
 Keep Tauri integration and Windows packaging for the final release milestone.
 The startup loader remains open.
 The director verified the Vue workflow and approved retirement of the HTML
@@ -48,10 +49,10 @@ Use one Vue codebase for browser development and the desktop window.
 1. [ ] **Launch.** Scaffold Vue 3, TypeScript, Vite and pnpm with Vue Router
    and Pinia. Open the same shell in Tauri 2. Document Windows prerequisites,
    browser and desktop dev commands, type checks, tests and build commands.
-2. [ ] **Startup.** Show a placeholder OneShot mark and a film-leader loader
-   tied to real startup progress. Check `GET /health` on a separately started
-   FastAPI instance. Provide retry and an explicitly labelled demo mode using
-   isolated fixtures. Never silently switch data sources or imply AI readiness.
+2. [x] **Startup checks.** Check the local FastAPI instance and its services.
+   Show a status message while checks run, offer diagnostics and retry, and
+   open the clearly labeled demo only on request. The film-leader animation
+   remains open for visual polish.
 3. [ ] **Project manager.** Open on a Resolve-inspired project library. Support
    empty, loading and error states. Use `GET/POST /projects` and
    `GET/DELETE /projects/{id}`. Open a project, return to the library and

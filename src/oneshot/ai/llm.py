@@ -10,12 +10,46 @@ module the single integration point for model serving (spec §4, §9). Never cal
 providers directly from routes or services.
 """
 
+import math
+
 # pyrefly: ignore [missing-import]
 import httpx
 
 from oneshot.config import settings
 
 _CONNECT_TIMEOUT = 10.0
+
+
+async def check_llm() -> str:
+    """Check that the configured model is loaded without running generation."""
+    async with httpx.AsyncClient(timeout=3, trust_env=False) as client:
+        response = await client.get(f"{settings.LITERT_LLM_URL.rstrip('/')}/v1/models")
+        response.raise_for_status()
+    if response.json().get("model") != settings.LITERT_LLM_MODEL:
+        raise ValueError("Unexpected LiteRT model")
+    return f"{settings.LITERT_LLM_MODEL} is loaded."
+
+
+async def check_embeddings() -> str:
+    """Check inference with fixed text. The models endpoint only reports configuration."""
+    async with httpx.AsyncClient(timeout=httpx.Timeout(10, connect=3), trust_env=False) as client:
+        response = await client.post(
+            f"{settings.LITERT_EMBEDDING_URL.rstrip('/')}/v1/embeddings",
+            json={"input": "OneShot readiness check", "normalize": False},
+        )
+        response.raise_for_status()
+    data = response.json()
+    vector = data["embedding"]
+    dimension = settings.EMBEDDING_DIMENSION
+    if (
+        data.get("model") != settings.LITERT_EMBEDDING_MODEL
+        or data.get("dimension") != dimension
+        or len(vector) != dimension
+        or not all(isinstance(value, (int, float)) and math.isfinite(value) for value in vector)
+        or not any(vector)
+    ):
+        raise ValueError("Unexpected EmbeddingGemma model or embedding")
+    return f"{settings.LITERT_EMBEDDING_MODEL} returned a {dimension}-dimension embedding."
 
 
 def _inference_timeout() -> httpx.Timeout:

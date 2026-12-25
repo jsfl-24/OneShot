@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, provide, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import NewProjectDialog from '../features/projects/NewProjectDialog.vue'
+import DemoWorkspace from '../features/demo/DemoWorkspace.vue'
+import ServiceDiagnostics from '../features/diagnostics/ServiceDiagnostics.vue'
 import type { Project } from '../services/projects'
 import { useWorkspace, type ProjectTool } from './workspace'
 import { createDraftAutosave, draftAutosaveKey, requestDraftLeaveKey } from './draftAutosave'
@@ -17,6 +19,8 @@ const helpMenu = ref<HTMLDetailsElement>()
 const commandDialog = ref<HTMLDialogElement>()
 const helpDialog = ref<HTMLDialogElement>()
 const about = ref(false)
+const demoMode = ref(false)
+const diagnostics = ref<InstanceType<typeof ServiceDiagnostics>>()
 const commandQuery = ref('')
 const commandNotice = ref('')
 const newProjectDialog = ref<InstanceType<typeof NewProjectDialog>>()
@@ -145,6 +149,22 @@ function showHelp(showAbout = false) {
   helpDialog.value?.showModal()
 }
 
+async function openDemo() {
+  if (workspace.constraintsSaving) {
+    workspace.navigationNotice = 'Wait for the constraint save to finish before opening the demo.'
+    return
+  }
+  if (!await requestDraftLeave()) return
+  workspace.navigationNotice = ''
+  demoMode.value = true
+}
+
+async function exitDemo() {
+  demoMode.value = false
+  await nextTick()
+  helpMenu.value?.querySelector('summary')?.focus()
+}
+
 type Command = { label: string; icon: string; key?: string; run: () => unknown; disabled?: () => boolean }
 const commands: Record<'File' | 'Edit' | 'View' | 'Help', Command[]> = {
   File: [
@@ -158,6 +178,8 @@ const commands: Record<'File' | 'Edit' | 'View' | 'Help', Command[]> = {
     { label: 'Shot Planning', icon: '▣', run: () => openTool('shots'), disabled: () => !workspace.projectId },
   ],
   Help: [
+    { label: 'Service diagnostics', icon: 'ⓘ', run: () => diagnostics.value?.open() },
+    { label: 'Open offline demo', icon: '▷', run: openDemo },
     { label: 'Keyboard shortcuts', icon: '⌨', run: () => showHelp() },
     { label: 'About OneShot', icon: 'ⓘ', run: () => showHelp(true) },
   ],
@@ -193,7 +215,7 @@ function runFirstMatch() {
 }
 
 function onShortcut(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey
+  if (demoMode.value || event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey
     || !(event.ctrlKey || event.metaKey)) return
   const key = event.key.toLowerCase()
   const command = shortcutCommands.find((item) => item.key === key)
@@ -234,6 +256,8 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <DemoWorkspace v-if="demoMode" @exit="exitDemo" />
+  <template v-else>
   <header class="app-titlebar">
     <span class="app-name">OneShot</span>
     <nav class="app-menu" aria-label="Application menu">
@@ -265,6 +289,7 @@ onUnmounted(() => {
       </details>
     </nav>
   </header>
+  <ServiceDiagnostics ref="diagnostics" @demo="openDemo" />
   <p v-if="workspace.navigationNotice" class="page" role="status">{{ workspace.navigationNotice }}</p>
   <p v-if="commandNotice" class="page" role="status">{{ commandNotice }}</p>
   <div class="app-content">
@@ -351,6 +376,7 @@ onUnmounted(() => {
     </dl>
     <button type="button" class="quiet" @click="helpDialog?.close()">Close</button>
   </dialog>
+  </template>
 </template>
 
 <style scoped>
