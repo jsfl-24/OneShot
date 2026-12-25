@@ -15,6 +15,7 @@ const recoveryKey = useRecoveryKey()
 
 const props = defineProps<{
   sceneId: number
+  sceneCharacters?: string[]
   constraintsReady: boolean
   inspectorOpen?: boolean
   constraintRevision?: number
@@ -56,6 +57,28 @@ const visibleShots = computed(() => shots.value.filter((shot) =>
   shotFilter.value === 'all'
     || (shotFilter.value === 'approved' ? shot.status === 'approved' : shot.status !== 'approved')))
 const opener = computed(() => shots.value[0])
+const coverageGaps = computed(() => {
+  const gaps: string[] = []
+  if (!shots.value.length) gaps.push('No shots planned.')
+  if (props.locationUnresolved) gaps.push('Confirm the scene location to check establishing coverage.')
+  else if (props.requiresEstablishing) {
+    if (!opener.value?.is_establishing || !shotCanEstablish(opener.value)) {
+      gaps.push('A Wide or Extreme Wide establishing shot is needed at the start.')
+    } else if (opener.value.status !== 'approved') {
+      gaps.push('The establishing shot still needs approval.')
+    }
+  }
+
+  const normalize = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
+  const covered = new Set(shots.value.flatMap((shot) => (shot.characters ?? []).map(normalize)))
+  const missing = new Map<string, string>()
+  for (const name of props.sceneCharacters ?? []) {
+    const key = normalize(name)
+    if (key && !covered.has(key) && !missing.has(key)) missing.set(key, name.trim())
+  }
+  if (missing.size) gaps.push(`Not listed on any shot: ${[...missing.values()].join(', ')}.`)
+  return gaps
+})
 const discardedDrafts = ref<string[]>([])
 const missingShotDrafts = computed(() => {
   if (loading.value || loadFailed.value || editorOpen.value) return []
@@ -307,6 +330,13 @@ onMounted(load)
 <template>
   <section class="shots" :aria-labelledby="`shots-heading-${sceneId}`">
     <h3 :id="`shots-heading-${sceneId}`">Shots</h3>
+    <section v-if="!loading && !loadFailed" class="shot-coverage" :aria-labelledby="`coverage-heading-${sceneId}`">
+      <h4 :id="`coverage-heading-${sceneId}`">Coverage</h4>
+      <ul v-if="coverageGaps.length">
+        <li v-for="gap in coverageGaps" :key="gap">{{ gap }}</li>
+      </ul>
+      <p v-else>No gaps in shot presence, opening, or character tags.</p>
+    </section>
     <p v-if="loading" role="status">Checking saved shots…</p>
     <div v-else-if="loadFailed">
       <p role="alert">Couldn’t check the saved shots.</p>
@@ -420,6 +450,8 @@ onMounted(load)
 .shot-list h4, .shot-list p { margin-block: 0 8px; }
 .shot-list h4 span { font-weight: 400; margin-inline-start: 8px; }
 .shot-tools { margin-block: 12px; }
+.shot-coverage { border-inline-start: 2px solid var(--shell-line); padding-inline-start: 10px; margin-block: 12px; }
+.shot-coverage h4, .shot-coverage ul, .shot-coverage p { margin-block: 0 4px; }
 .shot-filter { display: flex; align-items: center; gap: 8px; margin-block: 12px; }
 .shot-filter select { font: inherit; padding: 6px 8px; border: 1px solid var(--shell-line); border-radius: 8px; background: var(--shell-surface); color: var(--text); }
 .shot-actions, .delete-confirm { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 8px; }

@@ -16,11 +16,12 @@ for editable forms. Milestone 4 adds autosave and a preference in App
 settings. Milestone 5 adds Project Settings for project details and access
 to production defaults. Milestone 6 adds application menus, shortcuts, and
 command search. Milestone 7 checks local service readiness at launch, offers
-diagnostics and retry, and includes an isolated offline demo. Next is
+diagnostics and retry, and includes an isolated offline demo.
 Milestone 8 adds screenplay search, scene search and analysis filters, quick
 navigation, and persistent director ordering while preserving original script
 numbers. Milestone 9 now supports filtering, adding, duplicating and splitting
-shots, plus undo for the latest draft change. Coverage checks remain.
+shots, plus undo for the latest draft change and a read-only coverage summary.
+Next is Milestone 10, project library and backups.
 Keep Tauri integration and Windows packaging for the final release milestone.
 The startup loader remains open.
 The director verified the Vue workflow and approved retirement of the HTML

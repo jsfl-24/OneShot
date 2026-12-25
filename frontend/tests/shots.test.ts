@@ -7,6 +7,11 @@ afterEach(() => vi.unstubAllGlobals())
 
 const shot = {
   id: 1,
+  is_establishing: false,
+  characters: [],
+  dialogue: null,
+  continuity_notes: null,
+  director_notes: null,
   ref: 'Scene 02 - Shot 01',
   status: 'draft',
   shot_type: 'Wide',
@@ -39,6 +44,37 @@ test('generates a first shot list for a scene with confirmed constraints', async
   wrapper.unmount()
 })
 
+test('reports missing opening and character coverage across the whole shot list', async () => {
+  const approved = { ...shot, status: 'approved', characters: [' maya '], is_establishing: false }
+  const draft = { ...shot, id: 2, characters: ['JO'] }
+  const request = vi.fn().mockResolvedValueOnce(Response.json([approved, draft]))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(SceneShots, {
+    props: {
+      sceneId: 2, constraintsReady: true, requiresEstablishing: true,
+      sceneCharacters: ['Maya', 'Jo', 'Lee', ' LEE '],
+    },
+  })
+  try {
+    await flushPromises()
+    await wrapper.get('#shot-filter').setValue('approved')
+    const coverage = () => wrapper.get('.shot-coverage').findAll('li').map((gap) => gap.text())
+    expect(coverage()).toEqual([
+      'A Wide or Extreme Wide establishing shot is needed at the start.',
+      'Not listed on any shot: Lee.',
+    ])
+    await wrapper.setProps({ batchResult: {
+      shots: [{ ...approved, is_establishing: true }, { ...draft, characters: ['Jo', 'Lee'] }],
+      warnings: [],
+    } })
+    expect(coverage()).toEqual([])
+    expect(wrapper.get('.shot-list h4').text()).toContain('approved')
+    expect(request).toHaveBeenCalledTimes(1)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('protects approved shots from draft moves and deletion', async () => {
   const request = vi.fn().mockResolvedValueOnce(Response.json([{ ...shot, status: 'approved' }]))
   vi.stubGlobal('fetch', request)
@@ -68,14 +104,14 @@ test('splits a draft and undoes the latest change', async () => {
     await wrapper.get(`button[aria-label="Split ${shot.ref}"]`).trigger('click')
     await flushPromises()
     expect(request).toHaveBeenLastCalledWith('/api/shots/1/split', expect.objectContaining({ method: 'POST' }))
-    expect(wrapper.findAll('h4').map((heading) => heading.text())).toEqual([
+    expect(wrapper.findAll('.shot-list h4').map((heading) => heading.text())).toEqual([
       `${shot.ref} draft`, 'Second part draft', 'Approved shot approved',
     ])
     const undo = () => wrapper.findAll('button').find((button) => button.text() === 'Undo last change')
     await undo()!.trigger('click')
     await flushPromises()
     expect(request).toHaveBeenLastCalledWith('/api/shots/scenes/2/undo', expect.objectContaining({ method: 'POST' }))
-    expect(wrapper.findAll('h4').map((heading) => heading.text())).toEqual([
+    expect(wrapper.findAll('.shot-list h4').map((heading) => heading.text())).toEqual([
       `${shot.ref} draft`, 'Approved shot approved',
     ])
     expect(undo()).toBeUndefined()
@@ -97,7 +133,7 @@ test('duplicates an approved shot and displays the new draft', async () => {
     await wrapper.get(`button[aria-label="Duplicate ${shot.ref}"]`).trigger('click')
     await flushPromises()
     expect(request).toHaveBeenLastCalledWith('/api/shots/1/duplicate', expect.objectContaining({ method: 'POST' }))
-    expect(wrapper.findAll('h4').map((heading) => heading.text())).toEqual([
+    expect(wrapper.findAll('.shot-list h4').map((heading) => heading.text())).toEqual([
       `${approved.ref} approved`, `${copy.ref} draft`,
     ])
   } finally {
@@ -147,13 +183,13 @@ test('reorders draft IDs around an approved shot and approves through the dedica
     await flushPromises()
     expect(request.mock.calls[1][0]).toBe('/api/shots/3/reorder')
     expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({ shot_ids: [3, 1] })
-    expect(wrapper.findAll('h4').map((heading) => heading.text())).toEqual([
+    expect(wrapper.findAll('.shot-list h4').map((heading) => heading.text())).toEqual([
       'Later draft draft', 'Approved middle approved', `${shot.ref} draft`,
     ])
     await wrapper.get('button[aria-label="Approve Later draft"]').trigger('click')
     await flushPromises()
     expect(request.mock.calls[2][0]).toBe('/api/shots/3/approve')
-    expect(wrapper.get('h4').text()).toBe('Later draft approved')
+    expect(wrapper.get('.shot-list h4').text()).toBe('Later draft approved')
   } finally {
     wrapper.unmount()
   }
@@ -181,7 +217,7 @@ test('saves only the changed fields and displays backend demotion to draft', asy
     expect(request.mock.calls[1][1].method).toBe('PATCH')
     expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({ lens: '50 mm' })
     expect(wrapper.text()).toContain('Saved as draft.')
-    expect(wrapper.get('h4').text()).toBe(`${shot.ref} draft`)
+    expect(wrapper.get('.shot-list h4').text()).toBe(`${shot.ref} draft`)
   } finally {
     HTMLDialogElement.prototype.showModal = defaultShowModal
     wrapper.unmount()
@@ -209,7 +245,7 @@ test('creates a manual draft from the empty shot list', async () => {
     const [url, options] = request.mock.calls[1]
     expect(url).toBe('/api/shots/scenes/2')
     expect(JSON.parse(options.body)).toMatchObject({ lens: '35mm', is_establishing: false, action: shot.action })
-    expect(wrapper.get('h4').text()).toBe(`${shot.ref} draft`)
+    expect(wrapper.get('.shot-list h4').text()).toBe(`${shot.ref} draft`)
   } finally {
     HTMLDialogElement.prototype.showModal = showModal
     wrapper.unmount()

@@ -434,6 +434,7 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
             v-show="scene.id === sceneId"
             :key="scene.id"
             :scene-id="scene.id"
+            :scene-characters="scene.characters"
             :constraints-ready="constraintsReady"
             :inspector-open="inspectorOpen"
             :constraint-revision="workspace.constraintRevision + shotRefresh"

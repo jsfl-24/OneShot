@@ -1,8 +1,8 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-26
-> Current phase: **Phase 8.1 Milestone 8 screenplay tools**
-> Next is Milestone 9. Phase 7 and export design remain deferred.
+> Current phase: **Phase 8.1 Milestone 9 shot tools complete**
+> Next is Milestone 10, project library and backups. Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
@@ -10,7 +10,12 @@ retired inference providers and superseded constraint rules.
 
 ---
 
-## Phase 8.1 Milestone 9 in progress
+## Phase 8.1 Milestone 9
+
+- Coverage flags empty shot plans, missing or unapproved required establishing
+  shots, unresolved locations, and analyzed characters absent from shot tags.
+  It checks the full scene even when the list is filtered and makes no writes.
+  The coverage check passed with the full suite of 44 Vue tests.
 
 - **Undo last change** reverses the latest draft edit, add, duplicate, split,
   reorder, or deletion in the open scene. Reloading clears undo. The API rejects
