@@ -13,7 +13,8 @@ is available from the project header and blocked scenes. The persistent workspac
 shares scene selection between Screenplay and Shot Planning and preserves the
 open project when visiting the library. Milestone 3 adds manual local recovery
 for editable forms. Milestone 4 adds autosave and a preference in App
-settings. Next is Milestone 5, project settings and defaults.
+settings. Milestone 5 adds Project Settings for project details and access
+to production defaults. Next is Milestone 6, menus and keyboard shortcuts.
 Keep Tauri integration and Windows packaging for the final release milestone.
 The startup loader remains open.
 The director verified the Vue workflow and approved retirement of the HTML

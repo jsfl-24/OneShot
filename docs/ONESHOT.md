@@ -79,6 +79,10 @@ errors can leave files behind.
 
 ## Director-defined production constraints
 
+Open **Project Settings** from the project header to edit the project's name
+and description or open its production defaults. Defaults use the existing
+constraints inspector and its confirmation step.
+
 The director confirms four project choices before generating any shots.
 All screenplays in the project share these defaults.
 

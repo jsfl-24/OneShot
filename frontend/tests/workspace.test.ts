@@ -51,7 +51,7 @@ test('shares scenes across tools and resumes a project from the library', async 
     return Response.json(responses[url])
   })
   vi.stubGlobal('fetch', request)
-  const wrapper = mount(App, { global: { plugins: [router, createPinia()] } })
+  const wrapper = mount(App, { attachTo: document.body, global: { plugins: [router, createPinia()] } })
   try {
     await flushPromises()
     expect(wrapper.get('.scene-text').text()).toBe('Script for scene 21')
@@ -68,7 +68,15 @@ test('shares scenes across tools and resumes a project from the library', async 
     await wrapper.get('.history-controls button:last-child').trigger('click')
     expect(wrapper.get('.scene-body h3').text()).toContain('Scene 22')
 
-    await wrapper.get('.project-header button').trigger('click')
+    const settings = wrapper.get<HTMLDialogElement>('dialog[aria-labelledby="project-settings-title"]')
+    settings.element.showModal = () => { settings.element.open = true }
+    settings.element.close = () => { settings.element.open = false }
+    await wrapper.get('.project-header button:last-child').trigger('click')
+    expect(settings.element.open).toBe(true)
+    await settings.findAll('button').find((button) => button.text() === 'Project defaults')!.trigger('click')
+    expect(settings.element.open).toBe(false)
+    expect(wrapper.get('#production-constraints').isVisible()).toBe(true)
+    expect(document.activeElement).toBe(wrapper.get('#production-constraints h2').element)
     await wrapper.get('#lens-mode').setValue('limited')
     await wrapper.get('#lens-list').setValue('50 mm')
     await router.push('/')

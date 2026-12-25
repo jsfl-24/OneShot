@@ -1,14 +1,28 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-23
-> Current phase: **Phase 8.1 Milestone 4 autosave**
-> Next is [Milestone 5 project settings and defaults](plan.md#next-session). Phase 7 and export design remain deferred.
+> Current phase: **Phase 8.1 Milestone 5 project settings**
+> Next is [Milestone 6 menus and keyboard shortcuts](plan.md#next-session). Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Phase 8.1 Milestone 5
+
+- Project Settings edits the project name and description. Clearing the
+  description removes it. The details form uses local draft recovery and
+  autosave.
+- Project Settings opens existing production defaults in the constraints
+  inspector, where applying defaults still requires Save and confirm.
+- The project PATCH accepts an optional description. Name-only updates
+  preserve the description. No database migration is needed.
+- Verification passed 35 Vue tests, 286 backend tests with two existing
+  deprecation warnings, Vue type checking and production build, Ruff, and
+  `git diff --check`. The workspace test verified focus on the defaults
+  inspector. Native Tauri and live inference were outside this check.
 
 ## Phase 8.1 Milestone 4
 

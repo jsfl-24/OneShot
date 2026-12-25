@@ -33,11 +33,12 @@ export const createProject = (name: string) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
   })
-export const renameProject = (id: number, name: string) => request<Project>(`/${id}`, {
+export const updateProject = (id: number, changes: { name: string; description?: string | null }) => request<Project>(`/${id}`, {
   method: 'PATCH',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ name }),
+  body: JSON.stringify(changes),
 })
+export const renameProject = (id: number, name: string) => updateProject(id, { name })
 export const deleteProject = (id: number) => request<{ deleted: boolean }>(`/${id}`, { method: 'DELETE' })
 export const archiveProject = (id: number) => request<Project>(`/${id}/archive`, { method: 'POST' })
 export const restoreProject = (id: number) => request<Project>(`/${id}/restore`, { method: 'POST' })

@@ -6,9 +6,11 @@ import { useWorkspace } from '../../app/workspace'
 import { getProject, type Project } from '../../services/projects'
 import ProjectScreenplays from './ProjectScreenplays.vue'
 import ProjectConstraints from './ProjectConstraints.vue'
+import ProjectSettingsDialog from './ProjectSettingsDialog.vue'
 import { recoveryProjectScope } from './useRecoveryDraft'
 
 const props = defineProps<{ id: string; nameOverride?: string }>()
+const emit = defineEmits<{ 'project-updated': [project: Project] }>()
 const workspace = useWorkspace()
 const requestDraftLeave = inject(requestDraftLeaveKey, async () => true)
 const project = ref<Project>()
@@ -19,6 +21,8 @@ const constraintsReady = ref(false)
 const inspectorOpen = ref(false)
 const inspector = ref<HTMLElement>()
 const inspectorButton = ref<HTMLButtonElement>()
+const settingsButton = ref<HTMLButtonElement>()
+const settingsDialog = ref<InstanceType<typeof ProjectSettingsDialog>>()
 let inspectorTrigger: HTMLElement | null = null
 let sceneSummary: HTMLElement | null = null
 let inspectorUsed = false
@@ -60,14 +64,20 @@ function showInspectorForReview() {
   if (!inspectorUsed) inspectorOpen.value = true
 }
 
-async function openInspector(event: MouseEvent) {
-  const trigger = event.currentTarget
+async function openInspector(event?: MouseEvent) {
+  const trigger = event?.currentTarget ?? settingsButton.value
   inspectorTrigger = trigger instanceof HTMLElement ? trigger : null
   sceneSummary = main.value?.querySelector('[aria-current="true"]') ?? null
   inspectorUsed = true
   inspectorOpen.value = true
   await nextTick()
   inspector.value?.querySelector<HTMLElement>('h2')?.focus()
+}
+
+function updateDetails(updated: Project) {
+  if (project.value?.id !== updated.id) return
+  project.value = updated
+  emit('project-updated', updated)
 }
 
 async function closeInspector() {
@@ -117,16 +127,28 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
     <template v-if="project">
       <header class="project-header">
         <h1>{{ nameOverride ?? project.name }}</h1>
-        <button
-          ref="inspectorButton"
-          type="button"
-          aria-controls="production-constraints"
-          :aria-expanded="inspectorOpen"
-          @click="inspectorOpen ? closeInspector() : openInspector($event)"
-        >
-          Production constraints
-        </button>
+        <div class="project-header-actions">
+          <button
+            ref="inspectorButton"
+            type="button"
+            aria-controls="production-constraints"
+            :aria-expanded="inspectorOpen"
+            @click="inspectorOpen ? closeInspector() : openInspector($event)"
+          >
+            Production constraints
+          </button>
+          <button ref="settingsButton" type="button" @click="settingsButton && settingsDialog?.open(settingsButton)">
+            Project settings
+          </button>
+        </div>
       </header>
+      <ProjectSettingsDialog
+        :key="project.id"
+        ref="settingsDialog"
+        :project="{ ...project, name: nameOverride ?? project.name }"
+        @updated="updateDetails"
+        @defaults="openInspector()"
+      />
       <p v-if="project.description">{{ project.description }}</p>
       <div class="project-workspace">
         <div v-show="inspectorOpen" ref="inspector" class="inspector" @keydown.esc.stop="closeInspector">
@@ -178,6 +200,7 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
   margin-block-start: 16px;
 }
 .project-header h1 { margin: 0; }
+.project-header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .project-workspace { display: grid; flex: 1; align-content: start; }
 .project-content, .inspector { min-width: 0; }
 .history-controls { display: flex; flex-wrap: wrap; gap: 8px; }

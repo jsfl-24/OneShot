@@ -87,6 +87,23 @@ def test_get_project_found(client):
     assert resp.json()["name"] == "Film A"
 
 
+def test_project_settings_preserve_omitted_description_and_accept_explicit_clear(client):
+    created = client.post("/projects", json={"name": "Original", "description": "First draft"})
+    url = f"/projects/{created.json()['id']}"
+
+    renamed = client.patch(url, json={"name": "Renamed"})
+    assert renamed.status_code == 200
+    assert renamed.json()["description"] == "First draft"
+
+    updated = client.patch(url, json={"name": "Renamed", "description": "New description"})
+    assert updated.status_code == 200
+    assert client.get(url).json()["description"] == "New description"
+
+    cleared = client.patch(url, json={"name": "Renamed", "description": None})
+    assert cleared.status_code == 200
+    assert client.get(url).json()["description"] is None
+
+
 def test_get_project_not_found(client):
     resp = client.get("/projects/999")
     assert resp.status_code == 404

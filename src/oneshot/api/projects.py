@@ -42,7 +42,7 @@ def get_project(project_id: int, session: DbSession):
 @router.patch("/{project_id}", response_model=ProjectRead)
 def rename_project(project_id: int, payload: ProjectRename, session: DbSession):
     try:
-        return project_service.rename_project(project_id, payload.name, session)
+        return project_service.update_project(project_id, payload, session)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

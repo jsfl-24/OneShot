@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from oneshot.config import settings
 from oneshot.db_models import ProductionConstraints, Project, Scene, Screenplay, Shot
-from oneshot.schemas import ProjectRead, ProjectSummary
+from oneshot.schemas import ProjectRead, ProjectRename, ProjectSummary
 from oneshot.services.errors import ConflictError, NotFoundError
 from oneshot.services.screenplay_service import save_source
 
@@ -83,11 +83,11 @@ def project_catalog(session: Session) -> list[ProjectSummary]:
     return summaries
 
 
-def rename_project(project_id: int, name: str, session: Session) -> Project:
+def update_project(project_id: int, payload: ProjectRename, session: Session) -> Project:
     project = session.get(Project, project_id)
     if project is None:
         raise NotFoundError(f"Project {project_id} not found")
-    project.name = name
+    project.sqlmodel_update(payload.model_dump(exclude_unset=True))
     project.updated_at = datetime.now(UTC)
     session.commit()
     session.refresh(project)

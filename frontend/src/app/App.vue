@@ -192,6 +192,7 @@ onUnmounted(() => {
           :is="Component"
           :key="`workspace-${projectViewKey}`"
           :name-override="renamedProjects[Number(displayedRoute.params.id)]"
+          @project-updated="projectUpdated($event, false)"
         />
       </KeepAlive>
     </RouterView>

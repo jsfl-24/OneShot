@@ -58,6 +58,7 @@ class ProjectRead(BaseModel):
 
 class ProjectRename(BaseModel):
     name: str = Field(min_length=1)
+    description: str | None = None
 
     @field_validator("name", mode="before")
     @classmethod
