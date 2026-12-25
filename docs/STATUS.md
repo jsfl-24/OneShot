@@ -1,14 +1,27 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-23
-> Current phase: **Phase 8.1 Milestone 5 project settings**
-> Next is [Milestone 6 menus and keyboard shortcuts](plan.md#next-session). Phase 7 and export design remain deferred.
+> Current phase: **Phase 8.1 Milestone 6 application commands**
+> Next is [Milestone 7 startup, service diagnostics, and demo mode](plan.md#next-session). Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Phase 8.1 Milestone 6
+
+- File, Edit, View, and Help share commands with Ctrl+K command search.
+  Help lists shortcuts and shows the OneShot version.
+- Ctrl+S saves recovery drafts. Applying shot edits and confirming constraints
+  still require their own buttons.
+- Basic icons and tooltips cover application menus, workspace navigation,
+  project settings, constraints, and library views. Text labels remain visible.
+- Verification passed 35 Vue tests, 286 backend tests with two existing
+  deprecation warnings, Vue type checking and production build, Ruff, and
+  `git diff --check`. Native Tauri and browser-reserved shortcuts were not
+  exercised.
 
 ## Phase 8.1 Milestone 5
 

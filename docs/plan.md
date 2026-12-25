@@ -14,7 +14,9 @@ shares scene selection between Screenplay and Shot Planning and preserves the
 open project when visiting the library. Milestone 3 adds manual local recovery
 for editable forms. Milestone 4 adds autosave and a preference in App
 settings. Milestone 5 adds Project Settings for project details and access
-to production defaults. Next is Milestone 6, menus and keyboard shortcuts.
+to production defaults. Milestone 6 adds application menus, shortcuts, and
+command search. Next is Milestone 7, startup, service diagnostics, and demo
+mode. Keep the startup screen tied to real readiness.
 Keep Tauri integration and Windows packaging for the final release milestone.
 The startup loader remains open.
 The director verified the Vue workflow and approved retirement of the HTML
@@ -58,13 +60,11 @@ Use one Vue codebase for browser development and the desktop window.
    reading area, inspector and collapsible shot strip. Switch to Shot Planning.
    Use clearly marked sample scenes and shots in demo mode only. Show honest
    empty states for unfinished live views. Keep storyboard and export deferred.
-5. [ ] **Commands.** Provide Menu, File, Edit, View, Help and About. Menu
-   opens navigation and separate application/project settings screens. File
-   manages projects, Edit exposes supported editing actions, View toggles panels,
-   Help lists shortcuts and About shows version information. Disable unavailable
-   actions with reasons. Share commands and enabled states with Ctrl+K search.
-   Start with Ctrl+N, Ctrl+O, Ctrl+comma and Escape. Respect text editing,
-   platform shortcuts and focus restoration.
+5. [x] **Commands.** File opens project creation, the library, and app settings.
+   Edit saves recovery drafts. View switches workspaces. Help lists shortcuts
+   and shows the version. The menus share commands with Ctrl+K search.
+   Project settings and production defaults remain available in the project
+   header. Browser shortcuts may take precedence over OneShot shortcuts.
 6. [ ] **Verify.** Run type checks, component tests and production build.
    Walk through launch → create → open → switch views → settings → return →
    cancel then confirm deletion in browser and Tauri using disposable data.

@@ -8,6 +8,7 @@ import App from '../src/app/App.vue'
 import { useWorkspace } from '../src/app/workspace'
 import ProjectLibrary from '../src/features/projects/ProjectLibrary.vue'
 import { useRecoveryDraft } from '../src/features/projects/useRecoveryDraft'
+import { version } from '../package.json'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -53,12 +54,30 @@ test('autosave setting controls the recovery prompt when switching projects', as
     await canceled
     expect(router.currentRoute.value.path).toBe('/projects/1')
 
+    const input = wrapper.get('[aria-label="Edit"]')
+    await input.setValue('Keyboard draft')
+    const saveShortcut = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })
+    input.element.dispatchEvent(saveShortcut)
+    expect(saveShortcut.defaultPrevented).toBe(true)
+    expect(localStorage.getItem('oneshot:recovery:v1:test:1')).toContain('Keyboard draft')
+    expect(router.currentRoute.value.path).toBe('/projects/1')
+
+    await input.setValue('Saved for later')
     const saved = router.push('/projects/2')
     await flushPromises()
     await prompt.get('button:last-child').trigger('click')
     await saved
     expect(router.currentRoute.value.path).toBe('/projects/2')
     expect(localStorage.getItem('oneshot:recovery:v1:test:1')).toContain('Saved for later')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
+    const search = wrapper.get<HTMLDialogElement>('[aria-labelledby="command-title"]')
+    expect(search.element.open).toBe(true)
+    await search.get('input').setValue('About')
+    await search.get('input').trigger('keydown.enter')
+    expect(search.element.open).toBe(false)
+    expect(wrapper.get<HTMLDialogElement>('[aria-labelledby="help-title"]').element.open).toBe(true)
+    expect(wrapper.get('[aria-labelledby="help-title"]').text()).toContain(`OneShot ${version}`)
   } finally {
     wrapper.unmount()
   }

@@ -121,8 +121,12 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
 <template>
   <main ref="main" class="page project-page" :class="{ 'with-inspector': inspectorOpen }">
     <div class="history-controls" role="group" aria-label="Workspace history">
-      <button type="button" :disabled="!workspace.canGoBack" @click="navigateHistory('back')">Back</button>
-      <button type="button" :disabled="!workspace.canGoForward" @click="navigateHistory('forward')">Forward</button>
+      <button type="button" title="Previous workspace" :disabled="!workspace.canGoBack" @click="navigateHistory('back')">
+        <span aria-hidden="true">←</span> Back
+      </button>
+      <button type="button" title="Next workspace" :disabled="!workspace.canGoForward" @click="navigateHistory('forward')">
+        <span aria-hidden="true">→</span> Forward
+      </button>
     </div>
     <template v-if="project">
       <header class="project-header">
@@ -131,14 +135,15 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
           <button
             ref="inspectorButton"
             type="button"
+            title="Review project defaults and scene overrides"
             aria-controls="production-constraints"
             :aria-expanded="inspectorOpen"
             @click="inspectorOpen ? closeInspector() : openInspector($event)"
           >
-            Production constraints
+            <span aria-hidden="true">≡</span> Production constraints
           </button>
-          <button ref="settingsButton" type="button" @click="settingsButton && settingsDialog?.open(settingsButton)">
-            Project settings
+          <button ref="settingsButton" type="button" title="Edit project details and open defaults" @click="settingsButton && settingsDialog?.open(settingsButton)">
+            <span aria-hidden="true">⚙︎</span> Project settings
           </button>
         </div>
       </header>

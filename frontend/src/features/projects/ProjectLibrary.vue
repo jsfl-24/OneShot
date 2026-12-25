@@ -162,8 +162,12 @@ onActivated(() => {
           <option value="name">Name A–Z</option>
         </select>
         <div class="view-controls" role="group" aria-label="Project view">
-          <button type="button" :aria-pressed="view === 'grid'" @click="view = 'grid'">Grid</button>
-          <button type="button" :aria-pressed="view === 'list'" @click="view = 'list'">List</button>
+          <button type="button" title="Show projects as a grid" :aria-pressed="view === 'grid'" @click="view = 'grid'">
+            <span aria-hidden="true">▦</span> Grid
+          </button>
+          <button type="button" title="Show projects as a list" :aria-pressed="view === 'list'" @click="view = 'list'">
+            <span aria-hidden="true">≡</span> List
+          </button>
         </div>
       </div>
 

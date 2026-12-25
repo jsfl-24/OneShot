@@ -30,6 +30,12 @@ relationships when choosing coverage.
 
 ## Application boundaries
 
+Use the File, Edit, View, and Help menus for project navigation, draft saving,
+and workspace commands. **Ctrl+K** searches those commands. **Ctrl+S** saves
+recovery drafts. On macOS, use Command in place of Ctrl. Help lists the
+shortcuts. A browser can reserve some shortcuts, so the same actions are
+available through the menus.
+
 The [Python backend](../src/oneshot/) owns data and business rules. Thin FastAPI
 routes in [api](../src/oneshot/api/) call [services](../src/oneshot/services/).
 [Parsers](../src/oneshot/parsers/) extract documents. Pydantic
