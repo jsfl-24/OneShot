@@ -47,6 +47,7 @@ class Scene(SQLModel, table=True):
     screenplay_id: int = Field(foreign_key="screenplays.id", index=True)
     project_id: int = Field(foreign_key="projects.id", index=True)
     scene_number: int
+    director_order: int | None = None
     heading: str
     location: str
     main_location_override: str | None = None

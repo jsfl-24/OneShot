@@ -94,6 +94,44 @@ def test_scenes_not_found_for_missing_screenplay(client):
     assert resp.status_code == 404
 
 
+def test_scene_order_is_saved_separately_from_script_order(client, sample_screenplay_path):
+    project = _create_project(client)
+    with sample_screenplay_path.open("rb") as source:
+        screenplay = client.post(
+            f"/screenplays/projects/{project['id']}/upload",
+            files={"file": ("sample_screenplay.txt", source, "text/plain")},
+        ).json()
+    url = f"/screenplays/{screenplay['id']}/scenes"
+    original = client.get(url).json()["scenes"]
+    assert len(original) >= 2
+    requested = [scene["id"] for scene in reversed(original)]
+
+    saved = client.put(f"/screenplays/{screenplay['id']}/scene-order", json={"scene_ids": requested})
+    assert saved.status_code == 200
+    returned = saved.json()["scenes"]
+    assert [scene["id"] for scene in returned] == [scene["id"] for scene in original]
+    assert [scene["scene_number"] for scene in returned] == [
+        scene["scene_number"] for scene in original
+    ]
+    assert [scene["director_order"] for scene in returned] == list(
+        reversed(range(len(original)))
+    )
+    assert client.get(url).json()["scenes"] == returned
+
+
+def test_scene_order_requires_complete_unique_screenplay_ids(client, sample_screenplay_path):
+    project = _create_project(client)
+    with sample_screenplay_path.open("rb") as source:
+        screenplay = client.post(
+            f"/screenplays/projects/{project['id']}/upload",
+            files={"file": ("sample_screenplay.txt", source, "text/plain")},
+        ).json()
+    url = f"/screenplays/{screenplay['id']}/scene-order"
+    assert client.put(url, json={"scene_ids": []}).status_code == 422
+    assert client.put(url, json={"scene_ids": [1, 1]}).status_code == 422
+    assert client.put("/screenplays/999/scene-order", json={"scene_ids": []}).status_code == 404
+
+
 def test_upload_pdf_screenplay(client, sample_screenplay_pdf_path):
     _test_upload_format(client, sample_screenplay_pdf_path)
 

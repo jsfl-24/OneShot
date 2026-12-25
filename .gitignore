@@ -14,3 +14,9 @@ data/
 *.qdrant/
 .ruff_cache/
 .pytest_cache/
+node_modules/
+**/node_modules/
+.env.*
+!.env.example
+*.local
+*.log

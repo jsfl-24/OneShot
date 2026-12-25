@@ -1,14 +1,30 @@
 # OneShot — Development Status
 
-> Last updated: 2026-12-23
-> Current phase: **Phase 8.1 Milestone 7 startup and offline demo**
-> Next is [Milestone 8 screenplay tools](plan.md#next-session). Phase 7 and export design remain deferred.
+> Last updated: 2026-12-26
+> Current phase: **Phase 8.1 Milestone 8 screenplay tools**
+> Next is Milestone 9. Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Phase 8.1 Milestone 8
+
+- Screenplay selection can be searched by filename. Scenes can be searched by
+  heading and screenplay text, then filtered by analysis status. Previous and
+  Next follow the currently visible scenes. Alt + arrow keys provide quick
+  navigation when focus is outside text inputs.
+- Scene up/down controls persist director order separately from `scene_number`.
+  Scene APIs return original screenplay numbering and ordering; the UI shows
+  both the original scene number and its director position. The migration adds
+  `scenes.director_order`; the existing live database was not migrated.
+- Root ignores now cover nested `node_modules`, local `.env.*` files except
+  `.env.example`, local config and log files.
+- Verification passed 39 Vue tests, Vue type checking and production build,
+  291 backend tests (two existing deprecation warnings), Ruff and
+  `git diff --check`.
 
 ## Phase 8.1 Milestone 7
 

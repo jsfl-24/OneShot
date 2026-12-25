@@ -29,6 +29,7 @@ def to_dict(scene: Scene) -> dict[str, Any]:
         "id": scene.id,
         "screenplay_id": scene.screenplay_id,
         "scene_number": scene.scene_number,
+        "director_order": scene.director_order,
         "heading": scene.heading,
         "location": scene.location,
         "time_of_day": scene.time_of_day,

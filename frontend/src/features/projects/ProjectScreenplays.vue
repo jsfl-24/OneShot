@@ -9,7 +9,7 @@ import ScreenplayRegenerate from './ScreenplayRegenerate.vue'
 import type { ScreenplayReplacementResult } from '../../services/shot-replacement'
 import type { ShotList } from '../../services/shots'
 import {
-  analyzeScenes, listScenes, listScreenplays, uploadScreenplay, type Scene, type Screenplay,
+  analyzeScenes, listScenes, listScreenplays, reorderScenes, uploadScreenplay, type Scene, type Screenplay,
 } from '../../services/screenplays'
 
 const props = defineProps<{ projectId: number; constraintsReady: boolean; inspectorOpen?: boolean }>()
@@ -39,7 +39,25 @@ const shotBusyIds = ref(new Set<number>())
 const shotRefresh = ref(0)
 const batchPlans = ref(new Map<number, ShotList>())
 const visitedShotScenes = ref(new Set<number>())
+const screenplayQuery = ref('')
+const sceneQuery = ref('')
+const sceneFilter = ref<'all' | 'analyzed' | 'needs-analysis'>('all')
+const reorderingSceneId = ref<number>()
+const reorderError = ref('')
 const selectedScene = computed(() => scenes.value.find((scene) => scene.id === sceneId.value))
+const scenePosition = (id: number) => orderedScenes.value.findIndex((scene) => scene.id === id)
+const orderedScenes = computed(() => [...scenes.value].sort((a, b) =>
+  (a.director_order ?? a.scene_number) - (b.director_order ?? b.scene_number) || a.id - b.id))
+const visibleScreenplays = computed(() => {
+  const query = screenplayQuery.value.trim().toLowerCase()
+  return screenplays.value.filter((screenplay) => screenplay.filename.toLowerCase().includes(query))
+})
+const visibleScenes = computed(() => {
+  const query = sceneQuery.value.trim().toLowerCase()
+  return orderedScenes.value.filter((scene) =>
+    (sceneFilter.value === 'all' || (sceneFilter.value === 'analyzed' ? scene.analyzed : !scene.analyzed))
+    && (!query || `${scene.heading} ${scene.raw_text ?? ''}`.toLowerCase().includes(query)))
+})
 const shotScenes = computed(() => scenes.value.filter((scene) => scene.analyzed && visitedShotScenes.value.has(scene.id)))
 const readingPane = ref<HTMLElement>()
 const shotsPane = ref<HTMLElement>()
@@ -79,10 +97,52 @@ function rememberPaneFocus(view: ProjectTool, event: FocusEvent) {
 
 function setScenes(result: Scene[]) {
   scenes.value = result
-  if (!result.some((scene) => scene.id === sceneId.value)) sceneId.value = result[0]?.id
+  if (!result.some((scene) => scene.id === sceneId.value)) sceneId.value = orderedScenes.value[0]?.id
   const currentIds = new Set(result.map((scene) => scene.id))
   for (const id of visitedShotScenes.value) {
     if (!currentIds.has(id)) visitedShotScenes.value.delete(id)
+  }
+}
+
+async function navigateScene(direction: -1 | 1) {
+  const index = visibleScenes.value.findIndex((scene) => scene.id === sceneId.value)
+  const target = visibleScenes.value[index + direction]
+  if (target && await requestDraftLeave()) sceneId.value = target.id
+}
+
+async function reorderScene(scene: Scene, direction: -1 | 1) {
+  if (reorderingSceneId.value || analyzing.value || uploading.value || batchRegenerating.value || shotBusyIds.value.size) return
+  const index = orderedScenes.value.findIndex((item) => item.id === scene.id)
+  const target = orderedScenes.value[index + direction]
+  if (!target || !await requestDraftLeave()) return
+  reorderingSceneId.value = scene.id
+  reorderError.value = ''
+  try {
+    const ordered = [...orderedScenes.value]
+    ordered.splice(index, 1)
+    ordered.splice(index + direction, 0, scene)
+    const result = await reorderScenes(selectedId.value!, ordered.map((item) => item.id), lifetime.signal)
+    if (!lifetime.signal.aborted) {
+      const updated = new Map(result.map((item) => [item.id, item]))
+      scenes.value = scenes.value.map((item) => updated.get(item.id) ?? item)
+    }
+  } catch (error) {
+    reorderError.value = error instanceof Error ? error.message : 'Could not save scene order.'
+  } finally {
+    reorderingSceneId.value = undefined
+  }
+}
+
+function onSceneNavigationKey(event: KeyboardEvent) {
+  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing
+    && !event.repeat && !['INPUT', 'TEXTAREA', 'SELECT'].includes((event.target as HTMLElement)?.tagName)) {
+    if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+      event.preventDefault()
+      void navigateScene(-1)
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+      event.preventDefault()
+      void navigateScene(1)
+    }
   }
 }
 
@@ -216,6 +276,8 @@ watch([selectedId, sceneRetry], async ([id], _, onCleanup) => {
 }, { immediate: true })
 
 onMounted(loadScreenplays)
+onMounted(() => window.addEventListener('keydown', onSceneNavigationKey))
+onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
 </script>
 
 <template>
@@ -249,11 +311,18 @@ onMounted(loadScreenplays)
       <p v-if="!screenplays.length">No screenplays in this project yet.</p>
       <div v-else class="screenplay-select">
         <label for="selected-screenplay">View scenes from</label>
-        <select id="selected-screenplay" :value="selectedId" :disabled="analyzing || uploading || batchRegenerating || !!shotBusyIds.size" @change="selectScreenplay">
-          <option v-for="screenplay in screenplays" :key="screenplay.id" :value="screenplay.id">
-            {{ screenplay.filename }}
-          </option>
+        <input v-if="screenplays.length > 1" v-model="screenplayQuery" type="search" aria-label="Search screenplays" placeholder="Search screenplays" />
+        <select v-if="screenplays.length === 1" id="selected-screenplay" :value="selectedId" disabled>
+          <option v-for="screenplay in screenplays" :key="screenplay.id" :value="screenplay.id">{{ screenplay.filename }}</option>
         </select>
+        <template v-else>
+          <select id="selected-screenplay" :value="selectedId" :disabled="analyzing || uploading || batchRegenerating || !!shotBusyIds.size" @change="selectScreenplay">
+            <option v-for="screenplay in visibleScreenplays" :key="screenplay.id" :value="screenplay.id">
+              {{ screenplay.filename }}
+            </option>
+          </select>
+          <p v-if="!visibleScreenplays.length">No screenplays match that search.</p>
+        </template>
       </div>
     </template>
   </section>
@@ -270,6 +339,23 @@ onMounted(loadScreenplays)
 
   <section v-if="selectedId !== undefined" class="screenplays" aria-labelledby="scenes-heading">
     <h2 id="scenes-heading">Scenes</h2>
+    <div v-if="scenes.length > 1" class="scene-tools">
+      <label for="scene-search">Search scenes</label>
+      <input id="scene-search" v-model="sceneQuery" type="search" placeholder="Heading or screenplay text" />
+      <label for="scene-filter">Show scenes</label>
+      <select id="scene-filter" v-model="sceneFilter">
+        <option value="all">All scenes</option>
+        <option value="analyzed">Analyzed</option>
+        <option value="needs-analysis">Needs analysis</option>
+      </select>
+      <div class="form-row" role="group" aria-label="Quick scene navigation">
+        <button type="button" title="Previous visible scene (Alt + ←)" :disabled="!visibleScenes.some((scene) => scene.id === sceneId) || visibleScenes[0]?.id === sceneId" @click="navigateScene(-1)">Previous scene</button>
+        <button type="button" title="Next visible scene (Alt + →)" :disabled="!visibleScenes.some((scene) => scene.id === sceneId) || visibleScenes.at(-1)?.id === sceneId" @click="navigateScene(1)">Next scene</button>
+      </div>
+      <p v-if="visibleScenes.length && !visibleScenes.some((scene) => scene.id === sceneId)" role="status">The selected scene is hidden by the current filters.</p>
+      <p v-if="!visibleScenes.length" role="status">No scenes match the current search and filter.</p>
+      <p v-if="reorderError" role="alert">{{ reorderError }}</p>
+    </div>
     <button
       v-show="tool === 'screenplay'"
       type="button"
@@ -297,15 +383,20 @@ onMounted(loadScreenplays)
     </div>
     <p v-else-if="!scenes.length">No scene headings found in this screenplay.</p>
     <div v-else class="scene-workspace">
-      <ol class="scene-list" aria-label="Scenes">
-        <li v-for="scene in scenes" :key="scene.id" :value="scene.scene_number">
+      <ol class="scene-list" aria-label="Scenes in director order">
+        <li v-for="scene in visibleScenes" :key="scene.id">
           <button
             type="button"
             :aria-current="scene.id === sceneId ? 'true' : undefined"
+            :aria-label="`Director order ${scenePosition(scene.id) + 1}, original scene ${scene.scene_number}: ${scene.heading}`"
             @click="selectScene(scene.id)"
           >
-            {{ scene.heading }}
+            <span><small>{{ scene.scene_number }}</small> {{ scene.heading }}</span>
           </button>
+          <span class="scene-order-controls" role="group" :aria-label="`Reorder ${scene.heading}`">
+            <button type="button" class="quiet" :title="`Move ${scene.heading} earlier in director order`" :aria-label="`Move scene ${scenePosition(scene.id) + 1} earlier`" :disabled="scenePosition(scene.id) <= 0 || reorderingSceneId !== undefined" @click="reorderScene(scene, -1)">↑</button>
+            <button type="button" class="quiet" :title="`Move ${scene.heading} later in director order`" :aria-label="`Move scene ${scenePosition(scene.id) + 1} later`" :disabled="scenePosition(scene.id) === orderedScenes.length - 1 || reorderingSceneId !== undefined" @click="reorderScene(scene, 1)">↓</button>
+          </span>
         </li>
       </ol>
       <div v-if="selectedScene" class="scene-body">
@@ -377,6 +468,9 @@ select {
 .scene-workspace { display: grid; gap: 16px; }
 .scene-list { margin: 0; padding-inline-start: 2em; max-height: 16rem; overflow-y: auto; }
 .scene-list > li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   padding-block: 4px;
   border-bottom: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
   overflow-wrap: anywhere;
@@ -391,6 +485,11 @@ select {
   text-align: start;
   width: 100%;
 }
+.scene-list > li > button:first-child { display: flex; flex: 1; min-width: 0; }
+.scene-order-controls { display: flex; gap: 2px; }
+.scene-list small { display: block; color: var(--muted, var(--text)); font-size: .8em; }
+.scene-tools { display: grid; justify-items: start; gap: 6px; margin-block: 12px; }
+.scene-tools input { max-width: min(100%, 32rem); }
 .scene-list button[aria-current] {
   border-color: var(--accent);
   color: var(--accent);

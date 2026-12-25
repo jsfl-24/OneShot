@@ -6,6 +6,7 @@ export interface Screenplay {
 export interface Scene {
   id: number
   scene_number: number
+  director_order?: number
   heading: string
   raw_text?: string
   main_location?: string
@@ -44,6 +45,15 @@ export function uploadScreenplay(projectId: number, file: File, signal: AbortSig
 export async function listScenes(screenplayId: number, signal: AbortSignal) {
   const result = await request<{ scenes: Scene[] }>(`/${screenplayId}/scenes`, { signal })
   return result.scenes
+}
+
+export function reorderScenes(screenplayId: number, sceneIds: number[], signal: AbortSignal) {
+  return request<{ scenes: Scene[] }>(`/${screenplayId}/scene-order`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scene_ids: sceneIds }),
+    signal,
+  }).then((result) => result.scenes)
 }
 
 export async function analyzeScenes(screenplayId: number, signal: AbortSignal) {

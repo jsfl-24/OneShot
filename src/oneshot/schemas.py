@@ -159,6 +159,7 @@ class SceneRead(BaseModel):
     requires_establishing: bool
     location_unresolved: bool
     scene_number: int
+    director_order: int | None = None
     heading: str
     location: str
     time_of_day: str | None = None
@@ -174,6 +175,10 @@ class SceneListResponse(BaseModel):
     screenplay_id: int
     total_scenes: int
     scenes: list[SceneRead]
+
+
+class SceneOrderUpdate(BaseModel):
+    scene_ids: list[int]
 
 
 class SceneResponse(BaseModel):

@@ -24,7 +24,7 @@ test('loads scenes when the workspace already holds the selected screenplay', as
   })
   try {
     await flushPromises()
-    expect(wrapper.get('.scene-list button').text()).toBe('INT. STUDIO - DAY')
+    expect(wrapper.get('.scene-list button > span').text()).toBe('1 INT. STUDIO - DAY')
     expect(request.mock.calls.filter(([url]) => url === '/api/screenplays/4/scenes')).toHaveLength(1)
   } finally {
     wrapper.unmount()
@@ -54,7 +54,7 @@ test('uploads a screenplay and displays its detected scenes', async () => {
   expect(request.mock.calls[1][1].method).toBe('POST')
   expect(request.mock.calls[1][1].body.get('file').name).toBe('script.txt')
   expect(request.mock.calls[2][0]).toBe('/api/screenplays/8/scenes')
-  expect(wrapper.get('li button').text()).toBe('INT. STUDIO - DAY')
+  expect(wrapper.get('li button > span').text()).toBe('1 INT. STUDIO - DAY')
   wrapper.unmount()
 })
 
@@ -86,8 +86,64 @@ test('analyzes the selected screenplay and displays the returned scene details',
   }] }))
   await flushPromises()
 
-  expect(wrapper.get('button[aria-current=true]').text()).toBe(scene.heading)
+  expect(wrapper.get('button[aria-current=true] > span').text()).toBe('1 INT. STUDIO - DAY')
   expect(wrapper.get('.scene-analysis').text()).toContain('Checks the lights.')
   expect(wrapper.get('[role=status]').text()).toBe('Scene analysis complete.')
   wrapper.unmount()
+})
+
+test('searches and filters scenes, navigates visible scenes, and saves director order', async () => {
+  const scenes = [
+    { id: 21, scene_number: 1, director_order: 2, heading: 'INT. STUDIO', raw_text: 'Mara checks the lights.', analyzed: true, characters: [], actions: [], dialogue: [], narrative_context: null },
+    { id: 22, scene_number: 2, director_order: 1, heading: 'EXT. STREET', raw_text: 'Mara walks.', analyzed: false, characters: [], actions: [], dialogue: [], narrative_context: null },
+    { id: 23, scene_number: 3, director_order: 3, heading: 'INT. OFFICE', raw_text: 'The director waits.', analyzed: true, characters: [], actions: [], dialogue: [], narrative_context: null },
+  ]
+  const request = vi.fn(async (url: string, options?: RequestInit) => {
+    if (url === '/api/screenplays/projects/3') return Response.json([{ id: 4, filename: 'film.txt' }])
+    if (url === '/api/screenplays/4/scenes') return Response.json({ scenes })
+    if (url === '/api/screenplays/4/scene-order') {
+      const { scene_ids } = JSON.parse(String(options?.body)) as { scene_ids: number[] }
+      return Response.json({ scenes: scene_ids.map((id, index) => ({
+        ...scenes.find((scene) => scene.id === id)!,
+        director_order: index + 1,
+        characters: [], actions: [], dialogue: [], narrative_context: null,
+      })) })
+    }
+    throw new Error(`Unexpected fetch ${url}`)
+  })
+  vi.stubGlobal('fetch', request)
+  const pinia = createPinia()
+  useWorkspace(pinia).screenplayId = 4
+  const wrapper = mount(ProjectScreenplays, {
+    props: { projectId: 3, constraintsReady: false },
+    global: { plugins: [pinia] },
+  })
+  try {
+    await flushPromises()
+    const headings = () => wrapper.findAll('.scene-list li > button:first-child span').map((button) => button.text().replace(/^\d+ /, ''))
+    expect(headings()).toEqual(['EXT. STREET', 'INT. STUDIO', 'INT. OFFICE'])
+    expect(wrapper.get('.scene-list').text()).toContain('1 INT. STUDIO')
+    await wrapper.get('#scene-search').setValue('director waits')
+    expect(wrapper.findAll('.scene-list li')).toHaveLength(1)
+    expect(wrapper.get('.scene-list').text()).toContain('INT. OFFICE')
+
+    await wrapper.get('#scene-search').setValue('')
+    await wrapper.get('#scene-filter').setValue('needs-analysis')
+    expect(wrapper.findAll('.scene-list li')).toHaveLength(1)
+    expect(wrapper.get('.scene-list').text()).toContain('EXT. STREET')
+    await wrapper.get('#scene-filter').setValue('all')
+    await wrapper.get('.scene-tools button:last-child').trigger('click')
+    expect(useWorkspace(pinia).sceneId).toBe(21)
+
+    await wrapper.get('.scene-list li:nth-child(2) .scene-order-controls button:first-child').trigger('click')
+    await flushPromises()
+    expect(request.mock.calls.find(([url]) => url === '/api/screenplays/4/scene-order')?.[1]).toMatchObject({
+      method: 'PUT',
+      body: JSON.stringify({ scene_ids: [21, 22, 23] }),
+    })
+    expect(headings()).toEqual(['INT. STUDIO', 'EXT. STREET', 'INT. OFFICE'])
+    expect(wrapper.get('.scene-list').text()).toContain('1 INT. STUDIO')
+  } finally {
+    wrapper.unmount()
+  }
 })

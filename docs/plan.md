@@ -17,7 +17,9 @@ settings. Milestone 5 adds Project Settings for project details and access
 to production defaults. Milestone 6 adds application menus, shortcuts, and
 command search. Milestone 7 checks local service readiness at launch, offers
 diagnostics and retry, and includes an isolated offline demo. Next is
-Milestone 8, screenplay search, filtering, navigation, and scene order.
+Milestone 8 adds screenplay search, scene search and analysis filters, quick
+navigation, and persistent director ordering while preserving original script
+numbers. Next is Milestone 9, shot planning workflow usability.
 Keep Tauri integration and Windows packaging for the final release milestone.
 The startup loader remains open.
 The director verified the Vue workflow and approved retirement of the HTML
@@ -74,10 +76,11 @@ Use one Vue codebase for browser development and the desktop window.
 
 ### Beyond the skeleton
 
-- **8.2** Connect the [director workflow](#82-director-workflow). Preserve the
-  original screenplay alongside a director-defined scene order. Before saving
-  custom order, agree on first visits, continuity, approvals and reset behavior.
-  Keep existing approved-shot protections. Require separate schema approval.
+- **8.2** Connect the [director workflow](#82-director-workflow). The screenplay
+  navigator now stores a director order separately from original scene numbers.
+  Confirm how custom order should affect first visits, continuity, approvals and
+  reset behavior before applying it to downstream shot planning. Keep existing
+  approved-shot protections. Require separate schema approval for further changes.
 - **Before release** design optional app password locking, recovery and relock
   behavior. Distinguish UI locking from data encryption. Keep app preferences
   separate from project constraints. Do not simulate security in the skeleton.

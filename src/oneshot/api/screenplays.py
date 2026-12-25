@@ -12,6 +12,7 @@ from oneshot.api.deps import DbSession
 from oneshot.api.errors import http_error
 from oneshot.schemas import (
     SceneListResponse,
+    SceneOrderUpdate,
     SceneRead,
     ScreenplayResponse,
     ShotBatchGenerateRequest,
@@ -101,6 +102,17 @@ def list_scenes(screenplay_id: int, session: DbSession):
     if screenplay is None:
         raise HTTPException(status_code=404, detail=f"Screenplay {screenplay_id} not found")
     scenes = screenplay_service.list_scenes(screenplay_id, session)
+    return _scene_list_response(screenplay_id, scenes)
+
+
+@router.put("/{screenplay_id}/scene-order", response_model=SceneListResponse)
+def reorder_scenes(screenplay_id: int, payload: SceneOrderUpdate, session: DbSession):
+    try:
+        scenes = screenplay_service.reorder_scenes(screenplay_id, payload.scene_ids, session)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _scene_list_response(screenplay_id, scenes)
 
 

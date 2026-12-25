@@ -14,7 +14,17 @@ from oneshot import (
     db_models,  # noqa: F401 - register tables without importing the app
 )
 from oneshot.config import settings
-from tests.verify_migration_schema import CURRENT, IMP01, IMP02, IMP04, M66, PRIOR, SCHEMA, verify
+from tests.verify_migration_schema import (
+    CURRENT,
+    IMP01,
+    IMP02,
+    IMP04,
+    M66,
+    ORDER,
+    PRIOR,
+    SCHEMA,
+    verify,
+)
 
 
 @pytest.fixture
@@ -82,7 +92,7 @@ def test_archive_upgrade_starts_active_and_preserves_stored_archive_time(populat
     command.upgrade(config, IMP02)
     verify(path, IMP02)
     command.upgrade(config, "head")
-    verify(path, CURRENT)
+    verify(path, ORDER)
     command.check(config)
     with closing(sqlite3.connect(path)) as conn:
         assert conn.execute("SELECT id, archived_at FROM projects").fetchall() == [(1, None)]
@@ -191,8 +201,8 @@ def test_fresh_install_matches_migrated_schema(target, monkeypatch):
         db.init_db()
     finally:
         engine.dispose()
-    verify(path, CURRENT)
-    command.stamp(config, CURRENT)
+    verify(path, ORDER)
+    command.stamp(config, ORDER)
     command.check(config)
 
 

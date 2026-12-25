@@ -119,6 +119,21 @@ def list_scenes(screenplay_id: int, session: Session) -> list[Scene]:
     return list(session.exec(statement).all())
 
 
+def reorder_scenes(screenplay_id: int, scene_ids: list[int], session: Session) -> list[Scene]:
+    screenplay = get_screenplay(screenplay_id, session)
+    if screenplay is None:
+        raise NotFoundError(f"Screenplay {screenplay_id} not found")
+    scenes = list_scenes(screenplay_id, session)
+    existing = {scene.id for scene in scenes}
+    if len(scene_ids) != len(existing) or set(scene_ids) != existing or len(set(scene_ids)) != len(scene_ids):
+        raise ValueError("Scene order must contain every scene from this screenplay exactly once")
+    by_id = {scene.id: scene for scene in scenes}
+    for position, scene_id in enumerate(scene_ids):
+        by_id[scene_id].director_order = position
+    session.commit()
+    return scenes
+
+
 async def analyze_screenplay(
     screenplay_id: int,
     session: Session,
