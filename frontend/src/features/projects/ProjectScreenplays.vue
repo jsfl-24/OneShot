@@ -327,7 +327,7 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
           <p v-if="!visibleScreenplays.length">No screenplays match that search.</p>
         </template>
       </div>
-      <ScreenplayComparison v-if="screenplays.length > 1" :screenplays="screenplays" />
+      <ScreenplayComparison v-if="screenplays.length > 1" :screenplays="screenplays" @copied="sceneRetry++; shotRefresh++" />
     </template>
   </section>
 

@@ -24,18 +24,25 @@ export function compareScenes(original: Scene[], revision: Scene[]) {
     else removed.delete(scene)
   }
 
-  const group = (scenes: Set<Scene>) => {
+  const group = (scenes: Iterable<Scene>, keyFor: (scene: Scene) => string) => {
     const groups = new Map<string, Scene[]>()
     for (const scene of scenes) {
-      const key = heading(scene)
+      const key = keyFor(scene)
       const group = groups.get(key) ?? []
       group.push(scene)
       groups.set(key, group)
     }
     return groups
   }
-  const beforeGroups = group(removed)
-  const afterGroups = group(added)
+  const exactOriginal = group(original, exact)
+  const exactRevision = group(revision, exact)
+  const unchanged = []
+  for (const [key, after] of exactRevision) {
+    const before = exactOriginal.get(key)
+    if (before?.length === 1 && after.length === 1) unchanged.push({ before: before[0], after: after[0] })
+  }
+  const beforeGroups = group(removed, heading)
+  const afterGroups = group(added, heading)
   const changed: { before: Scene; after: Scene }[] = []
   for (const [key, after] of afterGroups) {
     const before = beforeGroups.get(key)
@@ -44,5 +51,5 @@ export function compareScenes(original: Scene[], revision: Scene[]) {
     removed.delete(before[0])
     added.delete(after[0])
   }
-  return { added: [...added], removed: [...removed], changed }
+  return { added: [...added], removed: [...removed], changed, unchanged }
 }

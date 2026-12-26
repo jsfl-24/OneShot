@@ -1,18 +1,53 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { listScenes, type Screenplay } from '../../services/screenplays'
+import { computed, ref, watch } from 'vue'
+import { carryRevisionScenes, listScenes, type Screenplay } from '../../services/screenplays'
 import { compareScenes } from './screenplayComparison'
 
 const props = defineProps<{ screenplays: Screenplay[] }>()
+const emit = defineEmits<{ copied: [] }>()
 const original = ref<number>()
 const revision = ref<number>()
 const attempt = ref(0)
 const result = ref<ReturnType<typeof compareScenes>>()
 const loading = ref(false)
 const failed = ref(false)
+const selected = ref<number[]>([])
+const copied = ref(new Set<number>())
+const copying = ref(false)
+const copyError = ref('')
+const copyStatus = ref('')
+const candidates = computed(() => result.value
+  ? [
+      ...result.value.changed.map((pair) => ({ ...pair, changed: true })),
+      ...result.value.unchanged.map((pair) => ({ ...pair, changed: false })),
+    ].sort((a, b) => a.after.scene_number - b.after.scene_number)
+  : [])
+
+async function carrySelected() {
+  if (copying.value || original.value === undefined || revision.value === undefined) return
+  const pairs = candidates.value.filter(({ after }) => selected.value.includes(after.id) && !copied.value.has(after.id))
+  if (!pairs.length) return
+  copying.value = true
+  copyError.value = ''
+  copyStatus.value = ''
+  try {
+    const response = await carryRevisionScenes(original.value, revision.value, pairs)
+    for (const { after } of pairs) copied.value.add(after.id)
+    selected.value = []
+    copyStatus.value = `Carried work forward for ${response.copied} selected scene(s).`
+    emit('copied')
+  } catch (error) {
+    copyError.value = error instanceof Error ? error.message : 'Couldn’t carry scenes forward.'
+  } finally {
+    copying.value = false
+  }
+}
 
 watch([original, revision, attempt], async ([before, after], _, onCleanup) => {
   result.value = undefined
+  selected.value = []
+  copyError.value = ''
+  copyStatus.value = ''
   failed.value = false
   loading.value = false
   if (before === undefined || after === undefined || before === after) return
@@ -38,7 +73,7 @@ watch([original, revision, attempt], async ([before, after], _, onCleanup) => {
     <summary>Compare screenplay revisions</summary>
     <div class="form-row">
       <label>Original
-        <select v-model.number="original">
+        <select v-model.number="original" :disabled="copying">
           <option :value="undefined" disabled>Choose screenplay</option>
           <option v-for="script in props.screenplays" :key="script.id" :value="script.id">
             {{ script.filename }} (#{{ script.id }})
@@ -46,7 +81,7 @@ watch([original, revision, attempt], async ([before, after], _, onCleanup) => {
         </select>
       </label>
       <label>Revision
-        <select v-model.number="revision">
+        <select v-model.number="revision" :disabled="copying">
           <option :value="undefined" disabled>Choose screenplay</option>
           <option v-for="script in props.screenplays" :key="script.id" :value="script.id" :disabled="script.id === original">
             {{ script.filename }} (#{{ script.id }})
@@ -73,6 +108,20 @@ watch([original, revision, attempt], async ([before, after], _, onCleanup) => {
         </li>
       </ul>
       <p>Renamed headings and ambiguous repeated headings may appear as additions and removals.</p>
+      <form v-if="candidates.length" @submit.prevent="carrySelected">
+        <fieldset :disabled="copying">
+          <legend>Carry shot plans and overrides forward</legend>
+          <p>Copies go to empty revision scenes. Copied shots are drafts. Analyze the revision to review them in Shot Planning.</p>
+          <label v-for="{ before, after, changed } in candidates" :key="after.id" class="carry-scene">
+            <input v-model="selected" type="checkbox" :value="after.id" :disabled="copied.has(after.id)" />
+            Scene {{ before.scene_number }} → {{ after.scene_number }} · {{ after.heading }}
+            ({{ copied.has(after.id) ? 'copied' : changed ? 'changed' : 'unchanged' }})
+          </label>
+          <button type="submit" :disabled="!selected.length">{{ copying ? 'Copying…' : 'Carry selected scenes forward' }}</button>
+        </fieldset>
+      </form>
+      <p v-if="copyError" role="alert">{{ copyError }}</p>
+      <p v-if="copyStatus" role="status">{{ copyStatus }}</p>
     </template>
   </details>
 </template>
@@ -82,4 +131,5 @@ watch([original, revision, attempt], async ([before, after], _, onCleanup) => {
 summary { cursor: pointer; }
 select { font: inherit; max-width: 100%; }
 .revision-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.carry-scene { display: block; margin-block: 6px; }
 </style>

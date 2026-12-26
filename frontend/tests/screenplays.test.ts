@@ -77,6 +77,7 @@ test('uploads a separate revision and compares scene changes without writes', as
       case '/api/screenplays/projects/3/upload': return Response.json({ id: 8, filename: 'film.txt' })
       case '/api/screenplays/4/scenes': return Response.json({ scenes: original })
       case '/api/screenplays/8/scenes': return Response.json({ scenes: revised })
+      case '/api/screenplays/8/carry-forward': return Response.json({ copied: 1 })
       default: throw new Error(`Unexpected fetch ${url}`)
     }
   })
@@ -105,6 +106,16 @@ test('uploads a separate revision and compares scene changes without writes', as
     expect(compare.text()).toContain('She leaves.')
     expect(useWorkspace(pinia).screenplayId).toBe(8)
     expect(request.mock.calls.filter(([, options]) => options?.method)).toHaveLength(1)
+    const changed = compare.findAll('label').find((label) => label.text().includes('INT. HALL'))!.get('input')
+    await changed.setValue(true)
+    await compare.get('form').trigger('submit')
+    await flushPromises()
+    const carry = request.mock.calls.find(([url]) => url.endsWith('/carry-forward'))
+    expect(carry?.[1]?.body).toBe(JSON.stringify({
+      original_screenplay_id: 4,
+      scenes: [{ original_scene_id: 22, revision_scene_id: 32 }],
+    }))
+    expect(compare.text()).toContain('Carried work forward for 1 selected scene')
   } finally {
     wrapper.unmount()
   }

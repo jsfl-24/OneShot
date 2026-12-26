@@ -1,5 +1,60 @@
 """API tests for screenplay upload, parse, and scene detection."""
 
+from sqlmodel import Session, create_engine, select
+
+from oneshot.db_models import ProductionConstraints, Scene, Shot
+
+
+def test_carry_revision_copies_only_selected_scenes_and_preserves_approvals(client, tmp_path):
+    project = _create_project(client)
+    path = f"/screenplays/projects/{project['id']}/upload"
+    original = client.post(path, files={
+        "file": ("original.txt", b"INT. STUDIO - DAY\nMaya waits.\n\nEXT. STREET - DAY\nRain falls."),
+    }).json()
+    revision = client.post(path, files={
+        "file": ("revision.txt", b"INT. STUDIO - DAY\nMaya leaves.\n\nEXT. STREET - DAY\nRain falls."),
+    }).json()
+    source, other = client.get(f"/screenplays/{original['id']}/scenes").json()["scenes"]
+    target, untouched = client.get(f"/screenplays/{revision['id']}/scenes").json()["scenes"]
+    engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    try:
+        with Session(engine) as session:
+            session.get(Scene, source["id"]).main_location_override = "Main stage"
+            session.add(ProductionConstraints(
+                project_id=project["id"], scene_id=source["id"], additional_notes="Keep the door clear",
+            ))
+            for scene_id in (source["id"], other["id"]):
+                session.add(Shot(
+                    scene_id=scene_id, shot_number=7, position=1, shot_type="Wide",
+                    camera_angle="Eye Level", lens="35 mm", camera_movement="Static",
+                    duration=3, action="Hold", visual_description="Wide frame", status="approved",
+                ))
+            session.commit()
+
+        url = f"/screenplays/{revision['id']}/carry-forward"
+        pair = {"original_scene_id": source["id"], "revision_scene_id": target["id"]}
+        payload = {"original_screenplay_id": original["id"], "scenes": [pair]}
+        assert client.post(url, json=payload).json() == {"copied": 1}
+        assert client.post(url, json={**payload, "scenes": [
+            {"original_scene_id": other["id"], "revision_scene_id": untouched["id"]}, pair,
+        ]}).status_code == 409
+
+        with Session(engine) as session:
+            shots = session.exec(select(Shot).order_by(Shot.id)).all()
+            assert [(shot.scene_id, shot.status, shot.shot_number) for shot in shots] == [
+                (source["id"], "approved", 7), (other["id"], "approved", 7),
+                (target["id"], "draft", 7),
+            ]
+            assert shots[-1].manually_edited
+            assert session.get(Scene, target["id"]).main_location_override == "Main stage"
+            assert "Maya leaves" in session.get(Scene, target["id"]).raw_text
+            override = session.exec(select(ProductionConstraints).where(
+                ProductionConstraints.scene_id == target["id"]
+            )).one()
+            assert override.additional_notes == "Keep the door clear"
+    finally:
+        engine.dispose()
+
 
 def _create_project(client, name="Test Project"):
     return client.post("/projects", json={"name": name}).json()

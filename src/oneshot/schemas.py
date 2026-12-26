@@ -186,6 +186,16 @@ class SceneListResponse(BaseModel):
     scenes: list[SceneRead]
 
 
+class RevisionScenePair(BaseModel):
+    original_scene_id: int
+    revision_scene_id: int
+
+
+class RevisionCarryRequest(BaseModel):
+    original_screenplay_id: int
+    scenes: list[RevisionScenePair] = Field(min_length=1)
+
+
 class SceneOrderUpdate(BaseModel):
     scene_ids: list[int]
 

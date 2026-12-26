@@ -11,6 +11,7 @@ from fastapi.responses import StreamingResponse
 from oneshot.api.deps import DbSession
 from oneshot.api.errors import http_error
 from oneshot.schemas import (
+    RevisionCarryRequest,
     SceneListResponse,
     SceneOrderUpdate,
     SceneRead,
@@ -25,9 +26,18 @@ from oneshot.services import (
     screenplay_service,
     shot_service,
 )
-from oneshot.services.errors import NotFoundError
+from oneshot.services.errors import ConflictError, InvalidDataError, NotFoundError
 
 router = APIRouter(prefix="/screenplays", tags=["screenplays"])
+
+
+@router.post("/{screenplay_id}/carry-forward")
+def carry_revision_scenes(screenplay_id: int, payload: RevisionCarryRequest, session: DbSession):
+    try:
+        screenplay_service.carry_revision_scenes(screenplay_id, payload, session)
+    except (ConflictError, InvalidDataError, NotFoundError) as exc:
+        raise http_error(exc)
+    return {"copied": len(payload.scenes)}
 
 
 def _screenplay_response(s) -> ScreenplayResponse:

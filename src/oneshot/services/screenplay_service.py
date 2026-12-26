@@ -10,10 +10,74 @@ from sqlmodel import Session, select
 
 from oneshot.ai.screenplay_analyzer import analyze_screenplay as analyze_screenplay_ai
 from oneshot.config import settings
-from oneshot.db_models import Project, Scene, Screenplay
+from oneshot.db_models import ProductionConstraints, Project, Scene, Screenplay, Shot
 from oneshot.parsers.document import extract
 from oneshot.parsers.scene_detector import detect_scenes
-from oneshot.services.errors import NotFoundError
+from oneshot.schemas import RevisionCarryRequest
+from oneshot.services.errors import ConflictError, InvalidDataError, NotFoundError
+
+
+def carry_revision_scenes(revision_id: int, request: RevisionCarryRequest, session: Session) -> None:
+    with session.begin():
+        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        original = session.get(Screenplay, request.original_screenplay_id)
+        revision = session.get(Screenplay, revision_id)
+        if original is None or revision is None or original.project_id != revision.project_id:
+            raise NotFoundError("Screenplay pair not found in the same project.")
+        if original.id == revision.id:
+            raise InvalidDataError("Choose two different screenplays.")
+        if (
+            len({pair.original_scene_id for pair in request.scenes}) != len(request.scenes)
+            or len({pair.revision_scene_id for pair in request.scenes}) != len(request.scenes)
+        ):
+            raise InvalidDataError("Each scene can be selected only once.")
+
+        for pair in request.scenes:
+            source = session.get(Scene, pair.original_scene_id)
+            target = session.get(Scene, pair.revision_scene_id)
+            if (
+                source is None or target is None
+                or source.screenplay_id != original.id or target.screenplay_id != revision.id
+                or source.project_id != original.project_id or target.project_id != revision.project_id
+            ):
+                raise NotFoundError("Selected scene does not belong to the screenplay pair.")
+            if " ".join(source.heading.upper().split()) != " ".join(target.heading.upper().split()):
+                raise InvalidDataError("Selected scenes must have matching headings.")
+
+            target_shots = select(Shot.id).where(Shot.scene_id == target.id).limit(1)
+            target_override = select(ProductionConstraints.id).where(
+                ProductionConstraints.scene_id == target.id
+            ).limit(1)
+            if (
+                target.main_location_override is not None or target.setting_override is not None
+                or session.exec(target_shots).first() is not None
+                or session.exec(target_override).first() is not None
+            ):
+                raise ConflictError(f"Revision scene {target.scene_number} already has shots or overrides.")
+
+            target.main_location_override = source.main_location_override
+            target.setting_override = source.setting_override
+            source_shots = select(Shot).where(Shot.scene_id == source.id).order_by(Shot.position, Shot.id)
+            for shot in session.exec(source_shots):
+                session.add(Shot(
+                    **shot.model_dump(exclude={
+                        "id", "scene_id", "status", "manually_edited", "created_at", "updated_at",
+                    }),
+                    scene_id=target.id,
+                    status="draft",
+                    manually_edited=True,
+                ))
+            override = session.exec(select(ProductionConstraints).where(
+                ProductionConstraints.project_id == original.project_id,
+                ProductionConstraints.scene_id == source.id,
+            )).first()
+            if override is not None:
+                session.add(ProductionConstraints(
+                    **override.model_dump(exclude={
+                        "id", "scene_id", "confirmed_at", "created_at", "updated_at",
+                    }),
+                    scene_id=target.id,
+                ))
 
 
 def save_source(source: BinaryIO, filename: str) -> Path:

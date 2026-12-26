@@ -47,6 +47,19 @@ export async function listScenes(screenplayId: number, signal: AbortSignal) {
   return result.scenes
 }
 
+export function carryRevisionScenes(original: number, revision: number, pairs: { before: Scene; after: Scene }[]) {
+  return request<{ copied: number }>(`/${revision}/carry-forward`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      original_screenplay_id: original,
+      scenes: pairs.map(({ before, after }) => ({
+        original_scene_id: before.id, revision_scene_id: after.id,
+      })),
+    }),
+  })
+}
+
 export function reorderScenes(screenplayId: number, sceneIds: number[], signal: AbortSignal) {
   return request<{ scenes: Scene[] }>(`/${screenplayId}/scene-order`, {
     method: 'PUT',
