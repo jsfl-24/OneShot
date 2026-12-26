@@ -1,14 +1,24 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-26
-> Current phase: **Phase 8.1 Milestone 10 project library and backups complete**
-> Next is Milestone 11, screenplay revisions. Phase 7 and export design remain deferred.
+> Current phase: **Phase 8.1 Milestone 11 screenplay revisions in progress**
+> Carrying work forward remains open. Phase 7 and export design remain deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Phase 8.1 Milestone 11
+
+- Upload a revision as a separate screenplay. Compare two uploads from the
+  same project to see added, removed, and changed scenes. Changed scenes show
+  both versions. Comparison reads scene text and makes no project changes.
+- Matching ignores whitespace and scene renumbering. Renamed or ambiguous
+  repeated headings can show up as additions and removals.
+- Verification passed 46 Vue tests, 11 screenplay API tests, and the
+  production build with type checking.
 
 ## Phase 8.1 Milestone 10
 

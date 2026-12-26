@@ -23,7 +23,8 @@ numbers. Milestone 9 now supports filtering, adding, duplicating and splitting
 shots, plus undo for the latest draft change and a read-only coverage summary.
 Milestone 10 adds project backup downloads, restore as a separate copy, pinned
 projects, and resume to the last workspace, screenplay, and scene.
-Next is Milestone 11, screenplay revisions.
+Milestone 11 starts with uploading a revision as a separate screenplay and
+reviewing added, removed, and changed scenes. Carrying work forward remains open.
 Keep Tauri integration and Windows packaging for the final release milestone.
 The startup loader remains open.
 The director verified the Vue workflow and approved retirement of the HTML

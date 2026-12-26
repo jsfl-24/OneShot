@@ -4,6 +4,7 @@ import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from '
 import { requestDraftLeaveKey } from '../../app/draftAutosave'
 import { useWorkspace, type ProjectTool } from '../../app/workspace'
 import SceneShots from './SceneShots.vue'
+import ScreenplayComparison from './ScreenplayComparison.vue'
 import SceneLocationForm from './SceneLocationForm.vue'
 import ScreenplayRegenerate from './ScreenplayRegenerate.vue'
 import type { ScreenplayReplacementResult } from '../../services/shot-replacement'
@@ -293,7 +294,7 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
     <template v-else>
       <form @submit.prevent="upload">
         <label for="screenplay-file">Screenplay file</label>
-        <p id="screenplay-format" class="file-hint">PDF, DOCX or TXT</p>
+        <p id="screenplay-format" class="file-hint">PDF, DOCX or TXT. Revisions upload as separate screenplays.</p>
         <div class="form-row">
           <input
             id="screenplay-file"
@@ -326,6 +327,7 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
           <p v-if="!visibleScreenplays.length">No screenplays match that search.</p>
         </template>
       </div>
+      <ScreenplayComparison v-if="screenplays.length > 1" :screenplays="screenplays" />
     </template>
   </section>
 

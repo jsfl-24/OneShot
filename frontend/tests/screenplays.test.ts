@@ -58,6 +58,58 @@ test('uploads a screenplay and displays its detected scenes', async () => {
   wrapper.unmount()
 })
 
+test('uploads a separate revision and compares scene changes without writes', async () => {
+  const scene = (id: number, scene_number: number, heading: string, raw_text: string) =>
+    ({ id, scene_number, heading, raw_text })
+  const original = [
+    scene(20, 1, 'INT. STUDIO', 'Door opens.'),
+    scene(21, 2, 'EXT. STREET', 'A car stops.'),
+    scene(22, 3, 'INT. HALL', 'She waits.'),
+  ]
+  const revised = [
+    scene(30, 1, 'EXT. GARDEN', 'Rain falls.'),
+    scene(31, 2, 'INT. STUDIO', 'Door  opens.'),
+    scene(32, 3, 'INT. HALL', 'She leaves.'),
+  ]
+  const request = vi.fn(async (url: string, _options?: RequestInit) => {
+    switch (url) {
+      case '/api/screenplays/projects/3': return Response.json([{ id: 4, filename: 'film.txt' }])
+      case '/api/screenplays/projects/3/upload': return Response.json({ id: 8, filename: 'film.txt' })
+      case '/api/screenplays/4/scenes': return Response.json({ scenes: original })
+      case '/api/screenplays/8/scenes': return Response.json({ scenes: revised })
+      default: throw new Error(`Unexpected fetch ${url}`)
+    }
+  })
+  vi.stubGlobal('fetch', request)
+  const pinia = createPinia()
+  const wrapper = mount(ProjectScreenplays, {
+    props: { projectId: 3, constraintsReady: false }, global: { plugins: [pinia] },
+  })
+  try {
+    await flushPromises()
+    const input = wrapper.get<HTMLInputElement>('input[type=file]')
+    Object.defineProperty(input.element, 'files', { value: [new File(['revision'], 'film.txt')] })
+    await input.trigger('change')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const compare = wrapper.get('.screenplay-comparison')
+    const [before, after] = compare.findAll('select')
+    await before.setValue('4')
+    await after.setValue('8')
+    await flushPromises()
+    expect(compare.get('[role=status]').text()).toBe('1 added · 1 removed · 1 changed')
+    expect(compare.text()).toContain('Added · Scene 1 · EXT. GARDEN')
+    expect(compare.text()).toContain('Removed · Scene 2 · EXT. STREET')
+    expect(compare.text()).toContain('Changed · Scene 3 · INT. HALL')
+    expect(compare.text()).toContain('She waits.')
+    expect(compare.text()).toContain('She leaves.')
+    expect(useWorkspace(pinia).screenplayId).toBe(8)
+    expect(request.mock.calls.filter(([, options]) => options?.method)).toHaveLength(1)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('analyzes the selected screenplay and displays the returned scene details', async () => {
   const scene = { id: 19, scene_number: 1, heading: 'INT. STUDIO - DAY' }
   let finishAnalysis!: (response: Response) => void
