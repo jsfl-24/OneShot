@@ -45,6 +45,8 @@ const visitedShotScenes = ref(new Set<number>())
 const screenplayQuery = ref('')
 const sceneQuery = ref('')
 const sceneFilter = ref<'all' | 'analyzed' | 'needs-analysis'>('all')
+const orderMode = ref(false)
+const sceneList = ref<HTMLOListElement>()
 const reorderingSceneId = ref<number>()
 const reorderError = ref('')
 const selectedScene = computed(() => scenes.value.find((scene) => scene.id === sceneId.value))
@@ -66,6 +68,7 @@ const visibleScenes = computed(() => {
     (sceneFilter.value === 'all' || (sceneFilter.value === 'analyzed' ? scene.analyzed : !scene.analyzed))
     && (!query || `${scene.heading} ${scene.raw_text ?? ''}`.toLowerCase().includes(query)))
 })
+const visibleIndex = computed(() => visibleScenes.value.findIndex((scene) => scene.id === sceneId.value))
 const shotScenes = computed(() => scenes.value.filter((scene) => scene.analyzed && visitedShotScenes.value.has(scene.id)))
 const readingPane = ref<HTMLElement>()
 const shotsPane = ref<HTMLElement>()
@@ -113,10 +116,21 @@ function setScenes(result: Scene[]) {
 }
 
 async function navigateScene(direction: -1 | 1) {
-  const index = visibleScenes.value.findIndex((scene) => scene.id === sceneId.value)
-  const target = visibleScenes.value[index + direction]
-  if (target && await requestDraftLeave()) sceneId.value = target.id
+  if (visibleIndex.value < 0) return
+  const target = visibleScenes.value[visibleIndex.value + direction]
+  if (target) await selectScene(target.id)
 }
+
+watch([visibleIndex, sceneList], () => {
+  const list = sceneList.value
+  const row = list?.children[visibleIndex.value]
+  if (!list || !row) return
+  const bounds = list.getBoundingClientRect()
+  const item = row.getBoundingClientRect()
+  if (item.top < bounds.top || item.bottom > bounds.bottom) {
+    list.scrollTop += item.top - bounds.top - (bounds.height - item.height) / 2
+  }
+}, { flush: 'post' })
 
 async function reorderScene(scene: Scene, direction: -1 | 1) {
   if (reorderingSceneId.value || scriptBusy.value) return
@@ -258,6 +272,10 @@ async function runAnalysis() {
 }
 
 watch(selectedId, () => {
+  orderMode.value = false
+  sceneQuery.value = ''
+  sceneFilter.value = 'all'
+  reorderError.value = ''
   analysisError.value = ''
   analysisComplete.value = false
   sceneId.value = undefined
@@ -358,23 +376,6 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
 
   <section v-if="selectedId !== undefined" class="screenplays" aria-labelledby="scenes-heading">
     <h2 id="scenes-heading">Scenes</h2>
-    <div v-if="scenes.length > 1" class="scene-tools">
-      <label for="scene-search">Search scenes</label>
-      <input id="scene-search" v-model="sceneQuery" type="search" placeholder="Heading or screenplay text" />
-      <label for="scene-filter">Show scenes</label>
-      <select id="scene-filter" v-model="sceneFilter">
-        <option value="all">All scenes</option>
-        <option value="analyzed">Analyzed</option>
-        <option value="needs-analysis">Needs analysis</option>
-      </select>
-      <div class="form-row" role="group" aria-label="Quick scene navigation">
-        <button type="button" title="Previous visible scene (Alt + ←)" :disabled="!visibleScenes.some((scene) => scene.id === sceneId) || visibleScenes[0]?.id === sceneId" @click="navigateScene(-1)">Previous scene</button>
-        <button type="button" title="Next visible scene (Alt + →)" :disabled="!visibleScenes.some((scene) => scene.id === sceneId) || visibleScenes.at(-1)?.id === sceneId" @click="navigateScene(1)">Next scene</button>
-      </div>
-      <p v-if="visibleScenes.length && !visibleScenes.some((scene) => scene.id === sceneId)" role="status">The selected scene is hidden by the current filters.</p>
-      <p v-if="!visibleScenes.length" role="status">No scenes match the current search and filter.</p>
-      <p v-if="reorderError" role="alert">{{ reorderError }}</p>
-    </div>
     <ScreenplayRegenerate
       v-show="tool === 'shots'"
       :key="selectedId"
@@ -391,24 +392,46 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
     </div>
     <p v-else-if="!scenes.length">No scene headings found in this screenplay.</p>
     <div v-else class="scene-workspace">
-      <ol class="scene-list" aria-label="Scenes in director order">
-        <li v-for="scene in visibleScenes" :key="scene.id">
-          <button
-            type="button"
-            :aria-current="scene.id === sceneId ? 'true' : undefined"
-            :aria-label="`Director order ${scenePosition(scene.id) + 1}, original scene ${scene.scene_number}: ${scene.heading}`"
-            @click="selectScene(scene.id)"
-          >
-            <span><small>{{ scene.scene_number }}</small> {{ scene.heading }}</span>
-          </button>
-          <span class="scene-order-controls" role="group" :aria-label="`Reorder ${scene.heading}`">
-            <button type="button" class="quiet" :title="`Move ${scene.heading} earlier in director order`" :aria-label="`Move scene ${scenePosition(scene.id) + 1} earlier`" :disabled="scenePosition(scene.id) <= 0 || reorderingSceneId !== undefined" @click="reorderScene(scene, -1)">↑</button>
-            <button type="button" class="quiet" :title="`Move ${scene.heading} later in director order`" :aria-label="`Move scene ${scenePosition(scene.id) + 1} later`" :disabled="scenePosition(scene.id) === orderedScenes.length - 1 || reorderingSceneId !== undefined" @click="reorderScene(scene, 1)">↓</button>
-          </span>
-        </li>
-      </ol>
+      <div class="scene-browser">
+        <div v-if="scenes.length > 1" class="scene-tools">
+          <input id="scene-search" v-model="sceneQuery" type="search" aria-label="Search scenes" placeholder="Search headings or text" :disabled="orderMode" />
+          <select id="scene-filter" v-model="sceneFilter" aria-label="Filter scenes" :disabled="orderMode">
+            <option value="all">All scenes</option>
+            <option value="analyzed">Analyzed</option>
+            <option value="needs-analysis">Needs analysis</option>
+          </select>
+          <button v-if="sceneQuery || sceneFilter !== 'all'" type="button" @click="sceneQuery = ''; sceneFilter = 'all'">Clear filters</button>
+          <button v-else type="button" :aria-pressed="orderMode" @click="orderMode = !orderMode">{{ orderMode ? 'Done' : 'Reorder' }}</button>
+          <p v-if="orderMode">Moves save immediately. Script numbers stay the same.</p>
+          <p v-else-if="!visibleScenes.length" role="status">No matching scenes.</p>
+          <p v-else-if="visibleIndex < 0" role="status">The selected scene is outside these results.</p>
+          <p v-if="reorderError" role="alert">{{ reorderError }}</p>
+        </div>
+        <ol ref="sceneList" class="scene-list" aria-label="Scenes in director order">
+          <li v-for="scene in visibleScenes" :key="scene.id">
+            <button
+              type="button"
+              :aria-current="scene.id === sceneId ? 'true' : undefined"
+              :aria-label="`Director order ${scenePosition(scene.id) + 1}, original scene ${scene.scene_number}: ${scene.heading}`"
+              @click="selectScene(scene.id)"
+            >
+              <span><small>{{ scene.scene_number }}</small> {{ scene.heading }}</span>
+            </button>
+            <span v-if="orderMode" class="scene-order-controls" role="group" :aria-label="`Reorder ${scene.heading}`">
+              <button type="button" class="quiet" :title="`Move ${scene.heading} earlier in director order`" :aria-label="`Move scene ${scenePosition(scene.id) + 1} earlier`" :disabled="scriptBusy || scenePosition(scene.id) <= 0 || reorderingSceneId !== undefined" @click="reorderScene(scene, -1)">↑</button>
+              <button type="button" class="quiet" :title="`Move ${scene.heading} later in director order`" :aria-label="`Move scene ${scenePosition(scene.id) + 1} later`" :disabled="scriptBusy || scenePosition(scene.id) === orderedScenes.length - 1 || reorderingSceneId !== undefined" @click="reorderScene(scene, 1)">↓</button>
+            </span>
+          </li>
+        </ol>
+      </div>
       <div v-if="selectedScene" class="scene-body">
-        <h3>Scene {{ selectedScene.scene_number }} · {{ selectedScene.heading }}</h3>
+        <header class="scene-heading">
+          <h3>Scene {{ selectedScene.scene_number }} · {{ selectedScene.heading }}</h3>
+          <div v-if="scenes.length > 1" class="scene-navigation" role="group" aria-label="Quick scene navigation">
+            <button type="button" aria-label="Previous scene" title="Previous scene (Alt + ←)" :disabled="visibleIndex <= 0" @click="navigateScene(-1)">←</button>
+            <button type="button" aria-label="Next scene" title="Next scene (Alt + →)" :disabled="visibleIndex < 0 || visibleIndex === visibleScenes.length - 1" @click="navigateScene(1)">→</button>
+          </div>
+        </header>
         <SceneLocationForm :key="selectedScene.id" :scene="selectedScene" :disabled="analyzing || batchRegenerating || !!shotBusyIds.size" @saved="sceneLocationSaved" />
         <div v-show="tool === 'screenplay'" ref="readingPane" class="tool-pane" @focusin="rememberPaneFocus('screenplay', $event)">
           <p v-if="selectedScene.raw_text" class="scene-text">{{ selectedScene.raw_text }}</p>
@@ -487,9 +510,25 @@ select {
   border-bottom: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
   overflow-wrap: anywhere;
 }
-.scene-list > li::marker {
-  font-family: ui-monospace, Consolas, monospace;
-  font-variant-numeric: tabular-nums;
+.scene-browser { min-width: 0; }
+.scene-heading, .scene-navigation { display: flex; align-items: center; gap: var(--space-2); }
+.scene-heading { justify-content: space-between; margin-bottom: var(--space-3); }
+.scene-heading h3 { margin: 0; }
+.scene-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); margin-bottom: var(--space-2); }
+.scene-tools input, .scene-tools p { grid-column: 1 / -1; margin: 0; }
+.scene-tools select { width: 100%; }
+.scene-tools :is(input, select, button), .scene-navigation button {
+  background: var(--shell-surface);
+  color: var(--text);
+  border: 1px solid var(--shell-line);
+  font-size: .9rem;
+  padding: 7px 10px;
+}
+.scene-tools p { font-size: .875rem; }
+.scene-navigation button { font-size: 1.1rem; padding-block: 4px; }
+.scene-tools button[aria-pressed="true"], :is(.scene-browser, .scene-navigation) button:enabled:hover {
+  color: var(--accent);
+  border-color: currentColor;
 }
 .scene-list button {
   color: var(--text);
@@ -499,30 +538,18 @@ select {
 }
 .scene-list > li > button:first-child { display: flex; flex: 1; min-width: 0; }
 .scene-order-controls { display: flex; gap: 2px; }
-.scene-list small { display: block; color: var(--muted, var(--text)); font-size: .8em; }
-.scene-tools { display: grid; justify-items: start; gap: 6px; margin-block: 12px; }
-.scene-tools input { box-sizing: border-box; width: 100%; }
-@container (min-width: 30rem) {
-  .scene-tools { grid-template-columns: minmax(0, 22rem) auto; gap: 6px var(--space-4); }
-  .scene-tools label { grid-row: 1; }
-  .scene-tools select { height: 100%; }
-  .scene-tools :is(.form-row, p) { grid-column: 1 / -1; }
-}
-@container (min-width: 50rem) {
-  .scene-tools { grid-template-columns: minmax(0, 22rem) auto 1fr; }
-  .scene-tools .form-row { grid-area: 2 / 3; margin: 0; }
-}
+.scene-list small { display: inline-block; min-width: 2em; font-variant-numeric: tabular-nums; }
 .scene-list button[aria-current] {
+  background: var(--shell-surface);
   border-color: var(--accent);
   color: var(--accent);
 }
 .scene-body { min-width: 0; overflow-wrap: anywhere; }
 .tool-pane { max-height: 55vh; overflow-y: auto; }
 .scene-text { max-inline-size: 72ch; line-height: 1.6; white-space: pre-wrap; }
-.scene-body > h3 { margin-top: 0; }
 @container (min-width: 44rem) {
   .scene-workspace { grid-template-columns: minmax(15rem, 28%) minmax(0, 1fr); gap: var(--space-6); }
-  .scene-list { max-height: 55vh; }
+  .scene-list { max-height: clamp(13rem, 100dvh - 30rem, 55vh); }
 }
 .scene-analysis dt { font-weight: 700; }
 .scene-analysis dd { margin: 4px 0 12px; }

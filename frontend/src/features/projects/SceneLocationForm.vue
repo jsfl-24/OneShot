@@ -70,17 +70,21 @@ async function save(reset = false) {
     <summary>{{ scene.location_unresolved ? 'Resolve scene location' : 'Scene location' }}</summary>
     <form @submit.prevent="save()">
       <p v-if="scene.location_unresolved">Choose the main location and setting before generating or approving shots.</p>
-      <label :for="`scene-location-${scene.id}`">Main location</label>
-      <input :id="`scene-location-${scene.id}`" v-model="location" :disabled="disabled || saving" required />
-      <label :for="`scene-setting-${scene.id}`">Setting</label>
-      <select :id="`scene-setting-${scene.id}`" v-model="setting" :disabled="disabled || saving">
-        <option :value="null">Choose a setting</option>
-        <option value="INT">Interior</option>
-        <option value="EXT">Exterior</option>
-      </select>
       <div class="form-row">
-        <RecoveryDraftActions :recovery="recovery" :disabled="disabled || saving" />
+        <label>Main location
+          <input :id="`scene-location-${scene.id}`" v-model="location" :disabled="disabled || saving" required />
+        </label>
+        <label>Setting
+          <select :id="`scene-setting-${scene.id}`" v-model="setting" :disabled="disabled || saving">
+            <option :value="null">Choose a setting</option>
+            <option value="INT">Interior</option>
+            <option value="EXT">Exterior</option>
+          </select>
+        </label>
+      </div>
+      <div class="form-row">
         <button type="submit" :disabled="disabled || saving || stale || !location.trim() || !setting">Save location</button>
+        <RecoveryDraftActions class="draft-actions" :recovery="recovery" :disabled="disabled || saving" />
         <button type="button" class="secondary" :disabled="disabled || saving || stale" @click="save(true)">Use scene heading</button>
       </div>
       <p v-if="saving" role="status">Saving scene location…</p>
@@ -91,11 +95,15 @@ async function save(reset = false) {
 </template>
 
 <style scoped>
-.scene-location { margin-block-end: 16px; }
+.scene-location { margin-block-end: var(--space-4); }
 summary { cursor: pointer; color: var(--accent); }
-form { margin-block-start: 8px; }
-label { display: block; margin-block: 8px 4px; }
-input, select { max-width: 100%; }
+.form-row, .draft-actions { align-items: center; gap: var(--space-2); }
+label { flex: 1 1 12rem; min-width: 0; }
+label:first-child { flex-grow: 2; }
+input, select { display: block; box-sizing: border-box; width: 100%; height: 42px; margin-top: 4px; }
 select { font: inherit; padding: 8px; border-radius: 8px; }
-.secondary { color: var(--accent); background: transparent; border-color: currentColor; }
+.draft-actions { display: flex; flex-wrap: wrap; }
+.draft-actions :deep(p) { margin: 0; }
+form :deep(button) { padding: 7px 10px; font-size: .9rem; }
+.secondary, .draft-actions :deep(button) { color: var(--text); background: transparent; border-color: var(--shell-line); }
 </style>

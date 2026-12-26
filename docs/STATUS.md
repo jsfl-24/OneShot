@@ -1,8 +1,8 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-26
-> Current phase: **Phase 8.1 workflow cleanup 3 of 8 complete**
-> Scenes cleanup is next, pending approval.
+> Current phase: **Phase 8.1 workflow cleanup 4 of 8 complete**
+> Constraints cleanup is next, pending approval.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
@@ -101,6 +101,20 @@ retired inference providers and superseded constraint rules.
 - OneShot backend Ruff and `git diff --check` passed. Applying OneShot's
   Ruff rules to the imported services flagged 21 existing findings. The
   imported files match their respective originals.
+
+## Workflow cleanup 4 — Scenes
+
+- Search and filter sit above the scene list. Clear filters to reorder the
+  full list. Moves save immediately and preserve script numbers. Navigation
+  beside the heading and keyboard shortcuts respect the same filtered list.
+- Grouped location and setting fields with save, recovery and reset controls.
+- Passed 48 Vue tests, type checking, the production build, Ruff and
+  299 backend tests with two dependency deprecation warnings.
+- Chromium loaded the build directly with mocked responses at 420, 760, 900
+  and 1280 px. Found Scene 21 by text, saved a location, navigated away and
+  back, reordered it and switched to Shot Planning and back. Checked the
+  selected row above the dock at 1280 × 768. No temporary server, live
+  inference or native checks.
 
 ## Workflow cleanup 3 — Screenplay
 

@@ -8,11 +8,11 @@ reuse. A clean Windows checkout passed setup and an offline launch using
 existing model files. Fresh model downloads still require network access,
 including Hugging Face access for EmbeddingGemma.
 
-**Workflow cleanup 3 of 8 is complete.** Next, after approval, clean up
-Scenes inside Screenplay. Group search and filters with the scene list,
-navigation with the selection and corrections with the fields they affect.
-Preserve original script order and shared selection. Then cover
-Constraints, Shot Planning and exports, Storyboard, then Settings and
+**Workflow cleanup 4 of 8 is complete.** Next, after approval, clean up
+Constraints. Distinguish project defaults from scene overrides, keep
+confirmation near the fields and show blockers beside generation.
+Generation must use confirmed values only. Then cover Shot Planning and exports,
+Storyboard, then Settings and
 diagnostics. Final visual polish and Windows packaging stay deferred.
 
 **Phase 8.1 — working desktop skeleton.** The [development launcher](../README.md)
