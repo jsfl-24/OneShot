@@ -28,7 +28,8 @@ carry-forward of shots and overrides. Milestone 12 adds approved-shot CSV and
 PDF exports in playback order. Milestone 13 starts with a read-only storyboard
 of approved shots and adds local LiteRT prompt generation for each frame.
 Optional image generation uses a configured local WebUI and shows images in
-the open preview. Next is Milestone 14, visual polish.
+the open preview. Milestone 14 starts with typography, spacing, and expandable
+icon labels. Startup animation and the broader accessibility pass remain open.
 Keep Tauri integration and Windows packaging for the final release milestone.
 The startup loader remains open.
 The director verified the Vue workflow and approved retirement of the HTML

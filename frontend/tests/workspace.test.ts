@@ -58,6 +58,9 @@ test('shares scenes across tools and resumes a project from the library', async 
   try {
     await flushPromises()
     expect(wrapper.get('.scene-text').text()).toBe('Script for scene 21')
+    expect(wrapper.get('.workspace-nav a').attributes('aria-label')).toBe('Projects')
+    expect(wrapper.get('.workspace-nav button:last-child').attributes('aria-label')).toBe('Shot Planning')
+    expect(wrapper.get('.history-controls button:first-child').attributes('aria-label')).toBe('Back')
     await wrapper.get('.workspace-nav button:last-child').trigger('click')
     await flushPromises()
     expect(wrapper.get('.shot-list').isVisible()).toBe(true)

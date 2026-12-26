@@ -501,7 +501,7 @@ select {
 }
 .scene-body { min-width: 0; overflow-wrap: anywhere; }
 .tool-pane { max-height: 55vh; overflow-y: auto; }
-.scene-text { white-space: pre-wrap; }
+.scene-text { max-inline-size: 72ch; line-height: 1.6; white-space: pre-wrap; }
 @media (min-width: 760px) {
   .scene-workspace { grid-template-columns: minmax(9rem, 1fr) minmax(0, 2fr); }
   .scene-list { max-height: 55vh; }

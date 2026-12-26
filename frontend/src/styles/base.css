@@ -18,6 +18,11 @@
   --workspace-dock-clearance: 72px;
   --font-sans: "Space Grotesk", system-ui, sans-serif;
   --font-heading: system-ui, "Segoe UI", sans-serif;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --page-gutter: clamp(16px, 3vw, 28px);
   --stage-size: 23px;
   --stage-weight: 720;
   --stage-tracking: -0.02em;
@@ -28,12 +33,13 @@
 
 body {
   margin: 0;
+  line-height: 1.5;
 }
 
 .page {
   max-width: 48rem;
   margin-inline: auto;
-  padding: clamp(24px, 6vw, 72px) 24px;
+  padding: clamp(24px, 4vw, 56px) var(--page-gutter);
 }
 
 .page-header {
@@ -52,11 +58,14 @@ h1 {
   overflow-wrap: anywhere;
 }
 
+h1, h2, h3 { line-height: 1.2; }
+h1 { letter-spacing: -0.035em; }
+
 .form-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 8px;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
 }
 
 button, input {
@@ -79,6 +88,36 @@ button {
 
 button:disabled {
   opacity: 0.55;
+}
+
+:is(button, select, input[type="checkbox"], input[type="radio"], input[type="file"]):enabled,
+a[href], summary { cursor: pointer; }
+:is(button, select, input, textarea):disabled { cursor: not-allowed; }
+:is(input:not([type]), input[type="text"], input[type="search"], input[type="number"], textarea):enabled { cursor: text; }
+
+.icon-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 36px;
+}
+.icon-label {
+  display: grid;
+  grid-template-columns: minmax(0, 0fr);
+  margin-inline-start: 0;
+  opacity: 0;
+  transition: grid-template-columns 160ms ease, margin-inline-start 160ms ease, opacity 120ms ease;
+}
+.icon-label > span { min-width: 0; overflow: hidden; white-space: nowrap; }
+.icon-control:is(:hover, :focus-visible):not(:disabled) .icon-label,
+.icon-control[aria-current="page"] .icon-label {
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline-start: var(--space-2);
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon-label { transition: none; }
 }
 
 a {

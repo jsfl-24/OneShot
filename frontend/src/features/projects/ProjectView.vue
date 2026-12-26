@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { inject, nextTick, onActivated, onDeactivated, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, RouterLink } from 'vue-router'
+import ControlIcon from '../../components/ControlIcon.vue'
 import { requestDraftLeaveKey } from '../../app/draftAutosave'
 import { useWorkspace } from '../../app/workspace'
 import { projectKey, readLibraryState, writeLibraryState } from '../../app/projectLibraryState'
@@ -162,11 +163,11 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
 <template>
   <main ref="main" class="page project-page" :class="{ 'with-inspector': inspectorOpen }">
     <div class="history-controls" role="group" aria-label="Workspace history">
-      <button type="button" title="Previous workspace" :disabled="!workspace.canGoBack" @click="navigateHistory('back')">
-        <span aria-hidden="true">←</span> Back
+      <button class="icon-control" type="button" aria-label="Back" :disabled="!workspace.canGoBack" @click="navigateHistory('back')">
+        <ControlIcon name="back" /><span class="icon-label" aria-hidden="true"><span>Back</span></span>
       </button>
-      <button type="button" title="Next workspace" :disabled="!workspace.canGoForward" @click="navigateHistory('forward')">
-        <span aria-hidden="true">→</span> Forward
+      <button class="icon-control" type="button" aria-label="Forward" :disabled="!workspace.canGoForward" @click="navigateHistory('forward')">
+        <ControlIcon name="forward" /><span class="icon-label" aria-hidden="true"><span>Forward</span></span>
       </button>
     </div>
     <template v-if="project">
@@ -251,8 +252,8 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
   align-items: start;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px 24px;
-  margin-block-start: 16px;
+  gap: var(--space-3) var(--space-6);
+  margin-block-start: var(--space-4);
 }
 .project-header h1 { margin: 0; }
 .project-header-actions { display: flex; flex-wrap: wrap; gap: 8px; }

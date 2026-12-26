@@ -326,20 +326,20 @@ button[aria-pressed="true"] { background: var(--bg); color: var(--accent); borde
   font-size: 0.85rem;
 }
 .local-workspace::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-.catalog { max-width: 100rem; padding: clamp(24px, 5vw, 64px); min-width: 0; }
+.catalog { max-width: 100rem; padding: clamp(24px, 4vw, 56px) var(--page-gutter); min-width: 0; }
 .library-header, .catalog-controls, .project-meta, .view-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: var(--space-2) var(--space-3);
 }
 .library-header, .project-meta { justify-content: space-between; }
 .library-header h1 { margin: 0; }
-.catalog-controls { margin-block: 0 24px; }
+.catalog-controls { margin-block: 0 var(--space-6); }
 .catalog-controls input { flex: 1 1 12rem; max-width: 24rem; margin-inline-end: auto; }
 .catalog-controls select { background: var(--shell-surface); color: var(--text); border: 1px solid var(--shell-line); border-radius: 8px; font: inherit; padding: 8px; }
 .view-controls { gap: 0; }
-.project-catalog { display: grid; gap: 24px; list-style: none; padding: 0; margin: 0; }
+.project-catalog { display: grid; gap: var(--space-6); list-style: none; padding: 0; margin: 0; }
 .project-catalog.as-grid { grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); }
 .project-card { position: relative; min-width: 0; border-bottom: 1px solid var(--shell-line); }
 .project-link { display: block; color: var(--text); text-decoration: none; }
@@ -360,8 +360,8 @@ a.project-link:hover h2 { color: var(--accent); text-decoration: underline; }
 .frame-ridge { background: var(--ridge, #333732); clip-path: polygon(0 73%, 21% 47%, 38% 66%, 100% 36%, 100% 100%, 0 100%); }
 .frame-foreground { background: var(--foreground, #262926); clip-path: polygon(0 79%, 26% 71%, 58% 84%, 100% 62%, 100% 100%, 0 100%); }
 .frame-caption { position: absolute; inset: auto 12px 10px; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-info { padding-block: 12px; }
-.project-info h2 { font: 700 1rem var(--font-heading); margin: 0 0 4px; overflow-wrap: anywhere; }
+.project-info { padding-block: var(--space-3) var(--space-4); }
+.project-info h2 { font: 700 1.0625rem/1.25 var(--font-heading); letter-spacing: -0.015em; margin: 0 0 4px; overflow-wrap: anywhere; }
 .project-info p { margin: 4px 0; font-size: 0.83rem; }
 .subtle, .project-meta { color: #60594f; }
 progress { display: block; width: 100%; height: 4px; margin-block-start: 10px; accent-color: var(--accent); }

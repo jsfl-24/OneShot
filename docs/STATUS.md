@@ -1,14 +1,23 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-26
-> Current phase: **Phase 8.1 Milestone 13 optional storyboards complete**
-> Next is Milestone 14, visual polish.
+> Current phase: **Phase 8.1 Milestone 14 visual polish in progress**
+> Startup animation and the broader accessibility pass remain open.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Phase 8.1 Milestone 14
+
+- Refined heading hierarchy, screenplay line length, and library spacing
+  using the existing palette and fonts. Rounded workspace controls and
+  history buttons reveal icon labels on hover or keyboard focus. The active
+  workspace keeps its label visible.
+- Verified the Shot Planning label expands on hover and keyboard focus in
+  the browser. All 47 Vue tests, type checking, and the production build passed.
 
 ## Phase 8.1 Milestone 13
 

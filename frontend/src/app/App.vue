@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, provide, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import ControlIcon from '../components/ControlIcon.vue'
 import NewProjectDialog from '../features/projects/NewProjectDialog.vue'
 import DemoWorkspace from '../features/demo/DemoWorkspace.vue'
 import ServiceDiagnostics from '../features/diagnostics/ServiceDiagnostics.vue'
@@ -324,9 +325,15 @@ onUnmounted(() => {
   </div>
   <footer class="workspace-dock">
     <nav class="workspace-nav" aria-label="Workspaces">
-      <RouterLink to="/" title="Project library" :aria-current="!route.params.id ? 'page' : undefined"><span aria-hidden="true">▦</span> Projects</RouterLink>
-      <button type="button" title="Screenplay workspace" :disabled="!workspace.projectId" :aria-current="route.params.id && workspace.tool === 'screenplay' ? 'page' : undefined" @click="openTool('screenplay')"><span aria-hidden="true">▤</span> Screenplay</button>
-      <button type="button" title="Shot Planning workspace" :disabled="!workspace.projectId" :aria-current="route.params.id && workspace.tool === 'shots' ? 'page' : undefined" @click="openTool('shots')"><span aria-hidden="true">▣</span> Shot Planning</button>
+      <RouterLink class="icon-control" to="/" aria-label="Projects" :aria-current="!route.params.id ? 'page' : undefined">
+        <ControlIcon name="projects" /><span class="icon-label" aria-hidden="true"><span>Projects</span></span>
+      </RouterLink>
+      <button class="icon-control" type="button" aria-label="Screenplay" :disabled="!workspace.projectId" :aria-current="route.params.id && workspace.tool === 'screenplay' ? 'page' : undefined" @click="openTool('screenplay')">
+        <ControlIcon name="script" /><span class="icon-label" aria-hidden="true"><span>Screenplay</span></span>
+      </button>
+      <button class="icon-control" type="button" aria-label="Shot Planning" :disabled="!workspace.projectId" :aria-current="route.params.id && workspace.tool === 'shots' ? 'page' : undefined" @click="openTool('shots')">
+        <ControlIcon name="shots" /><span class="icon-label" aria-hidden="true"><span>Shot Planning</span></span>
+      </button>
     </nav>
   </footer>
   <NewProjectDialog ref="newProjectDialog" @created="projectCreated" />
@@ -394,7 +401,7 @@ onUnmounted(() => {
   background: var(--bg);
   border-bottom: 1px solid var(--shell-line);
 }
-.app-name { font: 700 1rem var(--font-heading); }
+.app-name { font: 720 1.05rem var(--font-heading); letter-spacing: -0.025em; }
 .app-menu { display: flex; gap: 4px; }
 .app-menu details { position: relative; }
 .app-menu summary { display: block; cursor: pointer; padding: 6px 10px; border-radius: 8px; }
@@ -460,10 +467,10 @@ onUnmounted(() => {
 .workspace-nav :is(button, a) {
   background: transparent;
   color: var(--text);
-  padding: 8px clamp(7px, 2.5vw, 18px);
+  padding: 8px 11px;
   border-radius: 99px;
   border: 1px solid transparent;
-  font-size: clamp(13px, 3vw, 15px);
+  font-size: 0.875rem;
   text-decoration: none;
   white-space: nowrap;
 }

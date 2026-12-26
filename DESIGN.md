@@ -14,6 +14,9 @@ panel colours, and detailed spacing tokens remain to be chosen.
 
 Keep one desktop window with the application menu at the upper left.
 Center the workspace names along the bottom in solid rounded capsules.
+Keep the active workspace name visible. Inactive workspace and history icons
+expand their labels on hover or keyboard focus. Each control keeps an
+accessible name while its visible label is collapsed.
 Use an in-window dialog for project creation and return focus to the
 control that opened it when the dialog closes.
 
