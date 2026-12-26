@@ -78,6 +78,21 @@ def download_approved_shots(project_id: int, session: DbSession):
         raise http_error(exc)
 
 
+@router.get("/{project_id}/approved-shots.pdf")
+def download_approved_shots_pdf(project_id: int, session: DbSession):
+    try:
+        return Response(
+            export_service.approved_shots_pdf(project_id, session),
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="oneshot-project-{project_id}-approved-shots.pdf"',
+                "Cache-Control": "no-store",
+            },
+        )
+    except NotFoundError as exc:
+        raise http_error(exc)
+
+
 @router.get("/{project_id}", response_model=ProjectRead)
 def get_project(project_id: int, session: DbSession):
     project = session.get(Project, project_id)

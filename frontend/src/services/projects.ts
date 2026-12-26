@@ -61,8 +61,8 @@ async function download(path: string, filename: string) {
 export const downloadProjectBackup = (id: number) =>
   download(`/${id}/backup`, `oneshot-project-${id}.json`)
 
-export const downloadApprovedShots = (id: number) =>
-  download(`/${id}/approved-shots.csv`, `oneshot-project-${id}-approved-shots.csv`)
+export const downloadApprovedShots = (id: number, format: 'csv' | 'pdf') =>
+  download(`/${id}/approved-shots.${format}`, `oneshot-project-${id}-approved-shots.${format}`)
 
 export function restoreProjectBackup(file: File) {
   const body = new FormData()

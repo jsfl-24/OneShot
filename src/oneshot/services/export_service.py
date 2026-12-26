@@ -2,8 +2,10 @@
 
 import csv
 import json
-from io import StringIO
+from html import escape
+from io import BytesIO, StringIO
 
+import pymupdf
 from sqlalchemy import func
 from sqlmodel import Session, select
 
@@ -18,8 +20,9 @@ def _spreadsheet_text(value: str | None) -> str:
     return text
 
 
-def approved_shots_csv(project_id: int, session: Session) -> str:
-    if session.get(Project, project_id) is None:
+def _approved_shots(project_id: int, session: Session):
+    project = session.get(Project, project_id)
+    if project is None:
         raise NotFoundError(f"Project {project_id} not found")
     rows = session.exec(
         select(Screenplay, Scene, Shot)
@@ -35,6 +38,11 @@ def approved_shots_csv(project_id: int, session: Session) -> str:
             Shot.position, Shot.id,
         )
     )
+    return project, rows
+
+
+def approved_shots_csv(project_id: int, session: Session) -> str:
+    _, rows = _approved_shots(project_id, session)
     output = StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow([
@@ -53,6 +61,55 @@ def approved_shots_csv(project_id: int, session: Session) -> str:
         ]
         writer.writerow([cell if isinstance(cell, int) else _spreadsheet_text(cell) for cell in cells])
     return "\ufeff" + output.getvalue()
+
+
+def approved_shots_pdf(project_id: int, session: Session) -> bytes:
+    project, rows = _approved_shots(project_id, session)
+    sections = [f"<h1>Approved shot list</h1><p>{escape(project.name)}</p>"]
+    previous_scene = None
+    for screenplay, scene, shot in rows:
+        if scene.id != previous_scene:
+            sections.append(
+                f"<h2>Scene {scene.scene_number} · {escape(scene.heading)}</h2>"
+                f"<p>{escape(screenplay.filename)}</p>"
+            )
+            previous_scene = scene.id
+        camera = f"{shot.shot_type} · {shot.camera_angle} · {shot.lens} · {shot.camera_movement}"
+        establishing = " · Establishing" if shot.is_establishing else ""
+        sections.append(
+            f"<h3>Shot {shot.shot_number}</h3>"
+            f"<p>{escape(camera)} · {shot.duration} s{establishing}</p>"
+        )
+        for label, value in (
+            ("Characters", ", ".join(shot.characters or [])),
+            ("Action", shot.action),
+            ("Visual", shot.visual_description),
+            ("Dialogue", shot.dialogue),
+            ("Continuity", shot.continuity_notes),
+            ("Director notes", shot.director_notes),
+        ):
+            if value:
+                text = escape(value).replace("\n", "<br/>")
+                sections.append(f"<p><b>{label}:</b> {text}</p>")
+    if previous_scene is None:
+        sections.append("<p>No approved shots.</p>")
+    paper = pymupdf.paper_rect("a4")
+    content = paper + (42, 42, -42, -42)
+    output = BytesIO()
+    writer = pymupdf.DocumentWriter(output)
+    try:
+        story = pymupdf.Story(
+            html="".join(sections),
+            user_css=(
+                "body {font-family:sans-serif; font-size:10pt; color:#222220;}"
+                "h1 {font-size:24pt;} h2 {font-size:15pt;} h3 {font-size:12pt;}"
+                "h1,h2,h3 {margin:10pt 0 4pt;} p {margin:3pt 0;}"
+            ),
+        )
+        story.write(writer, lambda _number, _filled: (paper, content, None))
+    finally:
+        writer.close()
+    return output.getvalue()
 
 
 def export_json(shots: list[dict], metadata: dict | None = None) -> str:

@@ -18,7 +18,7 @@ const project = ref<Project>()
 provide(recoveryProjectScope, () => `workspace:${project.value?.id}:${project.value?.created_at ?? ''}:`)
 const archivedProject = ref<Project>()
 const failed = ref(false)
-const exporting = ref(false)
+const exporting = ref<'csv' | 'pdf'>()
 const exportError = ref('')
 const constraintsReady = ref(false)
 const inspectorOpen = ref(false)
@@ -37,19 +37,19 @@ async function navigateHistory(direction: 'back' | 'forward') {
   if (await requestDraftLeave()) workspace[direction]()
 }
 
-async function exportShots() {
+async function exportShots(format: 'csv' | 'pdf') {
   const id = project.value?.id
   if (id === undefined || exporting.value) return
-  exporting.value = true
+  exporting.value = format
   exportError.value = ''
   try {
-    await downloadApprovedShots(id)
+    await downloadApprovedShots(id, format)
   } catch (error) {
     if (project.value?.id === id) {
       exportError.value = error instanceof Error ? error.message : 'Couldn’t export approved shots.'
     }
   } finally {
-    exporting.value = false
+    exporting.value = undefined
   }
 }
 
@@ -173,9 +173,14 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
       <header class="project-header">
         <h1>{{ nameOverride ?? project.name }}</h1>
         <div class="project-header-actions">
-          <button v-if="workspace.tool === 'shots'" type="button" :disabled="exporting" @click="exportShots">
-            {{ exporting ? 'Exporting…' : 'Export approved shots CSV' }}
-          </button>
+          <template v-if="workspace.tool === 'shots'">
+            <button type="button" :disabled="!!exporting" @click="exportShots('csv')">
+              {{ exporting === 'csv' ? 'Exporting…' : 'Export approved shots CSV' }}
+            </button>
+            <button type="button" :disabled="!!exporting" @click="exportShots('pdf')">
+              {{ exporting === 'pdf' ? 'Exporting…' : 'Export approved shots PDF' }}
+            </button>
+          </template>
           <button
             ref="inspectorButton"
             type="button"

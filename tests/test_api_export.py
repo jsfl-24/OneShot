@@ -1,12 +1,13 @@
 import csv
 from io import StringIO
 
-from sqlmodel import Session, create_engine
+import pymupdf
+from sqlmodel import Session, create_engine, select
 
 from oneshot.db_models import Project, Scene, Screenplay, Shot
 
 
-def test_csv_exports_only_project_approvals_in_playback_order(client, tmp_path):
+def test_exports_only_project_approvals_in_playback_order(client, tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}")
     try:
         with Session(engine) as session:
@@ -81,5 +82,23 @@ def test_csv_exports_only_project_approvals_in_playback_order(client, tmp_path):
         assert rows[0]["Action"] == '\'=HYPERLINK("x")\nHold'
         assert rows[0]["Visual description"] == "Wide, then hold."
         assert client.get("/projects/999999/approved-shots.csv").status_code == 404
+
+        with Session(engine) as session:
+            long_shot = session.exec(select(Shot).where(Shot.action == "Second script")).one()
+            long_shot.director_notes = "\n".join(["Hold for continuity."] * 100 + ["End of notes."])
+            session.commit()
+        response = client.get(f"/projects/{project_id}/approved-shots.pdf")
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "application/pdf"
+        assert "approved-shots.pdf" in response.headers["content-disposition"]
+        with pymupdf.open(stream=response.content, filetype="pdf") as report:
+            assert len(report) > 1
+            text = "\n".join(page.get_text() for page in report)
+            labels = ['=HYPERLINK("x")', "Later", "Next scene", "Second script", "End of notes."]
+            offsets = [text.index(label) for label in labels]
+            assert offsets == sorted(offsets)
+            assert "Other project" not in text
+            assert "Draft" not in text
+        assert client.get("/projects/999999/approved-shots.pdf").status_code == 404
     finally:
         engine.dispose()
