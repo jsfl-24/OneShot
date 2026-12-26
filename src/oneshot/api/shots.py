@@ -17,8 +17,9 @@ from oneshot.schemas import (
     ShotReorderRequest,
     ShotUndoRequest,
     ShotUpdate,
+    StoryboardPrompt,
 )
-from oneshot.services import shot_service
+from oneshot.services import shot_service, storyboard_service
 from oneshot.services.errors import (
     ConflictError,
     InvalidDataError,
@@ -26,6 +27,14 @@ from oneshot.services.errors import (
 )
 
 router = APIRouter(prefix="/shots", tags=["shots"])
+
+
+@router.post("/{shot_id}/storyboard", response_model=StoryboardPrompt)
+async def generate_storyboard_prompt(shot_id: int, session: DbSession):
+    try:
+        return await storyboard_service.generate_prompt(shot_id, session)
+    except (NotFoundError, ConflictError, ValueError, RuntimeError, httpx.HTTPError) as exc:
+        raise http_error(exc)
 
 
 @router.post("/scenes/{scene_id}/undo", response_model=list[Shot])

@@ -71,6 +71,12 @@ export function approveShot(shotId: number, signal: AbortSignal) {
   return json<Shot>(`/shots/${shotId}/approve`, { method: 'POST', signal })
 }
 
+export function generateStoryboardPrompt(shotId: number, signal: AbortSignal) {
+  return json<{ shot_id: number; prompt: string; negative_prompt?: string | null }>(
+    `/shots/${shotId}/storyboard`, { method: 'POST', signal },
+  )
+}
+
 export function duplicateShot(shotId: number, signal: AbortSignal) {
   return json<Shot>(`/shots/${shotId}/duplicate`, { method: 'POST', signal })
 }

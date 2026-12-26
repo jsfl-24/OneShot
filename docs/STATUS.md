@@ -2,7 +2,7 @@
 
 > Last updated: 2026-12-26
 > Current phase: **Phase 8.1 Milestone 13 optional storyboards in progress**
-> Storyboard prompt and image generation remain open.
+> Prompt persistence and optional image generation remain open.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
@@ -17,6 +17,12 @@ retired inference providers and superseded constraint rules.
   list filter. The preview reads the existing plan and does not generate images.
 - All 47 Vue tests and the production build passed. The storyboard test
   verified playback order, draft exclusion, and zero extra network requests.
+- Each approved frame can generate a storyboard prompt through local LiteRT.
+  The API validates the result and checks the approved shot again before
+  returning it. Prompts stay in the open view. Failures leave the shot plan
+  intact and can be retried from the frame.
+- Prompt generation passed 298 backend tests, 47 Vue tests, Ruff, and the
+  production build. Inference responses were mocked for verification.
 
 ## Phase 8.1 Milestone 12
 

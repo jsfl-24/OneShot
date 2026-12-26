@@ -384,10 +384,13 @@ class ShotUpdate(BaseModel):
 
 # --- Storyboard ---
 
-class StoryboardPrompt(BaseModel):
-    shot_id: str
-    prompt: str
-    negative_prompt: str | None = None
+class StoryboardPromptText(BaseModel, extra="forbid"):
+    prompt: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+    negative_prompt: str | None = Field(default=None, max_length=1000)
+
+
+class StoryboardPrompt(StoryboardPromptText):
+    shot_id: int
 
 
 class StoryboardImage(BaseModel):

@@ -26,7 +26,8 @@ projects, and resume to the last workspace, screenplay, and scene.
 Milestone 11 adds separate screenplay revisions, scene comparison, and selective
 carry-forward of shots and overrides. Milestone 12 adds approved-shot CSV and
 PDF exports in playback order. Milestone 13 starts with a read-only storyboard
-of approved shots. Prompt and optional image generation remain open.
+of approved shots and adds local LiteRT prompt generation for each frame.
+Prompt persistence and optional image generation remain open.
 Keep Tauri integration and Windows packaging for the final release milestone.
 The startup loader remains open.
 The director verified the Vue workflow and approved retirement of the HTML
@@ -445,7 +446,7 @@ The backend is ready for frontend when it can:
 | `PUT /shots/{id}/reorder`                | 5     | DONE   |
 | `DELETE /shots/{id}`                     | 5     | DONE   |
 | `POST /shots/{id}/approve`               | 5     | DONE   |
-| `POST /shots/{id}/storyboard`            | 7     | TODO   |
+| `POST /shots/{id}/storyboard`            | 7     | DONE   |
 | `GET /shots/{id}/storyboard`             | 7     | TODO   |
 | `PUT /projects/{id}/constraints`         | 4     | DONE   |
 | `GET /projects/{id}/constraints`         | 4     | DONE   |

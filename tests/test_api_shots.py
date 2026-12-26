@@ -5,7 +5,7 @@ from pathlib import Path
 
 import httpx
 
-from oneshot.ai import shot_generator
+from oneshot.ai import shot_generator, storyboard
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SHOTS = json.loads((FIXTURES / "sample_shots.json").read_text(encoding="utf-8"))
@@ -350,6 +350,38 @@ async def test_delete_approved_shot_is_protected(client, monkeypatch):
     assert response.status_code == 409
     assert "approved" in response.json()["detail"]
     assert client.get(f"/shots/{shots[0]['id']}").status_code == 200
+
+
+async def test_storyboard_prompt_uses_only_approved_shots_and_is_read_only(client, monkeypatch):
+    await _mock_shots(monkeypatch)
+    _, upload = _upload(client)
+    scene = _first_scene(client, upload)
+    shot = _generate(client, scene)["shots"][0]
+    url = f"/shots/{shot['id']}"
+    calls = []
+    outputs = iter(['{"prompt":" "}', '{"prompt":"Wide studio frame","negative_prompt":"Blur"}'])
+
+    async def generate(prompt, **kwargs):
+        calls.append((prompt, kwargs))
+        return next(outputs)
+
+    monkeypatch.setattr(storyboard, "generate", generate)
+    assert client.post(f"{url}/storyboard").status_code == 409
+    assert not calls
+    approved = client.post(f"{url}/approve").json()
+    assert approved["status"] == "approved"
+    before = client.get(f"/scenes/{scene['id']}/shots").json()
+
+    assert client.post(f"{url}/storyboard").status_code == 502
+    assert client.get(f"/scenes/{scene['id']}/shots").json() == before
+    response = client.post(f"{url}/storyboard")
+    assert response.status_code == 200, response.json()
+    assert response.json() == {
+        "shot_id": shot["id"], "prompt": "Wide studio frame", "negative_prompt": "Blur",
+    }
+    assert calls[-1][1]["provider"] == "litert"
+    assert shot["visual_description"] in calls[-1][0]
+    assert client.get(f"/scenes/{scene['id']}/shots").json() == before
 
 
 async def test_split_draft_preserves_duration_and_approved_shots(client, monkeypatch):

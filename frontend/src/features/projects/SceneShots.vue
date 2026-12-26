@@ -7,6 +7,7 @@ import {
 } from '../../services/shots'
 import { shotCanEstablish } from '../../services/scene-opening'
 import ShotEditor from './ShotEditor.vue'
+import StoryboardPrompt from './StoryboardPrompt.vue'
 import SceneRegenerate from './SceneRegenerate.vue'
 import SceneOpeningReview from './SceneOpeningReview.vue'
 import { listRecoveryDrafts, removeRecoveryDraft, useRecoveryKey } from './useRecoveryDraft'
@@ -396,6 +397,7 @@ onMounted(load)
           <p class="frame-description">{{ shot.visual_description }}</p>
           <p class="frame-camera">{{ shot.shot_type }} · {{ shot.camera_angle }} · {{ shot.duration }} s</p>
           <p>{{ shot.action }}</p>
+          <StoryboardPrompt :shot="shot" />
         </li>
       </ol>
     </details>

@@ -30,6 +30,8 @@ test('previews approved storyboard frames in playback order without changing the
     { ...shot, id: 4, ref: 'Shot 04', visual_description: 'Draft frame' },
     { ...shot, id: 2, ref: 'Shot 02', status: 'approved', visual_description: 'Second frame' },
   ]))
+    .mockResolvedValueOnce(Response.json({ detail: 'Local model unavailable.' }, { status: 502 }))
+    .mockResolvedValueOnce(Response.json({ shot_id: 7, prompt: 'A wide studio frame', negative_prompt: 'Blur' }))
   vi.stubGlobal('fetch', request)
   const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
   try {
@@ -42,6 +44,15 @@ test('previews approved storyboard frames in playback order without changing the
     expect(preview.text()).toContain('First frame')
     expect(preview.text()).not.toContain('Draft frame')
     expect(request).toHaveBeenCalledTimes(1)
+    const generate = preview.get('li:first-child button')
+    await generate.trigger('click')
+    await flushPromises()
+    expect(preview.get('[role=alert]').text()).toBe('Local model unavailable.')
+    expect(preview.findAll('li strong').map((frame) => frame.text())).toEqual(['Shot 07', 'Shot 02'])
+    await generate.trigger('click')
+    await flushPromises()
+    expect(preview.get('[role=status]').text()).toContain('A wide studio frame')
+    expect(request).toHaveBeenLastCalledWith('/api/shots/7/storyboard', expect.objectContaining({ method: 'POST' }))
   } finally {
     wrapper.unmount()
   }
