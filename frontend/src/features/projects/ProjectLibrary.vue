@@ -118,12 +118,18 @@ function openAction(
   )
 }
 
-function closeActions(event: KeyboardEvent) {
-  const menu = event.currentTarget
-  if (menu instanceof HTMLDetailsElement && menu.open) {
+function closeActions(event: Event) {
+  const menu = (event.currentTarget as HTMLElement).closest('details')
+  if (menu?.open) {
+    if (event instanceof FocusEvent && menu.contains(event.relatedTarget as Node | null)) return
     menu.open = false
-    menu.querySelector('summary')?.focus()
+    if (!(event instanceof FocusEvent)) menu.querySelector('summary')?.focus()
   }
+}
+
+function positionActions(event: Event) {
+  const menu = event.currentTarget as HTMLDetailsElement
+  if (menu.open) menu.classList.toggle('above', menu.getBoundingClientRect().top > window.innerHeight / 2)
 }
 
 function updated(project: Project) {
@@ -206,13 +212,17 @@ onActivated(() => {
 
     <section class="catalog" aria-labelledby="catalog-heading">
       <header class="page-header library-header">
-        <h1 id="catalog-heading">{{ filter === 'recent' ? 'Recent projects' : filter === 'archived' ? 'Archived projects' : 'Projects' }}</h1>
-        <button type="button" @click="emit('new-project', $event)">+ New project</button>
+        <div>
+          <h1 id="catalog-heading">{{ filter === 'recent' ? 'Recent projects' : filter === 'archived' ? 'Archived projects' : 'Projects' }}</h1>
+          <p v-if="filter === 'recent'" class="subtle">Updated in the last 7 days.</p>
+          <RouterLink v-if="resumeProject" :to="`/projects/${resumeProject.id}`">Resume {{ resumeProject.name }}</RouterLink>
+        </div>
+        <div class="library-actions">
+          <button class="restore" type="button" :disabled="backupBusy" @click="backupFile?.click()">Restore backup…</button>
+          <input ref="backupFile" type="file" accept=".json,application/json" hidden @change="restoreBackup" />
+          <button type="button" @click="emit('new-project', $event)">+ New project</button>
+        </div>
       </header>
-      <p v-if="filter === 'recent'" class="subtle">Updated in the last 7 days.</p>
-      <p v-if="resumeProject">
-        <RouterLink :to="`/projects/${resumeProject.id}`">Resume {{ resumeProject.name }}</RouterLink>
-      </p>
 
       <div class="catalog-controls">
         <input id="project-search" v-model="search" type="search" aria-label="Search projects" placeholder="Search projects" />
@@ -231,13 +241,11 @@ onActivated(() => {
       </div>
 
       <p v-if="loading && !catalog.length" role="status">Loading projects…</p>
-      <button type="button" :disabled="backupBusy" @click="backupFile?.click()">Restore backup…</button>
-      <input ref="backupFile" type="file" accept=".json,application/json" hidden @change="restoreBackup" />
       <p v-if="backupBusy" role="status">Working with project backup…</p>
       <p v-if="backupError" role="alert">{{ backupError }}</p>
       <p v-if="actionMessage" role="status">{{ actionMessage }}</p>
       <div v-if="loadFailed">
-        <p role="alert">Couldn’t refresh projects. Check that the local server is running.</p>
+        <p role="alert">Couldn’t refresh projects. Try again or check Service diagnostics.</p>
         <button type="button" @click="load">Retry</button>
       </div>
       <p v-if="!loading && !loadFailed && !displayProjects.length" class="subtle">
@@ -255,7 +263,6 @@ onActivated(() => {
               <span class="frame-light"></span>
               <span class="frame-ridge"></span>
               <span class="frame-foreground"></span>
-              <span class="frame-caption">{{ project.name }}</span>
             </div>
             <div class="project-info">
               <h2>{{ project.name }}</h2>
@@ -272,12 +279,12 @@ onActivated(() => {
               </template>
             </div>
           </component>
-          <details class="project-actions" name="project-actions" @keydown.esc.stop="closeActions">
+          <details class="project-actions" name="project-actions" @keydown.esc.stop="closeActions" @focusout="closeActions" @toggle="positionActions">
             <summary :aria-label="`Actions for ${project.name}`">···</summary>
             <div class="action-panel">
               <template v-if="!project.archived_at">
                 <RouterLink :to="`/projects/${project.id}`" @click="($event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open')">Open project</RouterLink>
-                <button type="button" :aria-pressed="pinned.has(projectKey(project))" @click="togglePin(project)">{{ pinned.has(projectKey(project)) ? 'Unpin project' : 'Pin project' }}</button>
+                <button type="button" :aria-pressed="pinned.has(projectKey(project))" @click="closeActions($event); togglePin(project)">{{ pinned.has(projectKey(project)) ? 'Unpin project' : 'Pin project' }}</button>
                 <button type="button" @click="openAction(project, 'rename', $event)">Rename…</button>
                 <button
                   type="button"
@@ -287,7 +294,7 @@ onActivated(() => {
               </template>
               <button v-else type="button" @click="openAction(project, 'restore', $event)">Restore…</button>
               <button type="button" @click="openAction(project, 'duplicate', $event)">Duplicate…</button>
-              <button type="button" :disabled="backupBusy" @click="backUp(project)">Download backup</button>
+              <button type="button" :disabled="backupBusy" @click="closeActions($event); backUp(project)">Download backup</button>
               <button
                 type="button"
                 :disabled="isCurrentProject(project) && constraintsSaving"
@@ -308,7 +315,7 @@ onActivated(() => {
   grid-template-columns: 13rem minmax(0, 1fr);
   min-height: calc(100dvh - var(--app-bar-height) - var(--workspace-dock-clearance));
 }
-.catalog-sidebar { padding: 32px 16px; background: var(--shell-surface); border-inline-end: 1px solid var(--shell-line); }
+.catalog-sidebar { padding: var(--space-6) var(--space-4); background: var(--shell-surface); border-inline-end: 1px solid var(--shell-line); }
 .catalog-sidebar nav { display: grid; gap: 4px; }
 .catalog-sidebar button, .view-controls button {
   background: transparent;
@@ -326,19 +333,36 @@ button[aria-pressed="true"] { background: var(--bg); color: var(--accent); borde
   font-size: 0.85rem;
 }
 .local-workspace::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-.catalog { max-width: 100rem; padding: clamp(24px, 4vw, 56px) var(--page-gutter); min-width: 0; }
-.library-header, .catalog-controls, .project-meta, .view-controls {
+.catalog { max-width: 100rem; padding: var(--space-6) var(--page-gutter); min-width: 0; }
+.library-header, .library-actions, .catalog-controls, .project-meta, .view-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
 }
 .library-header, .project-meta { justify-content: space-between; }
-.library-header h1 { margin: 0; }
+.library-header { margin-bottom: var(--space-6); overflow-wrap: anywhere; }
+.library-header h1 { margin: 0; font-size: clamp(1.75rem, 3vw, 2.25rem); }
+.library-header p { margin: 0; }
+.library-header a { display: inline-block; margin-top: 4px; font-size: .9rem; }
+.library-actions .restore { background: transparent; color: var(--text); border-color: var(--shell-line); }
+.library-actions .restore:hover, .catalog-sidebar button:hover, .view-controls button:hover { background: var(--bg); color: var(--accent); }
 .catalog-controls { margin-block: 0 var(--space-6); }
-.catalog-controls input { flex: 1 1 12rem; max-width: 24rem; margin-inline-end: auto; }
-.catalog-controls select { background: var(--shell-surface); color: var(--text); border: 1px solid var(--shell-line); border-radius: 8px; font: inherit; padding: 8px; }
-.view-controls { gap: 0; }
+.catalog-controls :is(input, select), .view-controls {
+  box-sizing: border-box;
+  min-height: 40px;
+  font: inherit;
+  font-size: .9rem;
+  background: var(--shell-surface);
+  color: var(--text);
+  border: 1px solid var(--shell-line);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.catalog-controls input { flex: 1 1 10rem; max-width: 24rem; margin-inline-end: auto; }
+.catalog-controls .view-controls { gap: 2px; padding: 3px; flex-wrap: nowrap; }
+.view-controls button { padding: 4px 8px; border-radius: 5px; }
+.view-controls button[aria-pressed="true"] { color: white; background: var(--accent); }
 .project-catalog { display: grid; gap: var(--space-6); list-style: none; padding: 0; margin: 0; }
 .project-catalog.as-grid { grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); }
 .project-card { position: relative; min-width: 0; border-bottom: 1px solid var(--shell-line); }
@@ -359,7 +383,6 @@ a.project-link:hover h2 { color: var(--accent); text-decoration: underline; }
 .frame-ridge, .frame-foreground { position: absolute; inset: 0; }
 .frame-ridge { background: var(--ridge, #333732); clip-path: polygon(0 73%, 21% 47%, 38% 66%, 100% 36%, 100% 100%, 0 100%); }
 .frame-foreground { background: var(--foreground, #262926); clip-path: polygon(0 79%, 26% 71%, 58% 84%, 100% 62%, 100% 100%, 0 100%); }
-.frame-caption { position: absolute; inset: auto 12px 10px; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-info { padding-block: var(--space-3) var(--space-4); }
 .project-info h2 { font: 700 1.0625rem/1.25 var(--font-heading); letter-spacing: -0.015em; margin: 0 0 4px; overflow-wrap: anywhere; }
 .project-info p { margin: 4px 0; font-size: 0.83rem; }
@@ -369,10 +392,13 @@ progress { display: block; width: 100%; height: 4px; margin-block-start: 10px; a
 .project-actions[open] { z-index: 2; }
 .project-actions summary { display: block; cursor: pointer; border: 1px solid var(--shell-line); background: var(--shell-surface); padding: 1px 8px; border-radius: 4px; }
 .project-actions summary::-webkit-details-marker { display: none; }
+.project-actions.above .action-panel { bottom: 100%; }
 .action-panel {
   position: absolute;
   right: 0;
-  min-width: 9rem;
+  min-width: 11rem;
+  max-height: calc(50dvh - var(--workspace-dock-clearance) - 3rem);
+  overflow-y: auto;
   padding: 4px;
   background: var(--shell-surface);
   border: 1px solid var(--shell-line);
@@ -380,9 +406,12 @@ progress { display: block; width: 100%; height: 4px; margin-block-start: 10px; a
 }
 .action-panel :is(a, button) { display: block; box-sizing: border-box; width: 100%; background: transparent; color: var(--text); text-align: start; padding: 6px 8px; text-decoration: none; }
 .action-panel :is(a, button):hover { background: var(--bg); }
+.action-panel :is(a, button):focus-visible { outline-offset: -2px; }
+.action-panel button:last-child { border-top: 1px solid var(--shell-line); border-radius: 0; color: var(--accent); }
 .as-list { gap: 0; }
-.as-list .project-link { display: grid; grid-template-columns: 6rem minmax(0, 1fr); align-items: center; gap: 16px; padding-block: 8px; }
-.as-list .frame-caption { display: none; }
+.as-list .project-link { display: grid; grid-template-columns: 6rem minmax(0, 1fr); align-items: center; gap: 16px; padding: 8px 3.5rem 8px 0; }
+.as-list .project-actions { top: 16px; }
+.as-list .project-info { padding-block: 4px; }
 @media (max-width: 720px) {
   .project-manager { grid-template-columns: minmax(0, 1fr); }
   .catalog-sidebar { padding-block: 8px; border-inline-end: 0; border-bottom: 1px solid var(--shell-line); }

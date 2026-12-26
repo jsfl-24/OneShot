@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import ProjectLibrary from '../src/features/projects/ProjectLibrary.vue'
@@ -7,6 +7,39 @@ import ProjectLibrary from '../src/features/projects/ProjectLibrary.vue'
 afterEach(() => {
   localStorage.clear()
   vi.unstubAllGlobals()
+})
+
+test('keeps search and sort across views and closes project actions after pin or Escape', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([
+    { id: 1, name: 'Afterlight' }, { id: 2, name: 'Quiet Hours' }, { id: 3, name: 'Moonlight' },
+  ])))
+  const wrapper = mount(ProjectLibrary, { attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub } } })
+  try {
+    await flushPromises()
+    const names = () => wrapper.findAll('.project-card h2').map((heading) => heading.text())
+    await wrapper.get('#project-search').setValue('light')
+    expect(names()).toEqual(['Moonlight', 'Afterlight'])
+    await wrapper.get('[aria-label="Sort projects"]').setValue('name')
+    await wrapper.get('.view-controls button:last-child').trigger('click')
+    expect(wrapper.get('.project-catalog').classes()).toContain('as-list')
+    expect(names()).toEqual(['Afterlight', 'Moonlight'])
+    await wrapper.get('.view-controls button:first-child').trigger('click')
+    expect(wrapper.get('.project-catalog').classes()).toContain('as-grid')
+    expect(names()).toEqual(['Afterlight', 'Moonlight'])
+
+    const menu = wrapper.get<HTMLDetailsElement>('.project-card:last-child .project-actions')
+    const pin = menu.get('button[aria-pressed]')
+    menu.element.open = true
+    await pin.trigger('keydown', { key: 'Escape' })
+    expect(menu.element.open).toBe(false)
+    expect(document.activeElement).toBe(menu.get('summary').element)
+    menu.element.open = true
+    await pin.trigger('click')
+    expect(menu.element.open).toBe(false)
+    expect(names()).toEqual(['Moonlight', 'Afterlight'])
+  } finally {
+    wrapper.unmount()
+  }
 })
 
 test('restores a picked backup as a separate library project', async () => {
