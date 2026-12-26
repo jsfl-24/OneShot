@@ -7,7 +7,7 @@ import {
 import RecoveryDraftActions from './RecoveryDraftActions.vue'
 import { useRecoveryDraft } from './useRecoveryDraft'
 
-const props = defineProps<{ projectId: number; sceneId: number; defaults?: ConstraintValues }>()
+const props = defineProps<{ projectId: number; sceneId: number; sceneNumber?: number; defaults?: ConstraintValues }>()
 const emit = defineEmits<{
   'edit-state': [sceneId: number, dirty: boolean, saving: boolean]
   saved: []
@@ -78,10 +78,9 @@ function populate(result: SceneConstraints) {
 }
 
 const lenses = computed(() => lensText.value.split(/\r?\n/).map((lens) => lens.trim()).filter(Boolean))
-const invalid = computed(() =>
-  (lensMode.value === 'limited' && !lenses.value.length)
-  || (movementMode.value === 'limited' && !movements.value.length),
-)
+const missingLens = computed(() => lensMode.value === 'limited' && !lenses.value.length)
+const missingMovement = computed(() => movementMode.value === 'limited' && !movements.value.length)
+const invalid = computed(() => missingLens.value || missingMovement.value)
 const changed = computed(() => {
   const edits: Partial<ConstraintValues> = {}
   const baseline = original.value
@@ -150,11 +149,12 @@ onMounted(load)
 
 <template>
   <section aria-labelledby="scene-override-heading">
-    <h3 id="scene-override-heading">Scene overrides</h3>
+    <h3 id="scene-override-heading">{{ sceneNumber === undefined ? 'Scene overrides' : `Scene ${sceneNumber} overrides` }}</h3>
     <p v-if="loading" role="status">Loading scene overrides…</p>
-    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="error" class="constraint-error" role="alert">{{ error }}</p>
     <button v-if="!loading && !original" type="button" @click="load">Retry</button>
     <form v-if="original" @submit.prevent="save">
+      <p class="scope-hint">Choose Inherit to use saved project defaults. Overrides apply to this scene only.</p>
       <fieldset :disabled="saving">
         <legend>Camera setup</legend>
         <label for="scene-lens-mode">Available lenses</label>
@@ -165,7 +165,8 @@ onMounted(load)
         </select>
         <template v-if="lensMode === 'limited'">
           <label for="scene-lens-list">Allowed lenses, one per line</label>
-          <textarea id="scene-lens-list" v-model="lensText" rows="3" />
+          <textarea id="scene-lens-list" v-model="lensText" rows="3" :aria-invalid="missingLens" />
+          <p v-if="missingLens" class="constraint-error" role="alert">Enter at least one lens.</p>
         </template>
 
         <label for="scene-movement-mode">Camera movement</label>
@@ -180,6 +181,7 @@ onMounted(load)
             <input v-model="movements" type="checkbox" :value="movement" />
             {{ movement }}
           </label>
+          <p v-if="missingMovement" class="constraint-error" role="alert">Select at least one movement.</p>
         </fieldset>
 
         <template v-for="[key, label] in angles" :key="key">
@@ -208,10 +210,10 @@ onMounted(load)
           </template>
         </details>
       </fieldset>
-      <p v-if="invalid">Add at least one item to each restricted list.</p>
-      <div class="form-row">
-        <RecoveryDraftActions :recovery="recovery" :disabled="saving" />
+      <p v-if="dirty && !saving" class="scope-hint">Draft changes won’t affect shots until you save the overrides.</p>
+      <div class="constraint-actions">
         <button type="submit" :disabled="saving || stale || invalid || !dirty">Save scene overrides</button>
+        <RecoveryDraftActions :recovery="recovery" :disabled="saving" />
       </div>
       <p v-if="saving" role="status">Saving scene overrides…</p>
       <p v-else-if="message && !dirty" role="status">{{ message }}</p>
@@ -220,20 +222,7 @@ onMounted(load)
 </template>
 
 <style scoped>
-h3 { margin-block: 16px 12px; }
-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-legend, summary { font-weight: 700; }
-summary { cursor: pointer; }
-label { display: block; margin-block: 12px 4px; }
-select, textarea {
-  font: inherit;
-  box-sizing: border-box;
-  max-width: 100%;
-  padding: 8px;
-  border-radius: 8px;
-}
-textarea { display: block; width: 100%; margin-block-start: 4px; }
-.movement-options, .notes { margin-block-start: 16px; }
-.movement-options label { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 14px; }
+h3 { margin: var(--space-4) 0 0; font-size: 1rem; }
+.scope-hint { margin-block: var(--space-2); font-size: .9rem; }
 .inherited-note { margin-block: 4px 0; overflow-wrap: anywhere; }
 </style>

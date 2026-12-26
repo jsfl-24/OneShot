@@ -1,8 +1,8 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-26
-> Current phase: **Phase 8.1 workflow cleanup 4 of 8 complete**
-> Constraints cleanup is next, pending approval.
+> Current phase: **Phase 8.1 workflow cleanup 5 of 8 complete**
+> Shot Planning and exports cleanup is next, pending approval.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
@@ -101,6 +101,18 @@ retired inference providers and superseded constraint rules.
 - OneShot backend Ruff and `git diff --check` passed. Applying OneShot's
   Ruff rules to the imported services flagged 21 existing findings. The
   imported files match their respective originals.
+
+## Workflow cleanup 5 — Production constraints
+
+- Grouped project camera choices with completion feedback and confirmation.
+  Scene overrides display the script number and distinguish saved defaults
+  from local edits. Blocked generation and regeneration open project defaults.
+- Passed 49 Vue tests, type checking, production build, Ruff and 299 backend
+  tests with two dependency deprecation warnings.
+- Chromium loaded the build directly with mocked responses at 420–1280 px.
+  Saving a draft left generation blocked. Confirming enabled generation.
+  Saving Scene 21 sent only the changed angle. Editing a lens limit blocked
+  generation again. No temporary server, live inference or native checks.
 
 ## Workflow cleanup 4 — Scenes
 

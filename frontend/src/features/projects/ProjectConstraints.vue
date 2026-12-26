@@ -8,7 +8,7 @@ import SceneConstraints from './SceneConstraints.vue'
 import RecoveryDraftActions from './RecoveryDraftActions.vue'
 import { useRecoveryDraft } from './useRecoveryDraft'
 
-const props = defineProps<{ projectId: number; sceneId?: number }>()
+const props = defineProps<{ projectId: number; sceneId?: number; sceneNumber?: number }>()
 const pinned = defineModel<boolean>('pinned', { default: false })
 const emit = defineEmits<{
   readiness: [confirmed: boolean]
@@ -33,7 +33,6 @@ const saved = ref<ProjectConstraints>()
 const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
-const message = ref('')
 const lensMode = ref<LimitMode>('unanswered')
 const lensText = ref('')
 const movementMode = ref<LimitMode>('unanswered')
@@ -41,7 +40,7 @@ const movements = ref<Movement[]>([])
 const high = ref<boolean | null>(null)
 const low = ref<boolean | null>(null)
 const noteFields = ref({ location_constraints: '', equipment_constraints: '', director_preferences: '', additional_notes: '' })
-const scope = ref<'project' | 'scene'>('project')
+const scope = defineModel<'project' | 'scene'>('scope', { default: 'project' })
 const sceneEdits = ref(new Map<number, { dirty: boolean; saving: boolean }>())
 const recovery = useRecoveryDraft(
   () => `project:${props.projectId}:constraints`,
@@ -84,17 +83,14 @@ function populate(value: ProjectConstraints) {
 }
 
 const lenses = computed(() => lensText.value.split(/\r?\n/).map((lens) => lens.trim()).filter(Boolean))
-const invalidLimit = computed(() =>
-  (lensMode.value === 'limited' && !lenses.value.length)
-  || (movementMode.value === 'limited' && !movements.value.length),
-)
-const complete = computed(() =>
-  !invalidLimit.value
-  && lensMode.value !== 'unanswered'
-  && movementMode.value !== 'unanswered'
-  && high.value !== null
-  && low.value !== null,
-)
+const missingLens = computed(() => lensMode.value === 'limited' && !lenses.value.length)
+const missingMovement = computed(() => movementMode.value === 'limited' && !movements.value.length)
+const remaining = computed(() => [
+  lensMode.value === 'unanswered' || missingLens.value,
+  movementMode.value === 'unanswered' || missingMovement.value,
+  high.value === null,
+  low.value === null,
+].filter(Boolean).length)
 
 function changedValues(previous: ConstraintValues): Partial<ConstraintValues> {
   const draft: ConstraintValues = {
@@ -118,7 +114,7 @@ function changedValues(previous: ConstraintValues): Partial<ConstraintValues> {
 }
 
 const dirty = computed(() => saved.value !== undefined
-  && (invalidLimit.value || Object.keys(changedValues(saved.value)).length > 0))
+  && (missingLens.value || missingMovement.value || Object.keys(changedValues(saved.value)).length > 0))
 const ready = computed(() => saved.value?.confirmed === true && !dirty.value && !saving.value && !error.value)
 watch(ready, (confirmed) => emit('readiness', confirmed), { immediate: true })
 const hasEdits = computed(() => (dirty.value && !recovery.matchesSaved.value)
@@ -147,16 +143,14 @@ async function load() {
 }
 
 async function save() {
-  if (!saved.value || saving.value || stale.value || !complete.value) return
+  if (!saved.value || saving.value || stale.value || remaining.value) return
   saving.value = true
   error.value = ''
-  message.value = ''
   try {
     const result = await saveConstraints(props.projectId, changedValues(saved.value), true, lifetime.signal)
     if (lifetime.signal.aborted) return
     populate(result)
     if (recovery.clear()) recovery.load()
-    message.value = result.confirmed ? 'Production constraints are confirmed.' : 'Changes saved. Confirm them before generating shots.'
     emit('saved')
   } catch (cause) {
     if (lifetime.signal.aborted) return
@@ -184,18 +178,17 @@ onMounted(load)
     </div>
     <div class="form-row constraint-scope" role="group" aria-label="Constraint scope">
       <button type="button" :aria-pressed="scope === 'project'" @click="scope = 'project'">Project defaults</button>
-      <button type="button" :aria-pressed="scope === 'scene'" @click="scope = 'scene'">Selected scene</button>
+      <button type="button" :aria-pressed="scope === 'scene'" @click="scope = 'scene'">Scene overrides</button>
     </div>
     <div v-show="scope === 'project'">
-    <p v-if="saved" class="constraint-status">{{ dirty ? 'Unconfirmed edits' : ready ? 'Confirmed' : 'Confirmation needed' }}</p>
     <p v-if="loading" role="status">Loading production constraints…</p>
     <template v-else>
-      <p v-if="error" role="alert">{{ error }}</p>
+      <p v-if="error && !saved" role="alert">{{ error }}</p>
       <button v-if="!saved" type="button" @click="load">Retry</button>
       <form v-else @submit.prevent="save">
-        <p>These settings apply across the project. Choose lenses, movement and both angles before confirming.</p>
         <fieldset :disabled="saving">
           <legend>Camera setup</legend>
+          <p class="constraint-status">Applies to all scenes unless overridden.</p>
           <label for="lens-mode">Available lenses</label>
           <select id="lens-mode" v-model="lensMode">
             <option value="unanswered">Choose a lens limit</option>
@@ -204,7 +197,8 @@ onMounted(load)
           </select>
           <template v-if="lensMode === 'limited'">
             <label for="lens-list">Allowed lenses, one per line</label>
-            <textarea id="lens-list" v-model="lensText" rows="3" />
+            <textarea id="lens-list" v-model="lensText" rows="3" :aria-invalid="missingLens" />
+            <p v-if="missingLens" class="constraint-error" role="alert">Enter at least one lens.</p>
           </template>
 
           <label for="movement-mode">Camera movement</label>
@@ -220,19 +214,26 @@ onMounted(load)
               {{ movement }}
             </label>
           </fieldset>
+          <p v-if="missingMovement" class="constraint-error" role="alert">Select at least one movement.</p>
 
-          <label for="high-angle">High angles</label>
-          <select id="high-angle" v-model="high">
-            <option :value="null">Choose an option</option>
-            <option :value="true">Allowed</option>
-            <option :value="false">Not allowed</option>
-          </select>
-          <label for="low-angle">Low angles</label>
-          <select id="low-angle" v-model="low">
-            <option :value="null">Choose an option</option>
-            <option :value="true">Allowed</option>
-            <option :value="false">Not allowed</option>
-          </select>
+          <div class="angles">
+            <div>
+              <label for="high-angle">High angles</label>
+              <select id="high-angle" v-model="high">
+                <option :value="null">Choose</option>
+                <option :value="true">Allowed</option>
+                <option :value="false">Not allowed</option>
+              </select>
+            </div>
+            <div>
+              <label for="low-angle">Low angles</label>
+              <select id="low-angle" v-model="low">
+                <option :value="null">Choose</option>
+                <option :value="true">Allowed</option>
+                <option :value="false">Not allowed</option>
+              </select>
+            </div>
+          </div>
 
           <details class="notes">
             <summary>Optional guidance</summary>
@@ -242,13 +243,17 @@ onMounted(load)
             </template>
           </details>
         </fieldset>
-        <p v-if="invalidLimit">Enter at least one lens or select at least one movement for any list you chose to limit.</p>
-        <div class="form-row">
+        <p v-if="error" role="alert" class="constraint-error">{{ error }}</p>
+        <p v-else class="constraint-status" role="status">
+          <template v-if="saving">Saving constraints…</template>
+          <template v-else-if="remaining">{{ remaining }} of 4 choices left</template>
+          <template v-else-if="ready">Project defaults confirmed.</template>
+          <template v-else>Confirm project defaults to generate shots.</template>
+        </p>
+        <div class="constraint-actions">
+          <button type="submit" :disabled="saving || stale || remaining > 0">Save and confirm</button>
           <RecoveryDraftActions :recovery="recovery" :disabled="saving" />
-          <button type="submit" :disabled="saving || stale || !complete">Save and confirm</button>
         </div>
-        <p v-if="saving" role="status">Saving constraints…</p>
-        <p v-else-if="message && !dirty" role="status">{{ message }}</p>
       </form>
     </template>
     </div>
@@ -259,6 +264,7 @@ onMounted(load)
         :key="sceneId"
         :project-id="projectId"
         :scene-id="sceneId"
+        :scene-number="sceneNumber"
         :defaults="saved"
         @edit-state="setSceneEditState"
         @saved="emit('saved')"
@@ -279,17 +285,32 @@ onMounted(load)
 .inspector-actions { display: flex; gap: 6px; white-space: nowrap; }
 .inspector-actions button, .constraint-scope button { padding: 6px 8px; font-size: .875rem; }
 .inspector-actions button[aria-pressed="true"] { background: var(--accent); color: white; }
-.constraint-status { margin-block: 8px 0; }
+.constraint-status { margin-block: 6px 0; font-size: .875rem; }
+.angles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .secondary { background: transparent; color: var(--accent); border-color: currentColor; }
-.constraint-scope { margin-block-start: var(--space-4); gap: var(--space-2); }
-.constraint-scope button { flex: 1; }
-.constraint-scope button { color: var(--text); background: transparent; border-color: var(--shell-line); }
-.constraint-scope button[aria-pressed="true"] { color: var(--accent); border-color: currentColor; }
-summary { cursor: pointer; font-weight: 700; }
-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-legend { font-weight: 700; }
-label { display: block; margin-block: 12px 4px; }
-select, textarea { display: block; font: inherit; box-sizing: border-box; width: 100%; padding: 8px; border-radius: 8px; }
-.movement-options, .notes { margin-block-start: 16px; }
-.movement-options label { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 14px; }
+.constraint-scope { margin-block: var(--space-4); gap: 4px; }
+.constraint-scope button { flex: 1; padding-inline: 4px; color: var(--text); background: transparent; border-color: var(--shell-line); }
+.constraint-scope button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.constraints :deep(fieldset) { border: 0; margin: 0; padding: 0; min-width: 0; }
+.constraints :deep(:is(legend, summary)) { font-weight: 700; }
+.constraints :deep(label) { display: block; margin-block: 10px 4px; font-size: .9rem; }
+.constraints :deep(:is(select, textarea)) {
+  display: block;
+  font: inherit;
+  font-size: .9rem;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--shell-line);
+  border-radius: 8px;
+}
+.constraints :deep(.movement-options), .constraints :deep(.notes) { margin-block: var(--space-3); }
+.constraints :deep(.movement-options label) { display: inline-flex; align-items: center; gap: 4px; margin: 4px 10px 0 0; }
+.constraints :deep(.constraint-error) { margin: 4px 0; font-size: .9rem; color: var(--accent); }
+.constraints :deep(.constraint-actions) { margin-top: var(--space-2); }
+.constraints :deep(.constraint-actions button) { font-size: .9rem; padding: 7px 10px; }
+.constraints :deep(.constraint-actions button[type="submit"]) { width: 100%; }
+.constraints :deep(.constraint-actions > div) { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.constraints :deep(.constraint-actions p) { width: 100%; margin: 0; font-size: .875rem; }
+.constraints :deep(.constraint-actions .quiet) { background: transparent; color: var(--text); border-color: var(--shell-line); }
 </style>

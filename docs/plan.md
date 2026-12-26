@@ -8,12 +8,11 @@ reuse. A clean Windows checkout passed setup and an offline launch using
 existing model files. Fresh model downloads still require network access,
 including Hugging Face access for EmbeddingGemma.
 
-**Workflow cleanup 4 of 8 is complete.** Next, after approval, clean up
-Constraints. Distinguish project defaults from scene overrides, keep
-confirmation near the fields and show blockers beside generation.
-Generation must use confirmed values only. Then cover Shot Planning and exports,
-Storyboard, then Settings and
-diagnostics. Final visual polish and Windows packaging stay deferred.
+**Workflow cleanup 5 of 8 is complete.** Next, after approval, clean up
+Shot Planning and exports. Keep draft editing and approval easy to reach,
+group secondary actions and keep exports project-wide. Protect approvals
+and draft recovery. Storyboard and Settings and diagnostics follow.
+Final visual polish and Windows packaging stay deferred.
 
 **Phase 8.1 — working desktop skeleton.** The [development launcher](../README.md)
 starts the Vue project manager and local services. Vue can search, sort, create,

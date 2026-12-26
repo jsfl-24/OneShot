@@ -50,6 +50,7 @@ const sceneList = ref<HTMLOListElement>()
 const reorderingSceneId = ref<number>()
 const reorderError = ref('')
 const selectedScene = computed(() => scenes.value.find((scene) => scene.id === sceneId.value))
+defineExpose({ sceneNumber: computed(() => selectedScene.value?.scene_number) })
 const scenePosition = (id: number) => orderedScenes.value.findIndex((scene) => scene.id === id)
 const orderedScenes = computed(() => [...scenes.value].sort((a, b) =>
   (a.director_order ?? a.scene_number) - (b.director_order ?? b.scene_number) || a.id - b.id))

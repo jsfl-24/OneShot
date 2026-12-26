@@ -33,6 +33,7 @@ test('recovers a local draft, then confirms explicit unrestricted lists and angl
   await flushPromises()
 
   expect(wrapper.get<HTMLButtonElement>('button[type=submit]').element.disabled).toBe(true)
+  expect(wrapper.get('[role=status]').text()).toBe('4 of 4 choices left')
   await wrapper.get('#lens-mode').setValue('any')
   expect(wrapper.emitted('edit-state')?.at(-1)).toEqual([true, false])
   await wrapper.get('form button[type=button]').trigger('click')
@@ -59,6 +60,8 @@ test('recovers a local draft, then confirms explicit unrestricted lists and angl
   expect(wrapper.get<HTMLTextAreaElement>('#equipment_constraints').element.value).toBe('Tripod only')
 
   await wrapper.get('#lens-mode').setValue('limited')
+  expect(wrapper.get('[role=alert]').text()).toBe('Enter at least one lens.')
+  expect(wrapper.get('[role=status]').text()).toBe('1 of 4 choices left')
   expect(wrapper.emitted('edit-state')?.at(-1)).toEqual([true, false])
   expect(wrapper.emitted('readiness')?.at(-1)).toEqual([false])
   expect(confirm.element.disabled).toBe(true)
@@ -86,12 +89,16 @@ test('keeps separate scene drafts and saves only explicit overrides', async () =
       ...defaults, overrides: { available_lenses: [] },
     }))
   vi.stubGlobal('fetch', request)
-  const wrapper = mount(ProjectConstraints, { props: { projectId: 8, sceneId: 21 } })
+  const wrapper = mount(ProjectConstraints, { props: { projectId: 8, sceneId: 21, sceneNumber: 7 } })
   try {
     await flushPromises()
     await wrapper.get('.constraint-scope button:last-child').trigger('click')
     await flushPromises()
     expect(wrapper.get('#scene-movement-mode').text()).toContain('Inherit · Static')
+    expect(wrapper.get('#scene-override-heading').text()).toBe('Scene 7 overrides')
+    await wrapper.get('#scene-lens-mode').setValue('limited')
+    expect(wrapper.get('section [role=alert]').text()).toContain('at least one lens')
+    expect(wrapper.get<HTMLButtonElement>('section button[type=submit]').element.disabled).toBe(true)
     await wrapper.get('#scene-lens-mode').setValue('any')
     await wrapper.get('#scene-high_angle_possible').setValue('false')
     expect(wrapper.emitted('edit-state')?.at(-1)).toEqual([true, false])

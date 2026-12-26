@@ -344,11 +344,11 @@ onMounted(load)
       <p role="alert">Couldn’t check the saved shots.</p>
       <button type="button" @click="load">Retry</button>
     </div>
-    <div v-else-if="!shots.length">
-      <p v-if="generating" role="status">Generating shots with the local model…</p>
-      <p v-else-if="locationUnresolved">Confirm the scene’s main location and INT/EXT before generating shots.</p>
-      <div v-else-if="!constraintsReady">
-        <p>Confirm production constraints before generating shots.</p>
+    <p v-else-if="generating" role="status">Generating shots…</p>
+    <template v-else>
+      <p v-if="locationUnresolved">Set the scene location and choose Interior or Exterior before generating shots.</p>
+      <div v-if="!constraintsReady" class="constraint-blocker">
+        <p>Confirm project defaults before generating shots.</p>
         <button
           type="button"
           aria-controls="production-constraints"
@@ -358,8 +358,8 @@ onMounted(load)
           Set constraints
         </button>
       </div>
-      <button v-else type="button" :disabled="batchBusy" @click="generate">Generate shots</button>
-    </div>
+      <button v-else-if="!shots.length && !locationUnresolved" type="button" :disabled="batchBusy" @click="generate">Generate shots</button>
+    </template>
     <div v-if="shots.length && !loadFailed" class="shot-tools">
       <SceneOpeningReview
         v-if="requiresEstablishing && !locationUnresolved && opener"
@@ -377,7 +377,6 @@ onMounted(load)
         @regenerated="applyGeneration"
         @refresh="load"
       />
-      <p v-if="!constraintsReady">Confirm production constraints before regenerating shots.</p>
     </div>
     <button v-if="!loading && !loadFailed" type="button" class="shot-action" :disabled="controlsLocked" @click="openEditor(undefined, $event)">Add shot</button>
     <button v-if="undo" type="button" class="shot-action" :disabled="controlsLocked" @click="undoLastChange">Undo last change</button>
@@ -465,6 +464,9 @@ onMounted(load)
 .shot-list h4, .shot-list p { margin-block: 0 8px; }
 .shot-list h4 span { font-weight: 400; margin-inline-start: 8px; }
 .shot-tools { margin-block: 12px; }
+.constraint-blocker { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-3); }
+.constraint-blocker p { margin: 0; }
+.shots > button + .shot-action { margin-inline-start: var(--space-2); }
 .storyboard { margin-block: 12px; }
 .storyboard summary { cursor: pointer; font-weight: 700; }
 .storyboard-frames {

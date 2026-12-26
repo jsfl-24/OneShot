@@ -22,6 +22,8 @@ const failed = ref(false)
 const exporting = ref<'csv' | 'pdf'>()
 const exportError = ref('')
 const constraintsReady = ref(false)
+const screenplays = ref<InstanceType<typeof ProjectScreenplays>>()
+const constraintScope = ref<'project' | 'scene'>('project')
 const inspectorOpen = ref(false)
 const inspectorPinned = ref(false)
 const inspector = ref<HTMLElement>()
@@ -87,6 +89,7 @@ function showInspectorForReview() {
 
 async function openInspector(event?: MouseEvent) {
   const trigger = event?.currentTarget ?? settingsButton.value
+  if (trigger !== inspectorButton.value) constraintScope.value = 'project'
   inspectorTrigger = trigger instanceof HTMLElement ? trigger : null
   sceneSummary = main.value?.querySelector('[aria-current="true"]') ?? null
   inspectorUsed = true
@@ -146,6 +149,7 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
   failed.value = false
   exportError.value = ''
   constraintsReady.value = false
+  constraintScope.value = 'project'
   inspectorOpen.value = false
   inspectorPinned.value = false
   inspectorUsed = false
@@ -218,6 +222,8 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
           <ProjectConstraints
             :key="`constraints-${project.id}`"
             v-model:pinned="inspectorPinned"
+            v-model:scope="constraintScope"
+            :scene-number="screenplays?.sceneNumber"
             :project-id="project.id"
             :scene-id="workspace.sceneId"
             @readiness="constraintsReady = $event"
@@ -229,6 +235,7 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
         </div>
         <div class="project-content">
           <ProjectScreenplays
+            ref="screenplays"
             :key="`screenplays-${project.id}`"
             :project-id="project.id"
             :constraints-ready="constraintsReady"

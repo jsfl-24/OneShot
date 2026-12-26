@@ -305,6 +305,18 @@ test('creates a manual draft from the empty shot list', async () => {
   }
 })
 
+test('offers project confirmation before regeneration without changing approved shots', async () => {
+  const request = vi.fn().mockResolvedValueOnce(Response.json([{ ...shot, status: 'approved' }]))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: false } })
+  await flushPromises()
+  await wrapper.get('[aria-controls="production-constraints"]').trigger('click')
+  expect(wrapper.emitted('open-constraints')).toHaveLength(1)
+  expect(wrapper.get('.shot-list').text()).toContain(shot.ref)
+  expect(request).toHaveBeenCalledTimes(1)
+  wrapper.unmount()
+})
+
 test('enables generation when project constraints are confirmed', async () => {
   const request = vi.fn()
     .mockResolvedValueOnce(Response.json([]))

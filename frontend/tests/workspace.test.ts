@@ -45,6 +45,7 @@ test('shares scenes across tools and resumes a project from the library', async 
       action: 'Set lights', visual_description: 'Studio wide', constraint_warnings: [],
     }],
     '/api/scenes/22/shots': [],
+    '/api/projects/8/scenes/22/constraints': { overrides: {} },
   }
   const request = vi.fn(async (url: string) => {
     if (url === '/api/projects/8/approved-shots.csv' || url === '/api/projects/8/approved-shots.pdf') {
@@ -89,6 +90,10 @@ test('shares scenes across tools and resumes a project from the library', async 
     expect(wrapper.get('.scene-text').isVisible()).toBe(true)
     await wrapper.get('.history-controls button:last-child').trigger('click')
     expect(wrapper.get('.scene-body h3').text()).toContain('Scene 22')
+    await wrapper.get('.project-header [aria-controls=production-constraints]').trigger('click')
+    await inspector.get('.constraint-scope button:last-child').trigger('click')
+    await flushPromises()
+    expect(inspector.get('#scene-override-heading').text()).toBe('Scene 22 overrides')
 
     const settings = wrapper.get<HTMLDialogElement>('dialog[aria-labelledby="project-settings-title"]')
     settings.element.showModal = () => { settings.element.open = true }
@@ -98,6 +103,7 @@ test('shares scenes across tools and resumes a project from the library', async 
     await settings.findAll('button').find((button) => button.text() === 'Project defaults')!.trigger('click')
     expect(settings.element.open).toBe(false)
     expect(wrapper.get('#production-constraints').isVisible()).toBe(true)
+    expect(inspector.get('#lens-mode').isVisible()).toBe(true)
     expect(document.activeElement).toBe(wrapper.get('#production-constraints h2').element)
     await wrapper.get('#lens-mode').setValue('limited')
     await wrapper.get('#lens-list').setValue('50 mm')
