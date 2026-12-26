@@ -9,7 +9,7 @@ from oneshot.api.deps import DbSession
 from oneshot.api.errors import http_error
 from oneshot.db_models import Project
 from oneshot.schemas import ProjectBackup, ProjectCreate, ProjectRead, ProjectRename, ProjectSummary
-from oneshot.services import project_service
+from oneshot.services import export_service, project_service
 from oneshot.services.errors import ConflictError, InvalidDataError, NotFoundError
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -60,6 +60,21 @@ def download_backup(project_id: int, session: DbSession):
             },
         )
     except (NotFoundError, ConflictError, InvalidDataError) as exc:
+        raise http_error(exc)
+
+
+@router.get("/{project_id}/approved-shots.csv")
+def download_approved_shots(project_id: int, session: DbSession):
+    try:
+        return Response(
+            export_service.approved_shots_csv(project_id, session),
+            media_type="text/csv",
+            headers={
+                "Content-Disposition": f'attachment; filename="oneshot-project-{project_id}-approved-shots.csv"',
+                "Cache-Control": "no-store",
+            },
+        )
+    except NotFoundError as exc:
         raise http_error(exc)
 
 

@@ -47,6 +47,9 @@ test('shares scenes across tools and resumes a project from the library', async 
     '/api/scenes/22/shots': [],
   }
   const request = vi.fn(async (url: string) => {
+    if (url === '/api/projects/8/approved-shots.csv') {
+      return Response.json({ detail: 'Export unavailable.' }, { status: 503 })
+    }
     if (!(url in responses)) throw new Error(`Unexpected request ${url}`)
     return Response.json(responses[url])
   })
@@ -59,6 +62,10 @@ test('shares scenes across tools and resumes a project from the library', async 
     await flushPromises()
     expect(wrapper.get('.shot-list').isVisible()).toBe(true)
     expect(wrapper.get('.shot-list').text()).toContain('Scene 21 - Shot 01')
+    await wrapper.findAll('button').find((button) => button.text() === 'Export approved shots CSV')!.trigger('click')
+    await flushPromises()
+    expect(request.mock.calls).toContainEqual(['/api/projects/8/approved-shots.csv', undefined])
+    expect(wrapper.get('.project-header + [role="alert"]').text()).toBe('Export unavailable.')
     await wrapper.get('.scene-list li:last-child button').trigger('click')
     await flushPromises()
     expect(wrapper.get('.scene-body h3').text()).toContain('Scene 22')

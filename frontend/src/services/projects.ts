@@ -48,15 +48,21 @@ export const archiveProject = (id: number) => request<Project>(`/${id}/archive`,
 export const restoreProject = (id: number) => request<Project>(`/${id}/restore`, { method: 'POST' })
 export const duplicateProject = (id: number) => request<Project>(`/${id}/duplicate`, { method: 'POST' })
 
-export async function downloadProjectBackup(id: number) {
-  const response = await checkedResponse(`/${id}/backup`)
+async function download(path: string, filename: string) {
+  const response = await checkedResponse(path)
   const url = URL.createObjectURL(await response.blob())
   const link = document.createElement('a')
   link.href = url
-  link.download = `oneshot-project-${id}.json`
+  link.download = filename
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+export const downloadProjectBackup = (id: number) =>
+  download(`/${id}/backup`, `oneshot-project-${id}.json`)
+
+export const downloadApprovedShots = (id: number) =>
+  download(`/${id}/approved-shots.csv`, `oneshot-project-${id}-approved-shots.csv`)
 
 export function restoreProjectBackup(file: File) {
   const body = new FormData()

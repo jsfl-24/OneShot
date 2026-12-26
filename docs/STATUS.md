@@ -1,14 +1,22 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-26
-> Current phase: **Phase 8.1 Milestone 11 screenplay revisions complete**
-> Next is Milestone 12, exports and reports. Phase 7 remains deferred.
+> Current phase: **Phase 8.1 Milestone 12 exports and reports in progress**
+> PDF reports remain open. Phase 7 remains deferred.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Phase 8.1 Milestone 12
+
+- Shot Planning exports the project's approved shots as CSV. Rows follow
+  screenplay upload order, then director scene order and shot playback
+  position. Drafts and shots from other projects are excluded.
+- The API test checks playback order, an empty export, escaped spreadsheet
+  formulas, and quoted text. The Vue workspace checks export error feedback.
 
 ## Phase 8.1 Milestone 11
 

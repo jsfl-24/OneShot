@@ -4,7 +4,7 @@ import { onBeforeRouteLeave, RouterLink } from 'vue-router'
 import { requestDraftLeaveKey } from '../../app/draftAutosave'
 import { useWorkspace } from '../../app/workspace'
 import { projectKey, readLibraryState, writeLibraryState } from '../../app/projectLibraryState'
-import { getProject, type Project } from '../../services/projects'
+import { downloadApprovedShots, getProject, type Project } from '../../services/projects'
 import ProjectScreenplays from './ProjectScreenplays.vue'
 import ProjectConstraints from './ProjectConstraints.vue'
 import ProjectSettingsDialog from './ProjectSettingsDialog.vue'
@@ -18,6 +18,8 @@ const project = ref<Project>()
 provide(recoveryProjectScope, () => `workspace:${project.value?.id}:${project.value?.created_at ?? ''}:`)
 const archivedProject = ref<Project>()
 const failed = ref(false)
+const exporting = ref(false)
+const exportError = ref('')
 const constraintsReady = ref(false)
 const inspectorOpen = ref(false)
 const inspector = ref<HTMLElement>()
@@ -33,6 +35,22 @@ const main = ref<HTMLElement>()
 
 async function navigateHistory(direction: 'back' | 'forward') {
   if (await requestDraftLeave()) workspace[direction]()
+}
+
+async function exportShots() {
+  const id = project.value?.id
+  if (id === undefined || exporting.value) return
+  exporting.value = true
+  exportError.value = ''
+  try {
+    await downloadApprovedShots(id)
+  } catch (error) {
+    if (project.value?.id === id) {
+      exportError.value = error instanceof Error ? error.message : 'Couldn’t export approved shots.'
+    }
+  } finally {
+    exporting.value = false
+  }
 }
 
 function rememberProjectPosition() {
@@ -119,6 +137,7 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
   project.value = undefined
   archivedProject.value = undefined
   failed.value = false
+  exportError.value = ''
   constraintsReady.value = false
   inspectorOpen.value = false
   inspectorUsed = false
@@ -154,6 +173,9 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
       <header class="project-header">
         <h1>{{ nameOverride ?? project.name }}</h1>
         <div class="project-header-actions">
+          <button v-if="workspace.tool === 'shots'" type="button" :disabled="exporting" @click="exportShots">
+            {{ exporting ? 'Exporting…' : 'Export approved shots CSV' }}
+          </button>
           <button
             ref="inspectorButton"
             type="button"
@@ -169,6 +191,7 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
           </button>
         </div>
       </header>
+      <p v-if="exportError" role="alert">{{ exportError }}</p>
       <ProjectSettingsDialog
         :key="project.id"
         ref="settingsDialog"
