@@ -71,10 +71,21 @@ export function approveShot(shotId: number, signal: AbortSignal) {
   return json<Shot>(`/shots/${shotId}/approve`, { method: 'POST', signal })
 }
 
+export interface StoryboardPrompt {
+  shot_id: number
+  prompt: string
+  negative_prompt?: string | null
+}
+
 export function generateStoryboardPrompt(shotId: number, signal: AbortSignal) {
-  return json<{ shot_id: number; prompt: string; negative_prompt?: string | null }>(
-    `/shots/${shotId}/storyboard`, { method: 'POST', signal },
-  )
+  return json<StoryboardPrompt>(`/shots/${shotId}/storyboard`, { method: 'POST', signal })
+}
+
+export async function generateStoryboardImage(prompt: StoryboardPrompt, signal: AbortSignal) {
+  const response = await request(`/shots/${prompt.shot_id}/storyboard/image`, mutation('POST', {
+    prompt: prompt.prompt, negative_prompt: prompt.negative_prompt,
+  }, signal))
+  return response.blob()
 }
 
 export function duplicateShot(shotId: number, signal: AbortSignal) {

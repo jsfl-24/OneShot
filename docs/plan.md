@@ -27,7 +27,8 @@ Milestone 11 adds separate screenplay revisions, scene comparison, and selective
 carry-forward of shots and overrides. Milestone 12 adds approved-shot CSV and
 PDF exports in playback order. Milestone 13 starts with a read-only storyboard
 of approved shots and adds local LiteRT prompt generation for each frame.
-Prompt persistence and optional image generation remain open.
+Optional image generation uses a configured local WebUI and shows images in
+the open preview. Next is Milestone 14, visual polish.
 Keep Tauri integration and Windows packaging for the final release milestone.
 The startup loader remains open.
 The director verified the Vue workflow and approved retirement of the HTML

@@ -66,6 +66,15 @@ uv run --locked --extra dev pytest
 Open [the API documentation](http://127.0.0.1:8000/docs) after starting FastAPI.
 See the [Phase 8.1 roadmap](docs/plan.md#next-session) for the remaining desktop work.
 
+### Optional storyboard images
+
+Run [Stable Diffusion WebUI with its API enabled](https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API)
+on the same machine, with an image checkpoint loaded. Add
+`STORYBOARD_IMAGE_URL=http://127.0.0.1:7860` to `.env` and restart FastAPI.
+In **Shot Planning → Storyboard**, generate a prompt for an approved shot,
+then choose **Generate image**. The image stays in the open preview. Leave
+the setting empty to disable image requests.
+
 ## Development guide
 
 - [Product and architecture](docs/ONESHOT.md) covers domain rules and local services.

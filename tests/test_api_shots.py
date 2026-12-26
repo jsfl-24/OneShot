@@ -1,11 +1,14 @@
 """API tests for shot generation and persistence."""
 
+import base64
 import json
 from pathlib import Path
 
 import httpx
+import pymupdf
 
-from oneshot.ai import shot_generator, storyboard
+from oneshot.ai import shot_generator, storyboard, storyboard_image
+from oneshot.config import settings
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SHOTS = json.loads((FIXTURES / "sample_shots.json").read_text(encoding="utf-8"))
@@ -350,6 +353,54 @@ async def test_delete_approved_shot_is_protected(client, monkeypatch):
     assert response.status_code == 409
     assert "approved" in response.json()["detail"]
     assert client.get(f"/shots/{shots[0]['id']}").status_code == 200
+
+
+async def test_storyboard_image_is_optional_local_and_preserves_approved_plan(client, monkeypatch):
+    await _mock_shots(monkeypatch)
+    _, upload = _upload(client)
+    scene = _first_scene(client, upload)
+    shot = _generate(client, scene)["shots"][0]
+    shot_url = f"/shots/{shot['id']}"
+    url = f"{shot_url}/storyboard/image"
+    prompt = {"prompt": "A wide studio frame", "negative_prompt": "Blur"}
+    monkeypatch.setattr(settings, "STORYBOARD_IMAGE_URL", "")
+    assert client.post(url, json=prompt).status_code == 409
+    assert client.post(f"{shot_url}/approve").json()["status"] == "approved"
+    before = client.get(f"/scenes/{scene['id']}/shots").json()
+    assert client.post(url, json=prompt).status_code == 503
+    monkeypatch.setattr(settings, "STORYBOARD_IMAGE_URL", "http://192.0.2.1:7860")
+    assert client.post(url, json=prompt).status_code == 503
+    monkeypatch.setattr(settings, "STORYBOARD_IMAGE_URL", "http://127.0.0.1:7860")
+
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 8, 8), False)
+    pixmap.clear_with(120)
+    encoded = base64.b64encode(pixmap.tobytes("png")).decode()
+    corrupt_png = base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()
+    outputs = iter([["not an image"], [corrupt_png], [encoded]])
+
+    def respond(request):
+        assert str(request.url) == "http://127.0.0.1:7860/sdapi/v1/txt2img"
+        payload = json.loads(request.content)
+        assert payload["prompt"] == prompt["prompt"]
+        assert payload["negative_prompt"] == prompt["negative_prompt"]
+        assert payload["save_images"] is False
+        return httpx.Response(200, json={"images": next(outputs)})
+
+    client_factory = httpx.AsyncClient
+
+    def local_client(**kwargs):
+        assert kwargs["trust_env"] is False
+        return client_factory(transport=httpx.MockTransport(respond), **kwargs)
+
+    monkeypatch.setattr(storyboard_image.httpx, "AsyncClient", local_client)
+    assert client.post(url, json=prompt).status_code == 502
+    assert client.post(url, json=prompt).status_code == 502
+    assert client.get(f"/scenes/{scene['id']}/shots").json() == before
+    result = client.post(url, json=prompt)
+    assert result.status_code == 200
+    assert result.headers["content-type"] == "image/png"
+    assert pymupdf.Pixmap(result.content).width == 8
+    assert client.get(f"/scenes/{scene['id']}/shots").json() == before
 
 
 async def test_storyboard_prompt_uses_only_approved_shots_and_is_read_only(client, monkeypatch):

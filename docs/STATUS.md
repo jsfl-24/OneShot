@@ -1,8 +1,8 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-26
-> Current phase: **Phase 8.1 Milestone 13 optional storyboards in progress**
-> Prompt persistence and optional image generation remain open.
+> Current phase: **Phase 8.1 Milestone 13 optional storyboards complete**
+> Next is Milestone 14, visual polish.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
@@ -23,6 +23,11 @@ retired inference providers and superseded constraint rules.
   intact and can be retried from the frame.
 - Prompt generation passed 298 backend tests, 47 Vue tests, Ruff, and the
   production build. Inference responses were mocked for verification.
+- Generate image sends the approved frame's prompt to an optional loopback
+  Stable Diffusion WebUI. Images stay in the open preview, and a failed
+  request leaves the prompt, previous image, shot plan, and approvals intact.
+- Image generation passed 299 backend tests, 47 Vue tests, Ruff, and the
+  production build. The local WebUI was mocked in the integration test.
 
 ## Phase 8.1 Milestone 12
 

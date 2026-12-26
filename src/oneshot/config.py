@@ -24,6 +24,7 @@ class Settings:
     # Output-token cap for shot-list generation — long shot lists otherwise run past
     # the read timeout on slow local providers.
     SHOT_MAX_TOKENS: int = int(os.getenv("SHOT_MAX_TOKENS", "3072"))
+    STORYBOARD_IMAGE_URL: str = os.getenv("STORYBOARD_IMAGE_URL", "").strip()
 
     # Embeddings (for RAG) — LiteRT (on-device) is the only inference path; not env-configurable.
     EMBEDDING_PROVIDER: str = "litert"

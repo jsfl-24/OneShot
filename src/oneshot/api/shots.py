@@ -4,6 +4,7 @@ from typing import Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import Response
 
 from oneshot.api.deps import DbSession
 from oneshot.api.errors import http_error
@@ -18,6 +19,7 @@ from oneshot.schemas import (
     ShotUndoRequest,
     ShotUpdate,
     StoryboardPrompt,
+    StoryboardPromptText,
 )
 from oneshot.services import shot_service, storyboard_service
 from oneshot.services.errors import (
@@ -27,6 +29,15 @@ from oneshot.services.errors import (
 )
 
 router = APIRouter(prefix="/shots", tags=["shots"])
+
+
+@router.post("/{shot_id}/storyboard/image", response_class=Response)
+async def generate_storyboard_image(shot_id: int, payload: StoryboardPromptText, session: DbSession):
+    try:
+        image = await storyboard_service.generate_image(shot_id, payload, session)
+    except (NotFoundError, ConflictError, ValueError, RuntimeError, httpx.HTTPError) as exc:
+        raise http_error(exc)
+    return Response(image, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/{shot_id}/storyboard", response_model=StoryboardPrompt)

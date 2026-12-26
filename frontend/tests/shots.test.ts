@@ -32,6 +32,13 @@ test('previews approved storyboard frames in playback order without changing the
   ]))
     .mockResolvedValueOnce(Response.json({ detail: 'Local model unavailable.' }, { status: 502 }))
     .mockResolvedValueOnce(Response.json({ shot_id: 7, prompt: 'A wide studio frame', negative_prompt: 'Blur' }))
+    .mockResolvedValueOnce(Response.json({ detail: 'Image service unavailable.' }, { status: 503 }))
+    .mockResolvedValueOnce(new Response('image', { headers: { 'Content-Type': 'image/png' } }))
+  const revokeObjectURL = vi.fn()
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL() { return 'blob:storyboard-frame' }
+    static revokeObjectURL = revokeObjectURL
+  })
   vi.stubGlobal('fetch', request)
   const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
   try {
@@ -53,9 +60,21 @@ test('previews approved storyboard frames in playback order without changing the
     await flushPromises()
     expect(preview.get('[role=status]').text()).toContain('A wide studio frame')
     expect(request).toHaveBeenLastCalledWith('/api/shots/7/storyboard', expect.objectContaining({ method: 'POST' }))
+    const image = preview.findAll('button').find((button) => button.text() === 'Generate image')!
+    await image.trigger('click')
+    await flushPromises()
+    expect(preview.get('[role=alert]').text()).toBe('Image service unavailable.')
+    expect(preview.get('[role=status]').text()).toContain('A wide studio frame')
+    await image.trigger('click')
+    await flushPromises()
+    expect(preview.get('img').attributes('src')).toBe('blob:storyboard-frame')
+    expect(request).toHaveBeenLastCalledWith('/api/shots/7/storyboard/image', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ prompt: 'A wide studio frame', negative_prompt: 'Blur' }),
+    }))
   } finally {
     wrapper.unmount()
   }
+  expect(revokeObjectURL).toHaveBeenCalledWith('blob:storyboard-frame')
 })
 
 test('generates a first shot list for a scene with confirmed constraints', async () => {
