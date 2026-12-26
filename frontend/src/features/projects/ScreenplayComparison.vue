@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { carryRevisionScenes, listScenes, type Screenplay } from '../../services/screenplays'
+import { carryRevisionScenes, listScenes } from '../../services/screenplays'
 import { compareScenes } from './screenplayComparison'
 
-const props = defineProps<{ screenplays: Screenplay[] }>()
+const props = defineProps<{ screenplays: { id: number; label: string }[] }>()
 const emit = defineEmits<{ copied: [] }>()
 const original = ref<number>()
 const revision = ref<number>()
@@ -76,7 +76,7 @@ watch([original, revision, attempt], async ([before, after], _, onCleanup) => {
         <select v-model.number="original" :disabled="copying">
           <option :value="undefined" disabled>Choose screenplay</option>
           <option v-for="script in props.screenplays" :key="script.id" :value="script.id">
-            {{ script.filename }} (#{{ script.id }})
+            {{ script.label }}
           </option>
         </select>
       </label>
@@ -84,7 +84,7 @@ watch([original, revision, attempt], async ([before, after], _, onCleanup) => {
         <select v-model.number="revision" :disabled="copying">
           <option :value="undefined" disabled>Choose screenplay</option>
           <option v-for="script in props.screenplays" :key="script.id" :value="script.id" :disabled="script.id === original">
-            {{ script.filename }} (#{{ script.id }})
+            {{ script.label }}
           </option>
         </select>
       </label>
@@ -127,9 +127,11 @@ watch([original, revision, attempt], async ([before, after], _, onCleanup) => {
 </template>
 
 <style scoped>
-.screenplay-comparison { margin-block-start: 16px; }
-summary { cursor: pointer; }
-select { font: inherit; max-width: 100%; }
+.screenplay-comparison { margin-top: var(--space-4); }
+summary { cursor: pointer; font-weight: 600; }
+.form-row label { flex: 1 1 14rem; min-width: 0; }
+select { display: block; width: 100%; margin-top: 4px; font: inherit; padding: 8px; border-radius: 8px; }
+fieldset { min-width: 0; border: 1px solid var(--shell-line); }
 .revision-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .carry-scene { display: block; margin-block: 6px; }
 </style>

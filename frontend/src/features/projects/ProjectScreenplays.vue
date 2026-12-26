@@ -25,6 +25,7 @@ const screenplays = ref<Screenplay[]>([])
 const loading = ref(true)
 const listFailed = ref(false)
 const fileInput = ref<HTMLInputElement>()
+const revisionOpen = ref(false)
 const file = ref<File>()
 const uploading = ref(false)
 const uploadError = ref('')
@@ -37,6 +38,7 @@ const analysisError = ref('')
 const analysisComplete = ref(false)
 const batchRegenerating = ref(false)
 const shotBusyIds = ref(new Set<number>())
+const scriptBusy = computed(() => analyzing.value || uploading.value || batchRegenerating.value || !!shotBusyIds.value.size)
 const shotRefresh = ref(0)
 const batchPlans = ref(new Map<number, ShotList>())
 const visitedShotScenes = ref(new Set<number>())
@@ -49,9 +51,14 @@ const selectedScene = computed(() => scenes.value.find((scene) => scene.id === s
 const scenePosition = (id: number) => orderedScenes.value.findIndex((scene) => scene.id === id)
 const orderedScenes = computed(() => [...scenes.value].sort((a, b) =>
   (a.director_order ?? a.scene_number) - (b.director_order ?? b.scene_number) || a.id - b.id))
+const scriptOptions = computed(() => screenplays.value.map(({ id, filename }) => ({
+  id,
+  label: screenplays.value.some((item) => item.id !== id && item.filename === filename)
+    ? `${filename} (#${id})` : filename,
+})))
 const visibleScreenplays = computed(() => {
   const query = screenplayQuery.value.trim().toLowerCase()
-  return screenplays.value.filter((screenplay) => screenplay.filename.toLowerCase().includes(query))
+  return scriptOptions.value.filter((script) => script.label.toLowerCase().includes(query))
 })
 const visibleScenes = computed(() => {
   const query = sceneQuery.value.trim().toLowerCase()
@@ -112,7 +119,7 @@ async function navigateScene(direction: -1 | 1) {
 }
 
 async function reorderScene(scene: Scene, direction: -1 | 1) {
-  if (reorderingSceneId.value || analyzing.value || uploading.value || batchRegenerating.value || shotBusyIds.value.size) return
+  if (reorderingSceneId.value || scriptBusy.value) return
   const index = orderedScenes.value.findIndex((item) => item.id === scene.id)
   const target = orderedScenes.value[index + direction]
   if (!target || !await requestDraftLeave()) return
@@ -200,7 +207,7 @@ async function selectScene(id: number) {
 }
 
 async function upload() {
-  if (!file.value || uploading.value || analyzing.value || batchRegenerating.value || shotBusyIds.value.size) return
+  if (!file.value || scriptBusy.value) return
   if (!/\.(pdf|docx|txt)$/i.test(file.value.name)) {
     uploadError.value = 'Choose a PDF, DOCX or TXT file.'
     return
@@ -212,6 +219,8 @@ async function upload() {
     const screenplay = await uploadScreenplay(props.projectId, file.value, lifetime.signal)
     if (lifetime.signal.aborted) return
     screenplays.value.push(screenplay)
+    screenplayQuery.value = ''
+    revisionOpen.value = false
     selectedId.value = screenplay.id
     if (fileInput.value) fileInput.value.value = ''
     file.value = undefined
@@ -227,7 +236,7 @@ async function upload() {
 
 async function runAnalysis() {
   const id = selectedId.value
-  if (id === undefined || analyzing.value || uploading.value || loadingScenes.value || batchRegenerating.value || shotBusyIds.value.size) return
+  if (id === undefined || scriptBusy.value || loadingScenes.value || scenesFailed.value) return
 
   analyzing.value = true
   analysisError.value = ''
@@ -285,16 +294,34 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
 
 <template>
   <section v-show="tool === 'screenplay'" class="screenplays" aria-labelledby="screenplays-heading">
-    <h2 id="screenplays-heading">Screenplays</h2>
+    <h2 id="screenplays-heading">Screenplay</h2>
     <p v-if="loading" role="status">Loading screenplays…</p>
     <div v-else-if="listFailed">
       <p role="alert">Couldn’t load screenplays.</p>
       <button type="button" @click="loadScreenplays">Retry</button>
     </div>
     <template v-else>
-      <form @submit.prevent="upload">
-        <label for="screenplay-file">Screenplay file</label>
-        <p id="screenplay-format" class="file-hint">PDF, DOCX or TXT. Revisions upload as separate screenplays.</p>
+      <div v-if="screenplays.length" class="script-toolbar">
+        <strong v-if="screenplays.length === 1">{{ screenplays[0].filename }}</strong>
+        <template v-else>
+          <input v-model="screenplayQuery" type="search" aria-label="Search screenplays" placeholder="Search screenplays" />
+          <select id="selected-screenplay" aria-label="Current screenplay" :value="selectedId" :disabled="scriptBusy" @change="selectScreenplay">
+            <option v-for="script in scriptOptions" :key="script.id" :value="script.id"
+              :hidden="script.id !== selectedId && !visibleScreenplays.includes(script)">
+              {{ script.label }}
+            </option>
+          </select>
+        </template>
+        <button type="button" class="analyze-scenes" :disabled="scriptBusy || loadingScenes || scenesFailed" @click="runAnalysis">
+          {{ analyzing ? 'Analyzing…' : 'Analyze scenes' }}
+        </button>
+        <button type="button" class="revision-toggle" aria-controls="screenplay-upload" :aria-expanded="revisionOpen"
+          :disabled="scriptBusy" @click="revisionOpen = !revisionOpen">Upload revision</button>
+      </div>
+      <p v-if="screenplayQuery && !visibleScreenplays.length" role="status">No matches. The current screenplay is still selected.</p>
+      <form v-show="!screenplays.length || revisionOpen" id="screenplay-upload" @submit.prevent="upload">
+        <label for="screenplay-file">{{ screenplays.length ? 'Revised screenplay' : 'Choose a screenplay' }}</label>
+        <p id="screenplay-format" class="file-hint">PDF, DOCX or TXT.<span v-if="screenplays.length"> Your original stays unchanged.</span></p>
         <div class="form-row">
           <input
             id="screenplay-file"
@@ -302,34 +329,22 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
             type="file"
             accept=".pdf,.docx,.txt"
             aria-describedby="screenplay-format"
-            :disabled="uploading || analyzing || batchRegenerating || !!shotBusyIds.size"
+            :disabled="scriptBusy"
             @change="selectFile"
           />
-          <button :disabled="!file || uploading || analyzing || batchRegenerating || !!shotBusyIds.size">Upload screenplay</button>
+          <button :disabled="!file || scriptBusy">{{ screenplays.length ? 'Add revision' : 'Upload screenplay' }}</button>
         </div>
         <p v-if="uploading" role="status">Uploading screenplay…</p>
         <p v-if="uploadError" role="alert">{{ uploadError }}</p>
       </form>
 
-      <p v-if="!screenplays.length">No screenplays in this project yet.</p>
-      <div v-else class="screenplay-select">
-        <label for="selected-screenplay">View scenes from</label>
-        <input v-if="screenplays.length > 1" v-model="screenplayQuery" type="search" aria-label="Search screenplays" placeholder="Search screenplays" />
-        <select v-if="screenplays.length === 1" id="selected-screenplay" :value="selectedId" disabled>
-          <option v-for="screenplay in screenplays" :key="screenplay.id" :value="screenplay.id">{{ screenplay.filename }}</option>
-        </select>
-        <template v-else>
-          <select id="selected-screenplay" :value="selectedId" :disabled="analyzing || uploading || batchRegenerating || !!shotBusyIds.size" @change="selectScreenplay">
-            <option v-for="screenplay in visibleScreenplays" :key="screenplay.id" :value="screenplay.id">
-              {{ screenplay.filename }}
-            </option>
-          </select>
-          <p v-if="!visibleScreenplays.length">No screenplays match that search.</p>
-        </template>
-      </div>
-      <ScreenplayComparison v-if="screenplays.length > 1" :screenplays="screenplays" @copied="sceneRetry++; shotRefresh++" />
+      <ScreenplayComparison v-if="screenplays.length > 1" :screenplays="scriptOptions" @copied="sceneRetry++; shotRefresh++" />
     </template>
   </section>
+
+  <p v-if="analyzing" role="status">Analyzing scenes…</p>
+  <p v-else-if="analysisComplete" role="status">Scene analysis complete.</p>
+  <p v-if="analysisError" role="alert">{{ analysisError }}</p>
 
   <section v-if="tool === 'shots' && selectedId === undefined" class="screenplays" aria-labelledby="no-shot-scenes">
     <h2 id="no-shot-scenes">Shot Planning</h2>
@@ -360,14 +375,6 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
       <p v-if="!visibleScenes.length" role="status">No scenes match the current search and filter.</p>
       <p v-if="reorderError" role="alert">{{ reorderError }}</p>
     </div>
-    <button
-      v-show="tool === 'screenplay'"
-      type="button"
-      :disabled="analyzing || uploading || loadingScenes || scenesFailed || batchRegenerating || !!shotBusyIds.size"
-      @click="runAnalysis"
-    >
-      Analyze scenes
-    </button>
     <ScreenplayRegenerate
       v-show="tool === 'shots'"
       :key="selectedId"
@@ -377,9 +384,6 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
       @regenerated="applyBatchPlans"
       @refresh="refreshSavedShots"
     />
-    <p v-if="analyzing" role="status">Analyzing this screenplay with the local model. This can take a while.</p>
-    <p v-else-if="analysisComplete" role="status">Scene analysis complete.</p>
-    <p v-if="analysisError" role="alert">{{ analysisError }}</p>
     <p v-if="loadingScenes" role="status">Loading scenes…</p>
     <div v-else-if="scenesFailed">
       <p role="alert">Couldn’t load scenes.</p>
@@ -458,12 +462,14 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
 <style scoped>
 .screenplays:first-child { margin-block-end: var(--space-6); }
 .screenplays > h2 { margin-block: 0 var(--space-4); }
-.file-hint { margin-block: 4px 0; }
-.screenplay-select {
-  display: grid;
-  gap: 8px;
-  margin-block-start: 24px;
-}
+.file-hint { margin-block: 4px 0; font-size: .9rem; }
+.script-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.script-toolbar strong, .script-toolbar select { flex: 1 1 13rem; min-width: 0; }
+.script-toolbar input { flex: 1 1 11rem; max-width: 16rem; }
+.script-toolbar select { height: 46px; }
+.revision-toggle { background: transparent; color: var(--text); border-color: var(--shell-line); }
+.revision-toggle[aria-expanded="true"] { color: var(--accent); border-color: currentColor; }
+#screenplay-upload { max-width: 44rem; margin-top: var(--space-4); }
 select {
   font: inherit;
   max-width: 100%;

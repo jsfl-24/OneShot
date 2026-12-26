@@ -39,14 +39,18 @@ test('uploads a screenplay and displays its detected scenes', async () => {
       scenes: [{ id: 19, scene_number: 1, heading: 'INT. STUDIO - DAY' }],
     }))
   vi.stubGlobal('fetch', request)
-  const wrapper = mount(ProjectScreenplays, { props: { projectId: 3, constraintsReady: false }, global: { plugins: [createPinia()] } })
+  const wrapper = mount(ProjectScreenplays, {
+    attachTo: document.body, props: { projectId: 3, constraintsReady: false }, global: { plugins: [createPinia()] },
+  })
   await flushPromises()
 
-  const input = wrapper.get<HTMLInputElement>('input[type=file]')
+  const upload = wrapper.get('#screenplay-upload')
+  expect(upload.isVisible()).toBe(true)
+  const input = upload.get<HTMLInputElement>('input[type=file]')
   const file = new File(['INT. STUDIO - DAY'], 'script.txt')
   Object.defineProperty(input.element, 'files', { value: [file] })
   await input.trigger('change')
-  await wrapper.get('form').trigger('submit')
+  await upload.trigger('submit')
   await flushPromises()
 
   expect(request.mock.calls[0][0]).toBe('/api/screenplays/projects/3')
@@ -54,6 +58,9 @@ test('uploads a screenplay and displays its detected scenes', async () => {
   expect(request.mock.calls[1][1].method).toBe('POST')
   expect(request.mock.calls[1][1].body.get('file').name).toBe('script.txt')
   expect(request.mock.calls[2][0]).toBe('/api/screenplays/8/scenes')
+  expect(upload.isVisible()).toBe(false)
+  expect(wrapper.get('[aria-labelledby="screenplays-heading"]').text()).toContain('script.txt')
+  expect(wrapper.get('button[aria-controls="screenplay-upload"]').text()).toBe('Upload revision')
   expect(wrapper.get('li button > span').text()).toBe('1 INT. STUDIO - DAY')
   wrapper.unmount()
 })
@@ -84,17 +91,30 @@ test('uploads a separate revision and compares scene changes without writes', as
   vi.stubGlobal('fetch', request)
   const pinia = createPinia()
   const wrapper = mount(ProjectScreenplays, {
+    attachTo: document.body,
     props: { projectId: 3, constraintsReady: false }, global: { plugins: [pinia] },
   })
   try {
     await flushPromises()
-    const input = wrapper.get<HTMLInputElement>('input[type=file]')
+    const upload = wrapper.get('#screenplay-upload')
+    expect(upload.isVisible()).toBe(false)
+    await wrapper.get('button[aria-controls="screenplay-upload"]').trigger('click')
+    expect(upload.isVisible()).toBe(true)
+    const input = upload.get<HTMLInputElement>('input[type=file]')
     Object.defineProperty(input.element, 'files', { value: [new File(['revision'], 'film.txt')] })
     await input.trigger('change')
-    await wrapper.get('form').trigger('submit')
+    await upload.trigger('submit')
     await flushPromises()
+    expect(upload.isVisible()).toBe(false)
     const compare = wrapper.get('.screenplay-comparison')
     const [before, after] = compare.findAll('select')
+    const current = wrapper.get<HTMLSelectElement>('#selected-screenplay')
+    expect(current.element.selectedOptions[0].text).toBe('film.txt (#8)')
+    expect(before.text()).toContain('film.txt (#4)')
+    await wrapper.get('[aria-label="Search screenplays"]').setValue('missing')
+    expect(current.element.value).toBe('8')
+    expect(current.element.selectedOptions[0].hidden).toBe(false)
+    expect(wrapper.text()).toContain('No matches')
     await before.setValue('4')
     await after.setValue('8')
     await flushPromises()
@@ -133,7 +153,7 @@ test('analyzes the selected screenplay and displays the returned scene details',
   const wrapper = mount(ProjectScreenplays, { props: { projectId: 3, constraintsReady: false }, global: { plugins: [createPinia()] } })
   await flushPromises()
 
-  const button = wrapper.get<HTMLButtonElement>('section[aria-labelledby="scenes-heading"] button')
+  const button = wrapper.get<HTMLButtonElement>('section[aria-labelledby="screenplays-heading"] button.analyze-scenes')
   await button.trigger('click')
   expect(button.element.disabled).toBe(true)
   expect(request.mock.calls[2][0]).toBe('/api/screenplays/8/full-pipeline?generate_shots=false')

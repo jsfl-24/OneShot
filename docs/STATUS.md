@@ -1,8 +1,8 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-26
-> Current phase: **Phase 8.1 workflow cleanup 2 of 8 complete**
-> Screenplay cleanup is next, pending approval.
+> Current phase: **Phase 8.1 workflow cleanup 3 of 8 complete**
+> Scenes cleanup is next, pending approval.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
@@ -101,6 +101,19 @@ retired inference providers and superseded constraint rules.
 - OneShot backend Ruff and `git diff --check` passed. Applying OneShot's
   Ruff rules to the imported services flagged 21 existing findings. The
   imported files match their respective originals.
+
+## Workflow cleanup 3 — Screenplay
+
+- Empty projects show upload first. The active file and Analyze scenes
+  stay together. Upload revision reveals a separate file picker. Matching
+  filenames have distinct labels in both selection and comparison.
+- Passed 48 Vue tests, type checking, the production build, Ruff and
+  299 backend tests with two dependency deprecation warnings.
+- Chromium loaded the production build with mocked responses. Uploaded and
+  analyzed a script, added a same-named revision, compared a changed scene
+  and returned to the original analysis. Checked search with no matches and
+  widths from 420 to 1280 px with the inspector pinned. No live inference,
+  native checks or temporary test server.
 
 ## Workflow cleanup 2 — Project Manager
 
