@@ -56,6 +56,7 @@ const drafts = computed(() => shots.value.filter((shot) => shot.status !== 'appr
 const visibleShots = computed(() => shots.value.filter((shot) =>
   shotFilter.value === 'all'
     || (shotFilter.value === 'approved' ? shot.status === 'approved' : shot.status !== 'approved')))
+const storyboardShots = computed(() => shots.value.filter((shot) => shot.status === 'approved'))
 const opener = computed(() => shots.value[0])
 const coverageGaps = computed(() => {
   const gaps: string[] = []
@@ -386,6 +387,18 @@ onMounted(load)
       <p>Generation warnings</p>
       <ul><li v-for="(warning, index) in warnings" :key="index">{{ warning }}</li></ul>
     </div>
+    <details v-if="!loading && !loadFailed" class="storyboard">
+      <summary>Storyboard · {{ storyboardShots.length }} approved</summary>
+      <p v-if="!storyboardShots.length">Approve a shot to see it here.</p>
+      <ol v-else class="storyboard-frames">
+        <li v-for="shot in storyboardShots" :key="shot.id">
+          <strong>{{ shot.ref }}</strong>
+          <p class="frame-description">{{ shot.visual_description }}</p>
+          <p class="frame-camera">{{ shot.shot_type }} · {{ shot.camera_angle }} · {{ shot.duration }} s</p>
+          <p>{{ shot.action }}</p>
+        </li>
+      </ol>
+    </details>
     <div v-if="shots.length > 1" class="shot-filter">
       <label for="shot-filter">Show</label>
       <select id="shot-filter" v-model="shotFilter" :disabled="busy || deleting !== undefined">
@@ -450,6 +463,19 @@ onMounted(load)
 .shot-list h4, .shot-list p { margin-block: 0 8px; }
 .shot-list h4 span { font-weight: 400; margin-inline-start: 8px; }
 .shot-tools { margin-block: 12px; }
+.storyboard { margin-block: 12px; }
+.storyboard summary { cursor: pointer; font-weight: 700; }
+.storyboard-frames {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+}
+.storyboard-frames li { border: 1px solid var(--shell-line); padding: 10px; overflow-wrap: anywhere; }
+.storyboard-frames p { margin-block: 6px 0; }
+.frame-description { background: var(--shell-surface); padding: 10px; white-space: pre-wrap; }
+.frame-camera { font-size: 0.875em; }
 .shot-coverage { border-inline-start: 2px solid var(--shell-line); padding-inline-start: 10px; margin-block: 12px; }
 .shot-coverage h4, .shot-coverage ul, .shot-coverage p { margin-block: 0 4px; }
 .shot-filter { display: flex; align-items: center; gap: 8px; margin-block: 12px; }

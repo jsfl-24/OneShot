@@ -24,6 +24,29 @@ const shot = {
   constraint_warnings: [],
 }
 
+test('previews approved storyboard frames in playback order without changing the shot plan', async () => {
+  const request = vi.fn().mockResolvedValueOnce(Response.json([
+    { ...shot, id: 7, ref: 'Shot 07', status: 'approved', visual_description: 'First frame' },
+    { ...shot, id: 4, ref: 'Shot 04', visual_description: 'Draft frame' },
+    { ...shot, id: 2, ref: 'Shot 02', status: 'approved', visual_description: 'Second frame' },
+  ]))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
+  try {
+    await flushPromises()
+    await wrapper.get('#shot-filter').setValue('draft')
+    const preview = wrapper.get<HTMLDetailsElement>('details.storyboard')
+    preview.element.open = true
+    expect(preview.get('summary').text()).toBe('Storyboard · 2 approved')
+    expect(preview.findAll('li strong').map((frame) => frame.text())).toEqual(['Shot 07', 'Shot 02'])
+    expect(preview.text()).toContain('First frame')
+    expect(preview.text()).not.toContain('Draft frame')
+    expect(request).toHaveBeenCalledTimes(1)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('generates a first shot list for a scene with confirmed constraints', async () => {
   const request = vi.fn()
     .mockResolvedValueOnce(Response.json([]))

@@ -1,14 +1,22 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-26
-> Current phase: **Phase 8.1 Milestone 12 exports and reports complete**
-> Next is Milestone 13, optional storyboards.
+> Current phase: **Phase 8.1 Milestone 13 optional storyboards in progress**
+> Storyboard prompt and image generation remain open.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Phase 8.1 Milestone 13
+
+- Shot Planning has a collapsible storyboard for the current scene. It shows
+  approved shots as text frames in playback order, independent of the shot
+  list filter. The preview reads the existing plan and does not generate images.
+- All 47 Vue tests and the production build passed. The storyboard test
+  verified playback order, draft exclusion, and zero extra network requests.
 
 ## Phase 8.1 Milestone 12
 
