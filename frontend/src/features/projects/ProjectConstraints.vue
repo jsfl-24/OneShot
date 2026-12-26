@@ -9,6 +9,7 @@ import RecoveryDraftActions from './RecoveryDraftActions.vue'
 import { useRecoveryDraft } from './useRecoveryDraft'
 
 const props = defineProps<{ projectId: number; sceneId?: number }>()
+const pinned = defineModel<boolean>('pinned', { default: false })
 const emit = defineEmits<{
   readiness: [confirmed: boolean]
   'edit-state': [dirty: boolean, saving: boolean]
@@ -174,7 +175,12 @@ onMounted(load)
   <aside id="production-constraints" class="constraints" aria-labelledby="constraints-heading">
     <div class="inspector-header">
       <h2 id="constraints-heading" tabindex="-1">Production constraints</h2>
-      <button class="secondary" type="button" @click="emit('close')">Close</button>
+      <div class="inspector-actions">
+        <button class="secondary" type="button" :aria-pressed="pinned" title="Keep open when switching workspaces" @click="pinned = !pinned">
+          {{ pinned ? 'Unpin' : 'Pin' }}
+        </button>
+        <button class="secondary" type="button" @click="emit('close')">Close</button>
+      </div>
     </div>
     <div class="form-row constraint-scope" role="group" aria-label="Constraint scope">
       <button type="button" :aria-pressed="scope === 'project'" @click="scope = 'project'">Project defaults</button>
@@ -263,25 +269,27 @@ onMounted(load)
 
 <style scoped>
 .constraints {
-  margin-block-start: 24px;
-  padding: 16px;
-  background: color-mix(in srgb, var(--bg) 55%, white);
-  border: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
+  padding: var(--space-4);
+  background: var(--shell-surface);
+  border: 1px solid var(--shell-line);
   border-radius: 12px;
 }
 .inspector-header { display: flex; align-items: start; gap: 12px; justify-content: space-between; }
 .inspector-header h2 { margin: 0; font: 700 1.125rem var(--font-heading); }
+.inspector-actions { display: flex; gap: 6px; white-space: nowrap; }
+.inspector-actions button, .constraint-scope button { padding: 6px 8px; font-size: .875rem; }
+.inspector-actions button[aria-pressed="true"] { background: var(--accent); color: white; }
 .constraint-status { margin-block: 8px 0; }
 .secondary { background: transparent; color: var(--accent); border-color: currentColor; }
-.constraint-scope { margin-block-start: 16px; }
+.constraint-scope { margin-block-start: var(--space-4); gap: var(--space-2); }
+.constraint-scope button { flex: 1; }
 .constraint-scope button { color: var(--text); background: transparent; border-color: var(--shell-line); }
 .constraint-scope button[aria-pressed="true"] { color: var(--accent); border-color: currentColor; }
 summary { cursor: pointer; font-weight: 700; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 legend { font-weight: 700; }
 label { display: block; margin-block: 12px 4px; }
-select, textarea { font: inherit; box-sizing: border-box; max-width: 100%; padding: 8px; border-radius: 8px; }
-textarea { display: block; width: 100%; }
+select, textarea { display: block; font: inherit; box-sizing: border-box; width: 100%; padding: 8px; border-radius: 8px; }
 .movement-options, .notes { margin-block-start: 16px; }
 .movement-options label { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 14px; }
 </style>

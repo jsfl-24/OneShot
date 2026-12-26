@@ -447,14 +447,15 @@ onUnmounted(() => {
 .workspace-dock {
   position: fixed;
   z-index: 2;
-  inset: auto 0 12px;
+  inset: auto 0 0;
+  height: var(--workspace-dock-clearance);
+  align-items: center;
+  background: var(--bg);
   display: flex;
   justify-content: center;
   padding-inline: 8px;
-  pointer-events: none;
 }
 .workspace-nav {
-  pointer-events: auto;
   display: flex;
   justify-content: center;
   flex-wrap: wrap;

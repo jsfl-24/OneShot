@@ -8,6 +8,12 @@ reuse. A clean Windows checkout passed setup and an offline launch using
 existing model files. Fresh model downloads still require network access,
 including Hugging Face access for EmbeddingGemma.
 
+**Workflow cleanup 1 of 8 is complete.** Next, after approval, clean up
+Project Manager search, sorting, view controls and project actions. Keep
+creation, backups and resume accessible. The remaining sections are Screenplay,
+Scenes, Constraints, Shot Planning and exports, Storyboard, then Settings and
+diagnostics. Final visual polish and Windows packaging stay deferred.
+
 **Phase 8.1 — working desktop skeleton.** The [development launcher](../README.md)
 starts the Vue project manager and local services. Vue can search, sort, create,
 rename, archive, restore, duplicate and delete projects. The workspace can

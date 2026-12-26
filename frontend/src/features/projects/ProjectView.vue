@@ -23,6 +23,7 @@ const exporting = ref<'csv' | 'pdf'>()
 const exportError = ref('')
 const constraintsReady = ref(false)
 const inspectorOpen = ref(false)
+const inspectorPinned = ref(false)
 const inspector = ref<HTMLElement>()
 const inspectorButton = ref<HTMLButtonElement>()
 const settingsButton = ref<HTMLButtonElement>()
@@ -103,6 +104,7 @@ function updateDetails(updated: Project) {
 async function closeInspector() {
   inspectorUsed = true
   inspectorOpen.value = false
+  inspectorPinned.value = false
   await nextTick()
   const target = [inspectorTrigger, sceneSummary, inspectorButton.value]
     .find((element) => element?.isConnected && !element.closest('[hidden], [style*="display: none"]'))
@@ -121,6 +123,10 @@ function restorePosition(result: Project) {
   if (saved?.tool === 'shots') workspace.openTool('shots')
   writeLibraryState('last-opened', key)
 }
+
+watch(() => workspace.tool, () => {
+  if (!inspectorPinned.value) inspectorOpen.value = false
+})
 
 watch(() => [workspace.screenplayId, workspace.sceneId, workspace.tool], () => {
   if (!project.value || String(project.value.id) !== workspace.projectId) return
@@ -141,6 +147,7 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
   exportError.value = ''
   constraintsReady.value = false
   inspectorOpen.value = false
+  inspectorPinned.value = false
   inspectorUsed = false
   inspectorTrigger = null
   sceneSummary = null
@@ -162,16 +169,16 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
 
 <template>
   <main ref="main" class="page project-page" :class="{ 'with-inspector': inspectorOpen }">
-    <div class="history-controls" role="group" aria-label="Workspace history">
-      <button class="icon-control" type="button" aria-label="Back" :disabled="!workspace.canGoBack" @click="navigateHistory('back')">
-        <ControlIcon name="back" /><span class="icon-label" aria-hidden="true"><span>Back</span></span>
-      </button>
-      <button class="icon-control" type="button" aria-label="Forward" :disabled="!workspace.canGoForward" @click="navigateHistory('forward')">
-        <ControlIcon name="forward" /><span class="icon-label" aria-hidden="true"><span>Forward</span></span>
-      </button>
-    </div>
     <template v-if="project">
       <header class="project-header">
+        <div class="history-controls" role="group" aria-label="Workspace history">
+          <button class="icon-control" type="button" aria-label="Back" :disabled="!workspace.canGoBack" @click="navigateHistory('back')">
+            <ControlIcon name="back" /><span class="icon-label" aria-hidden="true"><span>Back</span></span>
+          </button>
+          <button class="icon-control" type="button" aria-label="Forward" :disabled="!workspace.canGoForward" @click="navigateHistory('forward')">
+            <ControlIcon name="forward" /><span class="icon-label" aria-hidden="true"><span>Forward</span></span>
+          </button>
+        </div>
         <h1>{{ nameOverride ?? project.name }}</h1>
         <div class="project-header-actions">
           <template v-if="workspace.tool === 'shots'">
@@ -210,6 +217,7 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
         <div v-show="inspectorOpen" ref="inspector" class="inspector" @keydown.esc.stop="closeInspector">
           <ProjectConstraints
             :key="`constraints-${project.id}`"
+            v-model:pinned="inspectorPinned"
             :project-id="project.id"
             :scene-id="workspace.sceneId"
             @readiness="constraintsReady = $event"
@@ -243,34 +251,35 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
 <style scoped>
 .project-page {
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
+  max-width: 90rem;
+  padding-block: var(--space-6);
+  overflow-wrap: anywhere;
 }
-.project-page.with-inspector { max-width: 76rem; }
 .project-header {
   display: flex;
-  align-items: start;
-  justify-content: space-between;
+  align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-3) var(--space-6);
-  margin-block-start: var(--space-4);
+  gap: var(--space-3) var(--space-4);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--shell-line);
 }
-.project-header h1 { margin: 0; }
-.project-header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.project-workspace { display: grid; flex: 1; align-content: start; }
-.project-content, .inspector { min-width: 0; }
-.history-controls { display: flex; flex-wrap: wrap; gap: 8px; }
-.history-controls button {
+.project-header h1 { flex: 1 1 14rem; margin: 0; font-size: clamp(1.5rem, 2vw, 2rem); }
+.project-header-actions, .history-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.project-header button {
   color: var(--text);
   background: transparent;
-  border: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
-  border-radius: 8px;
-  padding: 8px 12px;
+  border-color: var(--shell-line);
+  font-size: .875rem;
+  padding: 7px 10px;
 }
+.project-header button:enabled:hover { background: var(--shell-surface); }
+.project-header button[aria-expanded="true"] { color: var(--accent); border-color: currentColor; }
+.project-workspace { display: grid; gap: var(--space-6); margin-top: var(--space-6); }
+.project-content, .inspector { min-width: 0; }
+.project-content { container-type: inline-size; }
 @media (min-width: 900px) {
   .with-inspector .project-workspace {
-    grid-template-columns: minmax(0, 1fr) minmax(19rem, 23rem);
-    gap: 32px;
+    grid-template-columns: minmax(0, 1fr) clamp(20rem, 30vw, 23rem);
     align-items: start;
   }
   .with-inspector .project-content { grid-area: 1 / 1; }

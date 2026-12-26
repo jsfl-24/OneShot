@@ -1,8 +1,8 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-26
-> Current phase: **Phase 8.1 Milestone 14 visual polish in progress**
-> Startup animation and the broader accessibility pass remain open.
+> Current phase: **Phase 8.1 workflow cleanup 1 of 8 complete**
+> Project Manager cleanup is next, pending approval.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
@@ -101,6 +101,18 @@ retired inference providers and superseded constraint rules.
 - OneShot backend Ruff and `git diff --check` passed. Applying OneShot's
   Ruff rules to the imported services flagged 21 existing findings. The
   imported files match their respective originals.
+
+## Workflow cleanup 1 — shared workspace
+
+- Aligned project history, title and actions. Scene columns follow available
+  space. The rounded dock has a dedicated strip above the window edge.
+- The constraints inspector stays mounted when collapsed. Pin keeps it
+  open across tools. Close and Escape clear the pin and restore focus.
+- Passed 47 Vue tests, type checking, Vite build, Ruff and 299 backend tests
+  with two dependency deprecation warnings. Headless Chromium used the built
+  app and mocked data at 760, 900, 1024, 1180, 1280 and 1440 px. Verified
+  Scene 21 selection, pinning, automatic collapse, Escape focus return and
+  horizontal fit. No live inference, Qdrant or native desktop checks.
 
 ## Phase 8.1 Milestone 14
 

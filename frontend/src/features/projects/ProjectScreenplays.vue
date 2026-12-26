@@ -456,7 +456,8 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
 </template>
 
 <style scoped>
-.screenplays { margin-block-start: 32px; }
+.screenplays:first-child { margin-block-end: var(--space-6); }
+.screenplays > h2 { margin-block: 0 var(--space-4); }
 .file-hint { margin-block: 4px 0; }
 .screenplay-select {
   display: grid;
@@ -470,8 +471,8 @@ select {
   padding: 8px;
   border-radius: 8px;
 }
-.scene-workspace { display: grid; gap: 16px; }
-.scene-list { margin: 0; padding-inline-start: 2em; max-height: 16rem; overflow-y: auto; }
+.scene-workspace { display: grid; gap: var(--space-4); margin-top: var(--space-4); }
+.scene-list { margin: 0; padding: 0; max-height: 16rem; overflow-y: auto; }
 .scene-list > li {
   display: flex;
   align-items: center;
@@ -488,13 +489,23 @@ select {
   color: var(--text);
   background: transparent;
   text-align: start;
-  width: 100%;
+  padding: 8px;
 }
 .scene-list > li > button:first-child { display: flex; flex: 1; min-width: 0; }
 .scene-order-controls { display: flex; gap: 2px; }
 .scene-list small { display: block; color: var(--muted, var(--text)); font-size: .8em; }
 .scene-tools { display: grid; justify-items: start; gap: 6px; margin-block: 12px; }
-.scene-tools input { max-width: min(100%, 32rem); }
+.scene-tools input { box-sizing: border-box; width: 100%; }
+@container (min-width: 30rem) {
+  .scene-tools { grid-template-columns: minmax(0, 22rem) auto; gap: 6px var(--space-4); }
+  .scene-tools label { grid-row: 1; }
+  .scene-tools select { height: 100%; }
+  .scene-tools :is(.form-row, p) { grid-column: 1 / -1; }
+}
+@container (min-width: 50rem) {
+  .scene-tools { grid-template-columns: minmax(0, 22rem) auto 1fr; }
+  .scene-tools .form-row { grid-area: 2 / 3; margin: 0; }
+}
 .scene-list button[aria-current] {
   border-color: var(--accent);
   color: var(--accent);
@@ -502,8 +513,9 @@ select {
 .scene-body { min-width: 0; overflow-wrap: anywhere; }
 .tool-pane { max-height: 55vh; overflow-y: auto; }
 .scene-text { max-inline-size: 72ch; line-height: 1.6; white-space: pre-wrap; }
-@media (min-width: 760px) {
-  .scene-workspace { grid-template-columns: minmax(9rem, 1fr) minmax(0, 2fr); }
+.scene-body > h3 { margin-top: 0; }
+@container (min-width: 44rem) {
+  .scene-workspace { grid-template-columns: minmax(15rem, 28%) minmax(0, 1fr); gap: var(--space-6); }
   .scene-list { max-height: 55vh; }
 }
 .scene-analysis dt { font-weight: 700; }

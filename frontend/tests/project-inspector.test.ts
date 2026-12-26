@@ -31,7 +31,7 @@ test('opens unconfirmed constraints and keeps edits when the inspector closes', 
     await wrapper.get('#lens-mode').setValue('limited')
     await wrapper.get('#lens-list').setValue('50 mm')
 
-    await inspector.get('button').trigger('click')
+    await inspector.get('.inspector-actions button:last-child').trigger('click')
     await flushPromises()
     expect(inspector.isVisible()).toBe(false)
     expect(document.activeElement).toBe(toolbar.element)
@@ -43,8 +43,12 @@ test('opens unconfirmed constraints and keeps edits when the inspector closes', 
     expect(wrapper.get<HTMLTextAreaElement>('#lens-list').element.value).toBe('50 mm')
     expect(request.mock.calls.filter(([url]) => url === '/api/projects/8/constraints')).toHaveLength(1)
 
-    await inspector.get('h2').trigger('keydown', { key: 'Escape' })
+    const pin = inspector.get('.inspector-actions button[aria-pressed]')
+    await pin.trigger('click')
+    expect(pin.attributes('aria-pressed')).toBe('true')
+    await pin.trigger('keydown', { key: 'Escape' })
     await flushPromises()
+    expect(pin.attributes('aria-pressed')).toBe('false')
     expect(toolbar.attributes('aria-expanded')).toBe('false')
     expect(document.activeElement).toBe(toolbar.element)
   } finally {
