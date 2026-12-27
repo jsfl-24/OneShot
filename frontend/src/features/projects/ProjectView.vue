@@ -2,7 +2,7 @@
 import { inject, nextTick, onActivated, onDeactivated, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, RouterLink } from 'vue-router'
 import ControlIcon from '../../components/ControlIcon.vue'
-import { requestDraftLeaveKey } from '../../app/draftAutosave'
+import { draftAutosaveKey, requestDraftLeaveKey } from '../../app/draftAutosave'
 import { useWorkspace } from '../../app/workspace'
 import { projectKey, readLibraryState, writeLibraryState } from '../../app/projectLibraryState'
 import { downloadApprovedShots, getProject, type Project } from '../../services/projects'
@@ -14,12 +14,14 @@ import { recoveryProjectScope } from './useRecoveryDraft'
 const props = defineProps<{ id: string; nameOverride?: string }>()
 const emit = defineEmits<{ 'project-updated': [project: Project] }>()
 const workspace = useWorkspace()
+const draftAutosave = inject(draftAutosaveKey)
 const requestDraftLeave = inject(requestDraftLeaveKey, async () => true)
 const project = ref<Project>()
 provide(recoveryProjectScope, () => `workspace:${project.value?.id}:${project.value?.created_at ?? ''}:`)
 const archivedProject = ref<Project>()
 const failed = ref(false)
 const exporting = ref<'csv' | 'pdf'>()
+const exportMenu = ref<HTMLDetailsElement>()
 const exportError = ref('')
 const constraintsReady = ref(false)
 const screenplays = ref<InstanceType<typeof ProjectScreenplays>>()
@@ -27,6 +29,7 @@ const constraintScope = ref<'project' | 'scene'>('project')
 const inspectorOpen = ref(false)
 const inspectorPinned = ref(false)
 const inspector = ref<HTMLElement>()
+const shotInspector = ref<HTMLElement>()
 const inspectorButton = ref<HTMLButtonElement>()
 const settingsButton = ref<HTMLButtonElement>()
 const settingsDialog = ref<InstanceType<typeof ProjectSettingsDialog>>()
@@ -41,9 +44,17 @@ async function navigateHistory(direction: 'back' | 'forward') {
   if (await requestDraftLeave()) workspace[direction]()
 }
 
+function closeExportMenu(event?: FocusEvent) {
+  const menu = exportMenu.value
+  if (!menu?.open || (event?.relatedTarget instanceof Node && menu.contains(event.relatedTarget))) return
+  menu.open = false
+  if (!event) menu.querySelector('summary')?.focus()
+}
+
 async function exportShots(format: 'csv' | 'pdf') {
   const id = project.value?.id
-  if (id === undefined || exporting.value) return
+  if (id === undefined || exporting.value || draftAutosave?.busy()) return
+  closeExportMenu()
   exporting.value = format
   exportError.value = ''
   try {
@@ -95,7 +106,7 @@ async function openInspector(event?: MouseEvent) {
   inspectorUsed = true
   inspectorOpen.value = true
   await nextTick()
-  inspector.value?.querySelector<HTMLElement>('h2')?.focus()
+  inspector.value?.querySelector<HTMLElement>('#constraints-heading')?.focus()
 }
 
 function updateDetails(updated: Project) {
@@ -185,14 +196,15 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
         </div>
         <h1>{{ nameOverride ?? project.name }}</h1>
         <div class="project-header-actions">
-          <template v-if="workspace.tool === 'shots'">
-            <button type="button" :disabled="!!exporting" @click="exportShots('csv')">
-              {{ exporting === 'csv' ? 'Exporting…' : 'Export approved shots CSV' }}
-            </button>
-            <button type="button" :disabled="!!exporting" @click="exportShots('pdf')">
-              {{ exporting === 'pdf' ? 'Exporting…' : 'Export approved shots PDF' }}
-            </button>
-          </template>
+          <details v-if="workspace.tool === 'shots'" ref="exportMenu" class="export-menu"
+            @keydown.esc.stop="closeExportMenu()" @focusout="closeExportMenu">
+            <summary>{{ exporting ? 'Exporting…' : 'Export approved shots' }}</summary>
+            <div class="export-options" role="group" aria-label="Export approved shots from all project scenes">
+              <span>All project scenes</span>
+              <button type="button" :disabled="!!exporting || draftAutosave?.busy()" @click="exportShots('csv')">CSV</button>
+              <button type="button" :disabled="!!exporting || draftAutosave?.busy()" @click="exportShots('pdf')">PDF</button>
+            </div>
+          </details>
           <button
             ref="inspectorButton"
             type="button"
@@ -218,8 +230,11 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
       />
       <p v-if="project.description">{{ project.description }}</p>
       <div class="project-workspace">
-        <div v-show="inspectorOpen" ref="inspector" class="inspector" @keydown.esc.stop="closeInspector">
+        <div ref="inspector" class="inspector">
+          <div ref="shotInspector" class="shot-inspector"></div>
           <ProjectConstraints
+            v-show="inspectorOpen"
+            @keydown.esc.stop="closeInspector"
             :key="`constraints-${project.id}`"
             v-model:pinned="inspectorPinned"
             v-model:scope="constraintScope"
@@ -235,6 +250,7 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
         </div>
         <div class="project-content">
           <ProjectScreenplays
+            :editor-target="shotInspector"
             ref="screenplays"
             :key="`screenplays-${project.id}`"
             :project-id="project.id"
@@ -272,25 +288,47 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
 }
 .project-header h1 { flex: 1 1 14rem; margin: 0; font-size: clamp(1.5rem, 2vw, 2rem); }
 .project-header-actions, .history-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.project-header button {
+.project-header button, .export-menu summary {
   color: var(--text);
   background: transparent;
   border-color: var(--shell-line);
   font-size: .875rem;
   padding: 7px 10px;
 }
-.project-header button:enabled:hover { background: var(--shell-surface); }
-.project-header button[aria-expanded="true"] { color: var(--accent); border-color: currentColor; }
+.project-header button:enabled:hover, .export-menu summary:hover { background: var(--shell-surface); }
+.project-header button[aria-expanded="true"], .export-menu[open] summary { color: var(--accent); border-color: currentColor; }
+.export-menu { position: relative; }
+.export-menu summary { border: 1px solid var(--shell-line); border-radius: 8px; }
+.export-options {
+  position: absolute;
+  z-index: 1;
+  inset: calc(100% + 4px) 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--shell-surface);
+  border: 1px solid var(--shell-line);
+  border-radius: 8px;
+  font-size: .875rem;
+}
+.export-options span { grid-column: 1 / -1; }
 .project-workspace { display: grid; gap: var(--space-6); margin-top: var(--space-6); }
 .project-content, .inspector { min-width: 0; }
+.project-page:not(.with-inspector) .inspector:has(.shot-inspector:empty) { display: none; }
+.with-inspector .shot-inspector:not(:empty) { margin-bottom: var(--space-4); }
 .project-content { container-type: inline-size; }
 @media (min-width: 900px) {
-  .with-inspector .project-workspace {
+  .project-page:is(.with-inspector, :has(.shot-inspector:not(:empty))) .project-workspace {
     grid-template-columns: minmax(0, 1fr) clamp(20rem, 30vw, 23rem);
     align-items: start;
   }
-  .with-inspector .project-content { grid-area: 1 / 1; }
-  .with-inspector .inspector {
+  .project-content { grid-area: 1 / 1; }
+  .inspector:has(.shot-inspector:not(:empty)) {
+    max-height: min(65dvh, 100dvh - var(--app-bar-height) - var(--workspace-dock-clearance) - 10rem);
+    scroll-padding-bottom: 4rem;
+  }
+  .inspector {
     grid-area: 1 / 2;
     position: sticky;
     top: calc(var(--app-bar-height) + 16px);

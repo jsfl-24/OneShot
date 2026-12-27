@@ -48,6 +48,7 @@ export function useRecoveryDraft<T>(
   baseline: () => unknown,
   capture: () => T,
   restore: (value: T) => void,
+  busy?: () => boolean,
 ) {
   const scopedKey = useRecoveryKey()
   const key = () => scopedKey(draftKey())
@@ -140,6 +141,7 @@ export function useRecoveryDraft<T>(
     const unregister = autosave.register({
       dirty: () => dirty.value,
       save,
+      busy,
       discard: () => {
         const value = entry.value ? structuredClone(entry.value.value) : JSON.parse(original.value)
         restore(value as T)

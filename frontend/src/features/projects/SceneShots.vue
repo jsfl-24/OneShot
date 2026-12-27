@@ -14,8 +14,10 @@ import { listRecoveryDrafts, removeRecoveryDraft, useRecoveryKey } from './useRe
 
 const recoveryKey = useRecoveryKey()
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   sceneId: number
+  active?: boolean
+  editorTarget?: HTMLElement
   sceneCharacters?: string[]
   constraintsReady: boolean
   inspectorOpen?: boolean
@@ -24,7 +26,7 @@ const props = defineProps<{
   locationUnresolved?: boolean
   batchBusy?: boolean
   batchResult?: ShotList
-}>()
+}>(), { active: true })
 const emit = defineEmits<{ 'open-constraints': [event: MouseEvent]; 'busy-state': [busy: boolean] }>()
 const lifetime = new AbortController()
 onUnmounted(() => {
@@ -167,12 +169,12 @@ function openEditor(shot: Shot | undefined, event: MouseEvent) {
   creating.value = !shot
 }
 
-async function closeEditor() {
+async function closeEditor(restoreFocus = true) {
   discardedDrafts.value = []
   editing.value = undefined
   creating.value = false
   await nextTick()
-  if (editOpener?.isConnected) editOpener.focus({ preventScroll: true })
+  if (restoreFocus && editOpener?.isConnected) editOpener.focus({ preventScroll: true })
   editOpener = null
 }
 
@@ -204,7 +206,7 @@ async function act(
 
 async function saveEdit(changes: Partial<ShotFields>, clearDraft: () => void) {
   const shot = editing.value
-  if (!shot && !creating.value) return
+  if ((!shot && !creating.value) || busy.value || loading.value || loadFailed.value) return
   let returnedToDraft = false
   await act(async () => {
     const updated = shot
@@ -215,11 +217,11 @@ async function saveEdit(changes: Partial<ShotFields>, clearDraft: () => void) {
     returnedToDraft = shot?.status === 'approved' && updated.status !== 'approved'
     if (shot) replaceShot(updated)
     else appendDraft(updated)
-    await closeEditor()
   }, () => {
     if (!shot) return 'Draft shot created.'
     return returnedToDraft ? 'Saved as draft. Review and approve the shot again.' : 'Shot saved.'
   }, true, shot?.status !== 'approved')
+  if (!editError.value && !lifetime.signal.aborted) await closeEditor(props.active)
 }
 
 function approvalBlock(shot: Shot) {
@@ -317,6 +319,17 @@ function refreshOpening() {
   void load()
 }
 
+watch(() => props.active, (active) => {
+  if (!active && editorOpen.value && !mutating.value) void closeEditor(false)
+})
+
+function closeActions(event: Event) {
+  const menu = (event.currentTarget as HTMLElement).closest('details')
+  if (!menu?.open || (event instanceof FocusEvent && event.relatedTarget instanceof Node && menu.contains(event.relatedTarget))) return
+  menu.open = false
+  if (!(event instanceof FocusEvent)) menu.querySelector('summary')?.focus()
+}
+
 watch(() => props.constraintRevision, () => { constraintsRefreshPending = true })
 watch([() => props.constraintRevision, busy, loading, editorOpen], () => {
   if (!constraintsRefreshPending || busy.value || loading.value || editorOpen.value) return
@@ -358,7 +371,7 @@ onMounted(load)
           Set constraints
         </button>
       </div>
-      <button v-else-if="!shots.length && !locationUnresolved" type="button" :disabled="batchBusy" @click="generate">Generate shots</button>
+      <button v-else-if="!shots.length && !locationUnresolved" type="button" :disabled="controlsLocked" @click="generate">Generate shots</button>
     </template>
     <div v-if="shots.length && !loadFailed" class="shot-tools">
       <SceneOpeningReview
@@ -382,7 +395,7 @@ onMounted(load)
     <button v-if="undo" type="button" class="shot-action" :disabled="controlsLocked" @click="undoLastChange">Undo last change</button>
     <p v-if="mutating" role="status">Saving shot changes…</p>
     <p v-else-if="status" role="status">{{ status }}</p>
-    <p v-if="error" role="alert">{{ error }} <button type="button" class="shot-action" :disabled="busy" @click="load">Refresh shots</button></p>
+    <p v-if="error" role="alert">{{ error }} <button type="button" class="shot-action" :disabled="busy || editorOpen" @click="load">Refresh shots</button></p>
     <div v-if="warnings.length" role="status">
       <p>Generation warnings</p>
       <ul><li v-for="(warning, index) in warnings" :key="index">{{ warning }}</li></ul>
@@ -402,7 +415,7 @@ onMounted(load)
     </details>
     <div v-if="shots.length > 1" class="shot-filter">
       <label for="shot-filter">Show</label>
-      <select id="shot-filter" v-model="shotFilter" :disabled="busy || deleting !== undefined">
+      <select id="shot-filter" v-model="shotFilter" :disabled="busy || editorOpen || deleting !== undefined">
         <option value="all">All shots</option>
         <option value="draft">Drafts</option>
         <option value="approved">Approved</option>
@@ -421,15 +434,20 @@ onMounted(load)
         </ul>
         <p v-if="shot.status !== 'approved' && approvalBlock(shot)" class="shot-note">{{ approvalBlock(shot) }}</p>
         <div class="shot-actions">
-          <button type="button" class="shot-action" :disabled="controlsLocked" :aria-label="`Duplicate ${shot.ref}`" @click="duplicate(shot)">Duplicate</button>
           <button type="button" class="shot-action" :disabled="controlsLocked" :aria-label="`Edit ${shot.ref}`" @click="openEditor(shot, $event)">Edit</button>
-          <template v-if="shot.status !== 'approved'">
-            <button type="button" class="shot-action" title="Divide the duration between two drafts" :disabled="controlsLocked || shot.duration < 2" :aria-label="`Split ${shot.ref}`" @click="split(shot)">Split</button>
-            <button type="button" class="shot-action" :disabled="controlsLocked || !canMove(shot, -1)" :aria-label="`Move ${shot.ref} earlier`" @click="move(shot, -1)">Move up</button>
-            <button type="button" class="shot-action" :disabled="controlsLocked || !canMove(shot, 1)" :aria-label="`Move ${shot.ref} later`" @click="move(shot, 1)">Move down</button>
-            <button type="button" class="shot-action" :disabled="controlsLocked || !!approvalBlock(shot)" :aria-label="`Approve ${shot.ref}`" @click="approve(shot)">Approve</button>
-            <button type="button" class="shot-action" :disabled="controlsLocked" :aria-label="`Delete ${shot.ref}`" @click="deleting = shot.id">Delete draft</button>
-          </template>
+          <button v-if="shot.status !== 'approved'" type="button" class="shot-action" :disabled="controlsLocked || !!approvalBlock(shot)" :aria-label="`Approve ${shot.ref}`" @click="approve(shot)">Approve</button>
+          <details class="shot-menu" name="shot-actions" @keydown.esc.stop="closeActions" @focusout="closeActions">
+            <summary :aria-label="`More actions for ${shot.ref}`" title="More actions">•••</summary>
+            <div @click="closeActions">
+              <button type="button" :disabled="controlsLocked" :aria-label="`Duplicate ${shot.ref}`" @click="duplicate(shot)">Duplicate</button>
+              <template v-if="shot.status !== 'approved'">
+                <button type="button" title="Divide the duration between two drafts" :disabled="controlsLocked || shot.duration < 2" :aria-label="`Split ${shot.ref}`" @click="split(shot)">Split</button>
+                <button type="button" :disabled="controlsLocked || !canMove(shot, -1)" :aria-label="`Move ${shot.ref} earlier`" @click="move(shot, -1)">Move up</button>
+                <button type="button" :disabled="controlsLocked || !canMove(shot, 1)" :aria-label="`Move ${shot.ref} later`" @click="move(shot, 1)">Move down</button>
+                <button type="button" :disabled="controlsLocked" :aria-label="`Delete ${shot.ref}`" @click="deleting = shot.id">Delete draft</button>
+              </template>
+            </div>
+          </details>
         </div>
         <div v-if="deleting === shot.id" class="delete-confirm">
           <p>Delete draft {{ shot.ref }}?</p>
@@ -450,7 +468,9 @@ onMounted(load)
         <button type="button" class="quiet" @click="discardMissingDraft(draft.key)">Discard draft</button>
       </details>
     </div>
-    <ShotEditor v-if="editorOpen" :scene-id="sceneId" :shot="editing" :busy="mutating" :error="editError" @dismiss="closeEditor" @save="saveEdit" />
+    <Teleport v-if="editorOpen && active" :to="editorTarget ?? 'body'" :disabled="!editorTarget">
+      <ShotEditor :scene-id="sceneId" :shot="editing" :busy="mutating" :error="editError" @dismiss="closeEditor" @save="saveEdit" />
+    </Teleport>
   </section>
 </template>
 
@@ -487,5 +507,10 @@ onMounted(load)
 .shot-actions, .delete-confirm { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 8px; }
 .delete-confirm p { flex-basis: 100%; }
 .shot-action { color: var(--text); background: var(--shell-surface); border-color: var(--shell-line); padding: 5px 8px; }
+.shot-menu summary, .shot-menu button { display: block; padding: 5px 10px; color: var(--text); background: transparent; border: 1px solid var(--shell-line); border-radius: 8px; }
+.shot-menu summary { width: fit-content; list-style: none; }
+.shot-menu[open] summary, .shot-menu button:enabled:hover { color: var(--accent); border-color: currentColor; }
+.shot-menu > div { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: .875rem; }
+.shot-actions { align-items: start; }
 .shot-note { font-size: 0.9em; }
 </style>

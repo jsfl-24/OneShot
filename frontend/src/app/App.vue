@@ -50,6 +50,7 @@ function updateAutosave(event: Event) {
 }
 
 function requestDraftLeave(): Promise<boolean> {
+  if (autosave.busy()) return Promise.resolve(false)
   if (!autosave.dirty()) return Promise.resolve(true)
   if (pendingLeave || !unsavedDialog.value) return Promise.resolve(false)
   if (autosaveEnabled.value && autosave.save()) return Promise.resolve(true)
@@ -74,7 +75,7 @@ function finishLeave(choice: 'save' | 'discard' | 'cancel') {
 }
 
 function beforeUnload(event: BeforeUnloadEvent) {
-  if (!autosave.dirty() || (autosaveEnabled.value && autosave.save())) return
+  if (!autosave.busy() && (!autosave.dirty() || (autosaveEnabled.value && autosave.save()))) return
   event.preventDefault()
   event.returnValue = true
 }

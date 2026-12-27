@@ -8,7 +8,7 @@ import { useRecoveryDraft } from './useRecoveryDraft'
 
 const props = defineProps<{ sceneId: number; shot?: Shot; busy: boolean; error: string }>()
 const emit = defineEmits<{ save: [changes: Partial<ShotFields>, clearDraft: () => void]; dismiss: [] }>()
-const dialog = ref<HTMLDialogElement>()
+const heading = ref<HTMLElement>()
 const requestDraftLeave = inject(requestDraftLeaveKey, async () => true)
 const source = props.shot ?? {
   is_establishing: false,
@@ -43,6 +43,7 @@ const recovery = useRecoveryDraft(
   () => props.shot ?? source,
   () => ({ ...form }),
   (value) => Object.assign(form, value),
+  () => props.busy,
 )
 
 const changes = computed(() => {
@@ -82,20 +83,20 @@ async function dismiss(event?: Event) {
 
 onMounted(() => {
   recovery.load()
-  dialog.value?.showModal()
+  heading.value?.focus()
 })
 </script>
 
 <template>
-  <dialog ref="dialog" class="project-dialog shot-editor" aria-labelledby="shot-editor-title" @cancel="dismiss">
+  <aside class="shot-editor" aria-labelledby="shot-editor-title" @keydown.esc.stop="dismiss">
     <form @submit.prevent="save">
-      <h2 id="shot-editor-title">{{ shot ? `Edit ${shot.ref}` : 'Add shot' }}</h2>
+      <h2 ref="heading" id="shot-editor-title" tabindex="-1">{{ shot ? `Edit ${shot.ref}` : 'Add shot' }}</h2>
       <p v-if="shot?.status === 'approved'">Saving changes returns this shot to draft. Review and approve it again after editing.</p>
       <fieldset :disabled="busy">
         <legend>Camera and timing</legend>
         <div class="camera-fields">
           <label>Shot size
-            <select v-model="form.shot_type" required autofocus>
+            <select v-model="form.shot_type" required>
               <option v-for="type in shotTypes" :key="type">{{ type }}</option>
             </select>
           </label>
@@ -136,16 +137,36 @@ onMounted(() => {
         <button type="submit" :disabled="busy || recovery.stale.value || !canSave">{{ busy ? 'Saving…' : shot ? 'Save changes' : 'Create draft' }}</button>
       </div>
     </form>
-  </dialog>
+  </aside>
 </template>
 
 <style scoped>
-.shot-editor { width: min(42rem, calc(100% - 32px)); }
+.shot-editor {
+  padding: var(--space-4);
+  border: 1px solid var(--shell-line);
+  border-radius: 12px;
+  background: var(--shell-surface);
+  font-size: .9rem;
+}
+h2 { margin: 0 0 var(--space-4); font: 700 1.125rem var(--font-heading); }
+.shot-editor :deep(.quiet) { color: var(--text); background: transparent; border-color: var(--shell-line); }
+.dialog-actions {
+  position: sticky;
+  bottom: 0;
+  margin: var(--space-3) 0 0;
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--shell-line);
+  background: var(--shell-surface);
+}
+@media (max-width: 899px) {
+  .dialog-actions { bottom: var(--workspace-dock-clearance); }
+}
+button { padding: 7px 10px; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 legend { margin-block-end: 8px; font-weight: 700; }
-.camera-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: 4px 12px; }
-label { margin-block: 8px 12px; }
-select, textarea { font: inherit; padding: 8px; border: 1px solid var(--shell-line); border-radius: 8px; }
-select, textarea, input { display: block; width: 100%; box-sizing: border-box; margin-block-start: 4px; }
-summary { cursor: pointer; }
+.camera-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 0 8px; }
+label { display: block; min-width: 0; margin-block: 0 12px; }
+select, textarea, input { font: inherit; border: 1px solid var(--shell-line); border-radius: 8px; }
+select, textarea, input { display: block; width: 100%; box-sizing: border-box; margin-block-start: 4px; padding: 8px; }
+summary { margin-bottom: var(--space-3); }
 </style>

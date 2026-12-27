@@ -13,7 +13,7 @@ import {
   analyzeScenes, listScenes, listScreenplays, reorderScenes, uploadScreenplay, type Scene, type Screenplay,
 } from '../../services/screenplays'
 
-const props = defineProps<{ projectId: number; constraintsReady: boolean; inspectorOpen?: boolean }>()
+const props = defineProps<{ projectId: number; constraintsReady: boolean; inspectorOpen?: boolean; editorTarget?: HTMLElement }>()
 const emit = defineEmits<{ 'open-constraints': [event: MouseEvent] }>()
 const lifetime = new AbortController()
 onUnmounted(() => lifetime.abort())
@@ -463,6 +463,8 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
           <p v-if="!selectedScene.analyzed">Analyze this screenplay in Screenplay before planning shots.</p>
           <SceneShots
             v-for="scene in shotScenes"
+            :active="tool === 'shots' && scene.id === sceneId"
+            :editor-target="editorTarget"
             v-show="scene.id === sceneId"
             :key="scene.id"
             :scene-id="scene.id"

@@ -1,8 +1,8 @@
 # OneShot — Development Status
 
-> Last updated: 2026-12-26
-> Current phase: **Phase 8.1 workflow cleanup 5 of 8 complete**
-> Shot Planning and exports cleanup is next, pending approval.
+> Last updated: 2026-12-27
+> Current phase: **Phase 8.1 workflow cleanup 6 of 8 complete**
+> Portable AI services milestones 1–7 are complete.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
 for current behavior. Dated entries record earlier implementations, including
@@ -101,6 +101,23 @@ retired inference providers and superseded constraint rules.
 - OneShot backend Ruff and `git diff --check` passed. Applying OneShot's
   Ruff rules to the imported services flagged 21 existing findings. The
   imported files match their respective originals.
+
+## Workflow cleanup 6 — Shot Planning and exports
+
+- Shot editing and creation use the inspector. Draft rows keep Edit and
+  Approve visible and group secondary actions under More. The header groups
+  project-wide CSV and PDF downloads under Export approved shots.
+- Passed 49 Vue tests, type checking, production build, Ruff and 299 backend
+  tests with two dependency deprecation warnings. Backend tests checked
+  approved-only playback order across scenes in both formats.
+- Chromium loaded built files with mocked services. Checked recovery across
+  scene switches, Save, Discard and Cancel with autosave off, focus return,
+  both downloads and no write on an abandoned approved edit. Verified Save
+  cleared the dock at five widths from 420 to 1280 px. No temporary server,
+  live inference or native checks.
+- Rechecked before publication. A pending shot save blocks navigation and
+  exports, and a failed save keeps the editor open. Passed 49 Vue tests,
+  type checking, the production build, 318 backend tests and Ruff.
 
 ## Workflow cleanup 5 — Production constraints
 

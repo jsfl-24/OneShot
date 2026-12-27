@@ -183,7 +183,11 @@ test('duplicates an approved shot and displays the new draft', async () => {
   const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
   try {
     await flushPromises()
+    const menu = wrapper.get<HTMLDetailsElement>('.shot-menu')
+    expect(menu.findAll('button').map((item) => item.text())).toEqual(['Duplicate'])
+    menu.element.open = true
     await wrapper.get(`button[aria-label="Duplicate ${shot.ref}"]`).trigger('click')
+    expect(menu.element.open).toBe(false)
     await flushPromises()
     expect(request).toHaveBeenLastCalledWith('/api/shots/1/duplicate', expect.objectContaining({ method: 'POST' }))
     expect(wrapper.findAll('.shot-list h4').map((heading) => heading.text())).toEqual([
@@ -257,12 +261,10 @@ test('saves only the changed fields and displays backend demotion to draft', asy
   const wrapper = mount(SceneShots, {
     props: { sceneId: 2, constraintsReady: true },
   })
-  const defaultShowModal = HTMLDialogElement.prototype.showModal
-  HTMLDialogElement.prototype.showModal = function () { this.open = true }
   try {
     await flushPromises()
     await wrapper.get(`button[aria-label="Edit ${shot.ref}"]`).trigger('click')
-    const editor = wrapper.get('dialog[aria-labelledby=shot-editor-title]')
+    const editor = wrapper.get('aside[aria-labelledby=shot-editor-title]')
     await editor.get('input').setValue('50 mm')
     await editor.get('form').trigger('submit')
     await flushPromises()
@@ -272,7 +274,6 @@ test('saves only the changed fields and displays backend demotion to draft', asy
     expect(wrapper.text()).toContain('Saved as draft.')
     expect(wrapper.get('.shot-list h4').text()).toBe(`${shot.ref} draft`)
   } finally {
-    HTMLDialogElement.prototype.showModal = defaultShowModal
     wrapper.unmount()
   }
 })
@@ -282,13 +283,11 @@ test('creates a manual draft from the empty shot list', async () => {
     .mockResolvedValueOnce(Response.json([]))
     .mockResolvedValueOnce(Response.json(shot, { status: 201 }))
   vi.stubGlobal('fetch', request)
-  const showModal = HTMLDialogElement.prototype.showModal
-  HTMLDialogElement.prototype.showModal = function () { this.open = true }
   const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
   try {
     await flushPromises()
     await wrapper.get('button.shot-action').trigger('click')
-    const editor = wrapper.get('dialog')
+    const editor = wrapper.get('.shot-editor')
     await editor.get('input').setValue('35mm')
     const [description, action] = editor.findAll('textarea')
     await description.setValue(shot.visual_description)
@@ -300,7 +299,6 @@ test('creates a manual draft from the empty shot list', async () => {
     expect(JSON.parse(options.body)).toMatchObject({ lens: '35mm', is_establishing: false, action: shot.action })
     expect(wrapper.get('.shot-list h4').text()).toBe(`${shot.ref} draft`)
   } finally {
-    HTMLDialogElement.prototype.showModal = showModal
     wrapper.unmount()
   }
 })

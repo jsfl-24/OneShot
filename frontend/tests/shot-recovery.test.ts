@@ -27,11 +27,9 @@ const shot: Shot = {
 
 afterEach(() => {
   localStorage.clear()
-  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal')
 })
 
 test('recovers an approved shot edit locally and blocks it when the saved shot changed', async () => {
-  HTMLDialogElement.prototype.showModal = vi.fn()
   const open = (savedShot: Shot) => mount(ShotEditor, {
     props: { sceneId: 9, shot: savedShot, busy: false, error: '' },
   })
@@ -59,7 +57,6 @@ test('recovers an approved shot edit locally and blocks it when the saved shot c
 })
 
 test('keeps unfinished shot edits open when the leave prompt is canceled', async () => {
-  HTMLDialogElement.prototype.showModal = vi.fn()
   const requestLeave = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
   const editor = mount(ShotEditor, {
     props: { sceneId: 9, shot, busy: false, error: '' },

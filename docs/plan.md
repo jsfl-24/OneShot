@@ -8,10 +8,10 @@ reuse. A clean Windows checkout passed setup and an offline launch using
 existing model files. Fresh model downloads still require network access,
 including Hugging Face access for EmbeddingGemma.
 
-**Workflow cleanup 5 of 8 is complete.** Next, after approval, clean up
-Shot Planning and exports. Keep draft editing and approval easy to reach,
-group secondary actions and keep exports project-wide. Protect approvals
-and draft recovery. Storyboard and Settings and diagnostics follow.
+**Workflow cleanup 6 of 8 is complete.** Storyboard cleanup is deferred.
+When it resumes, place review after the shot list and keep
+prompt and image actions beside each approved frame. Verify failed image
+generation leaves shot plans and approvals intact. Settings and diagnostics follow.
 Final visual polish and Windows packaging stay deferred.
 
 **Phase 8.1 — working desktop skeleton.** The [development launcher](../README.md)

@@ -1,7 +1,7 @@
-import { ref, type InjectionKey } from 'vue'
+import { ref, shallowReactive, type InjectionKey } from 'vue'
 
 const settingsKey = 'oneshot:autosave'
-type EditableDraft = { dirty(): boolean; save(): boolean; discard(): void }
+type EditableDraft = { dirty(): boolean; save(): boolean; discard(): void; busy?(): boolean }
 
 export const draftAutosaveKey: InjectionKey<ReturnType<typeof createDraftAutosave>> = Symbol('draftAutosave')
 export const requestDraftLeaveKey: InjectionKey<() => Promise<boolean>> = Symbol('requestDraftLeave')
@@ -9,7 +9,7 @@ export const requestDraftLeaveKey: InjectionKey<() => Promise<boolean>> = Symbol
 export function createDraftAutosave() {
   const enabled = ref(true)
   const settingsError = ref('')
-  const drafts = new Set<EditableDraft>()
+  const drafts = shallowReactive(new Set<EditableDraft>())
   try {
     enabled.value = localStorage.getItem(settingsKey) !== 'off'
   } catch {
@@ -35,6 +35,7 @@ export function createDraftAutosave() {
       return () => { drafts.delete(draft) }
     },
     dirty: () => [...drafts].some((draft) => draft.dirty()),
+    busy: () => [...drafts].some((draft) => draft.busy?.()),
     save: () => [...drafts].filter((draft) => draft.dirty()).map((draft) => draft.save()).every(Boolean),
     discard: () => [...drafts].filter((draft) => draft.dirty()).forEach((draft) => draft.discard()),
   }
