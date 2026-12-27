@@ -2,13 +2,17 @@
 
 import base64
 import json
+from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
 import pymupdf
+import pytest
 
 from oneshot.ai import shot_generator, storyboard, storyboard_image
 from oneshot.config import settings
+from oneshot.db import get_session
+from oneshot.db_models import Scene, Shot
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SHOTS = json.loads((FIXTURES / "sample_shots.json").read_text(encoding="utf-8"))
@@ -433,6 +437,69 @@ async def test_storyboard_prompt_uses_only_approved_shots_and_is_read_only(clien
     assert calls[-1][1]["provider"] == "litert"
     assert shot["visual_description"] in calls[-1][0]
     assert client.get(f"/scenes/{scene['id']}/shots").json() == before
+
+
+@pytest.mark.parametrize("corrected", [False, True])
+async def test_storyboard_prompt_uses_resolved_scene_and_time(client, monkeypatch, corrected):
+    await _mock_shots(monkeypatch)
+    _, upload = _upload(client)
+    scene = _first_scene(client, upload)
+    if corrected:
+        correction = {"setting": "EXT", "main_location": "Market square"}
+        assert client.put(f"/scenes/{scene['id']}/location", json=correction).is_success
+    shot = _generate(client, scene)["shots"][0]
+    url = f"/shots/{shot['id']}"
+    assert client.post(f"{url}/approve").is_success
+    plan = f"/scenes/{scene['id']}/shots"
+    before = client.get(plan).json()
+
+    async def generate(prompt, **kwargs):
+        context = json.loads(prompt.rsplit("\n", 1)[-1])
+        assert "heading" not in context
+        assert "camera_movement" not in context
+        assert context["setting"] == ("EXT" if corrected else "INT")
+        assert context["location"] == ("Market square" if corrected else "COFFEE SHOP")
+        assert context["time_of_day"] == "DAY"
+        for field in ("shot_type", "camera_angle", "lens", "characters", "visual_description"):
+            assert context[field] == shot[field]
+        return '{"prompt":"Daylight establishing frame"}'
+
+    monkeypatch.setattr(storyboard, "generate", generate)
+    response = client.post(f"{url}/storyboard")
+    assert response.status_code == 200, response.json()
+    assert response.json() == {
+        "shot_id": shot["id"], "prompt": "Daylight establishing frame", "negative_prompt": None,
+    }
+    assert client.get(plan).json() == before
+
+
+@pytest.mark.parametrize("change", ["approval", "time"])
+async def test_storyboard_rejects_context_changed_during_generation(client, monkeypatch, change):
+    await _mock_shots(monkeypatch)
+    _, upload = _upload(client)
+    scene = _first_scene(client, upload)
+    shot = _generate(client, scene)["shots"][0]
+    url = f"/shots/{shot['id']}"
+    assert client.post(f"{url}/approve").is_success
+    plan = f"/scenes/{scene['id']}/shots"
+    expected = client.get(plan).json()
+
+    async def generate(prompt, **kwargs):
+        with contextmanager(client.app.dependency_overrides[get_session])() as other:
+            if change == "approval":
+                other.get(Shot, shot["id"]).status = "draft"
+                expected[0]["status"] = "draft"
+            else:
+                other.get(Scene, scene["id"]).time_of_day = "NIGHT"
+            other.commit()
+        return '{"prompt":"Stale frame"}'
+
+    monkeypatch.setattr(storyboard, "generate", generate)
+    response = client.post(f"{url}/storyboard")
+    assert response.status_code == 409, response.json()
+    assert client.get(plan).json() == expected
+    if change == "time":
+        assert _first_scene(client, upload)["time_of_day"] == "NIGHT"
 
 
 async def test_split_draft_preserves_duration_and_approved_shots(client, monkeypatch):

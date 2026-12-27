@@ -44,7 +44,8 @@ def _key(name: str) -> str:
     return " ".join(re.findall(r"[^\W_]+", text.replace("’", "").replace("'", "")))
 
 
-def _identity(scene) -> tuple[str | None, str]:
+def location_identity(scene) -> tuple[str | None, str]:
+    """Resolve one scene's setting and main location, honoring corrections."""
     if scene.main_location_override is not None:
         return scene.setting_override, scene.main_location_override
     heading = scene.heading.strip()
@@ -63,7 +64,7 @@ def ordered_map(scenes) -> dict[int, LocationInfo]:
     result = {}
     history = hashlib.sha256()
     for scene in sorted(scenes, key=lambda s: (s.scene_number, s.id)):
-        setting, name = _identity(scene)
+        setting, name = location_identity(scene)
         key = (setting, _key(name))
         unresolved = setting not in ("INT", "EXT") or not key[1]
         history.update(json.dumps([scene.id, scene.scene_number, setting, name]).encode())

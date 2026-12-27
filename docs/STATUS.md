@@ -10,6 +10,22 @@ retired inference providers and superseded constraint rules.
 
 ---
 
+## Storyboard prompts — collaborator handoff
+
+- The existing prompt endpoint now uses the resolved scene location,
+  interior or exterior, and time of day. Its instructions preserve the
+  approved framing and continuity in a single still frame.
+- Added a [sample JSON response](storyboard-prompt.example.json) and
+  [handoff notes](ONESHOT.md#storyboard-prompt-handoff). The response schema,
+  image adapter, and model settings stayed the same.
+- Passed 322 backend tests and Ruff. Focused coverage includes conflicting
+  location corrections, a changed time of day, and revoked approval during
+  generation. The sample validates against the API response schema.
+- Compared three synthetic shots in the existing Gemma runtime. The revised
+  output used the corrected daylight location, preserved the close-up's
+  left-hand prop, and described the dolly shot without movement directions.
+  The check generated text in-process.
+
 ## Portable AI services 7 — Contributor setup verification
 
 - Added the [Windows contributor guide](CONTRIBUTING.md) for fresh setup,

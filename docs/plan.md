@@ -8,10 +8,14 @@ reuse. A clean Windows checkout passed setup and an offline launch using
 existing model files. Fresh model downloads still require network access,
 including Hugging Face access for EmbeddingGemma.
 
-**Workflow cleanup 6 of 8 is complete.** Storyboard cleanup is deferred.
-When it resumes, place review after the shot list and keep
-prompt and image actions beside each approved frame. Verify failed image
-generation leaves shot plans and approvals intact. Settings and diagnostics follow.
+**Storyboard prompt improvements are complete.** Prompts use the resolved
+location and time of day to describe one still frame. The existing endpoint
+and [sample JSON handoff](storyboard-prompt.example.json) are ready for the
+collaborator who owns image generation and model selection.
+
+**Workflow cleanup 6 of 8 is complete.** Storyboard UI cleanup is deferred.
+When it resumes, place review after the shot list and keep prompt and image
+actions beside each approved frame. Settings and diagnostics follow.
 Final visual polish and Windows packaging stay deferred.
 
 **Phase 8.1 — working desktop skeleton.** The [development launcher](../README.md)

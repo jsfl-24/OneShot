@@ -66,6 +66,17 @@ was retired after the director verified the Vue workflow.
   Provider and retrieval implementations stay replaceable. Fine-tuning is a
   future research option only if evaluation shows a need.
 
+### Storyboard prompt handoff
+
+`POST /shots/{shot_id}/storyboard` generates one still-frame prompt from an
+approved shot. See the [sample JSON response](storyboard-prompt.example.json).
+Use `shot_id` to match the result to a shot and pass `prompt` as the image
+description. `negative_prompt` defaults to `null`. The image generator
+decides how to map these fields to its own inputs.
+
+Prompt generation reads the approved plan. If the shot or its scene context
+changes while the prompt is being generated, the API returns HTTP 409.
+
 ## Data ownership and isolation
 
 One filmmaker can keep multiple projects in one local SQLite database.
