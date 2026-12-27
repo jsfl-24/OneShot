@@ -2,17 +2,20 @@
   "models": [
     {
       "directory": "embeddinggemma-300m",
+      "service": "embedding-service",
       "repo_id": "litert-community/embeddinggemma-300m",
       "revision": "29888fcee3216acadc7e844906e5fe0d79a61875",
       "gated": true,
       "files": [
         {
           "filename": "embeddinggemma-300M_seq2048_mixed-precision.tflite",
+          "path_env": "EMBEDDING_MODEL_PATH",
           "size_bytes": 195912440,
           "sha256": "d39b0bb3346bfb4f884f3bbce3196b261895aeece7e7ac02ffb44ed6e0f39381"
         },
         {
           "filename": "sentencepiece.model",
+          "path_env": "TOKENIZER_PATH",
           "size_bytes": 4683319,
           "sha256": "d6daa52d93d7aad10e8388bd526c4e501d914b47177398d1d9621f1fe48438c7"
         }
@@ -20,12 +23,14 @@
     },
     {
       "directory": "gemma-4-E2B",
+      "service": "llm-service",
       "repo_id": "litert-community/gemma-4-E2B-it-litert-lm",
       "revision": "a4a831c060880f3733135ad22f10e0e9f758f45d",
       "gated": false,
       "files": [
         {
           "filename": "gemma-4-E2B-it.litertlm",
+          "path_env": "MODEL_PATH",
           "size_bytes": 2588147712,
           "sha256": "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c"
         }

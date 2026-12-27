@@ -62,6 +62,27 @@ Relative paths start at the OneShot root. Process environment values override
 the service's `.env`, which overrides OneShot's `.env` for each setting.
 If a file is missing, check the setting and resolved path logged at startup.
 
+### Download missing models
+
+Run this from the OneShot root:
+
+```powershell
+uv run --locked python scripts/download_models.py
+```
+
+The downloader uses the configured models folder or `models/` by default.
+It verifies existing files in place and saves missing files only after the
+size and SHA-256 match the manifest. Individual file overrides must already
+exist. If a file fails verification, pick a different models folder or correct
+the path before running the command again.
+
+Only if you need to download EmbeddingGemma, accept Google's model terms and
+set `HF_TOKEN` to a Hugging Face token with read access in the current terminal.
+Interrupted transfers retry up to three total attempts. Each retry starts
+that file from the beginning and keeps files that have already been verified.
+
+### Start the services
+
 Run the bundled services from the OneShot root in separate terminals:
 
 ```powershell
