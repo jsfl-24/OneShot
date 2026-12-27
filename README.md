@@ -46,6 +46,10 @@ models/
     └── gemma-4-E2B-it.litertlm
 ```
 
+[models.json](models.json) pins the Hugging Face repository, revision, size,
+and SHA-256 for each file. EmbeddingGemma downloads require accepting
+[Google's model terms on Hugging Face](https://huggingface.co/litert-community/embeddinggemma-300m).
+
 To reuse this layout in a directory you already have, add to OneShot's `.env`:
 
 ```dotenv
