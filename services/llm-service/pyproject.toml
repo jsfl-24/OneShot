@@ -1,0 +1,27 @@
+[project]
+name = "litert-llm-service"
+version = "0.1.0"
+description = "Local FastAPI HTTP service serving a Gemma 4 E2B LiteRT-LM large model via litert_lm.Engine"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.optional-dependencies]
+server = [
+    "litert-lm-api>=0.17,<0.18",
+    "fastapi>=0.115",
+    "pydantic-settings>=2.6",
+    "sentencepiece>=0.2",
+    "uvicorn>=0.32",
+]
+dev = [
+    "httpx2>=0.1",
+    "pytest>=8.0",
+]
+
+[project.scripts]
+litert-llm-service = "litert_llm_service.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.17,<0.13.0"]
+build-backend = "uv_build"
