@@ -10,6 +10,20 @@ retired inference providers and superseded constraint rules.
 
 ---
 
+## Shot Planning follow-up — Establishing shots
+
+- The generation prompt now gives a required wide opener priority over
+  new-character introductions and emotional close-ups.
+- The opening panel labels **Review establishing shot** and offers
+  **Approve establishing shot** after a valid review. The existing approval
+  rules still apply. Later shots wait for the required opener.
+- Passed 323 backend tests, 51 Vue tests, Vue type checking, the production
+  build, and Ruff.
+- In a live local comparison on disposable copies, the previous prompt
+  failed validation at Shot 5. The revised prompt produced nine validated
+  drafts with a wide establishing opener. The original project database
+  was read-only during verification.
+
 ## Storyboard prompts — collaborator handoff
 
 - The existing prompt endpoint now uses the resolved scene location,

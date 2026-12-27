@@ -236,6 +236,11 @@ function approvalBlock(shot: Shot) {
   return ''
 }
 
+function approvalLabel(shot: Shot) {
+  return props.requiresEstablishing && shot.id === opener.value?.id && shot.is_establishing
+    ? 'Approve opener' : 'Approve'
+}
+
 function approve(shot: Shot) {
   if (controlsLocked.value || shot.status === 'approved' || approvalBlock(shot)) return
   return act(async () => {
@@ -381,6 +386,7 @@ onMounted(load)
         :first-shot="opener"
         :disabled="batchBusy || mutating || regenerating || editorOpen || deleting !== undefined || loading"
         @busy="reviewingOpening = $event"
+        @approve="approve"
         @refresh="refreshOpening"
       />
       <SceneRegenerate
@@ -435,7 +441,10 @@ onMounted(load)
         <p v-if="shot.status !== 'approved' && approvalBlock(shot)" class="shot-note">{{ approvalBlock(shot) }}</p>
         <div class="shot-actions">
           <button type="button" class="shot-action" :disabled="controlsLocked" :aria-label="`Edit ${shot.ref}`" @click="openEditor(shot, $event)">Edit</button>
-          <button v-if="shot.status !== 'approved'" type="button" class="shot-action" :disabled="controlsLocked || !!approvalBlock(shot)" :aria-label="`Approve ${shot.ref}`" @click="approve(shot)">Approve</button>
+          <button v-if="shot.status !== 'approved'" type="button" class="shot-action"
+            :disabled="controlsLocked || !!approvalBlock(shot)" :aria-label="`${approvalLabel(shot)} ${shot.ref}`" @click="approve(shot)">
+            {{ approvalLabel(shot) }}
+          </button>
           <details class="shot-menu" name="shot-actions" @keydown.esc.stop="closeActions" @focusout="closeActions">
             <summary :aria-label="`More actions for ${shot.ref}`" title="More actions">•••</summary>
             <div @click="closeActions">

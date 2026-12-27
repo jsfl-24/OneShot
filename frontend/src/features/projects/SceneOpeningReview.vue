@@ -9,7 +9,7 @@ import { listRecoveryDrafts, useRecoveryDraft, useRecoveryKey } from './useRecov
 const recoveryKey = useRecoveryKey()
 
 const props = defineProps<{ sceneId: number; firstShot?: Shot; disabled?: boolean; revision?: number }>()
-const emit = defineEmits<{ busy: [busy: boolean]; refresh: [] }>()
+const emit = defineEmits<{ busy: [busy: boolean]; refresh: []; approve: [shot: Shot] }>()
 const lifetime = new AbortController()
 onUnmounted(() => lifetime.abort())
 
@@ -69,7 +69,7 @@ function resetReview() {
 watch([() => fingerprint(props.firstShot), () => props.revision], () => {
   if (!opening.value) return
   resetReview()
-  error.value = 'The first shot changed. Review the updated opening before continuing.'
+  error.value = alreadyApproved.value ? '' : 'The first shot changed. Review the updated opening before continuing.'
 })
 
 async function check() {
@@ -178,12 +178,16 @@ function insert() {
     <p v-if="alreadyApproved">Opening shot approved.</p>
     <template v-else-if="!opening">
       <p>Establish this location in a Wide or Extreme Wide shot before approving later shots.</p>
-      <button type="button" :disabled="busy" @click="check">Review opening</button>
+      <button type="button" :disabled="busy" @click="check">Review establishing shot</button>
     </template>
     <template v-else>
       <p v-if="opening.reason">{{ opening.reason }}</p>
       <p v-else-if="opening.approved">Opening shot approved.</p>
       <p v-if="checkedShot?.visual_description"><strong>Opening view</strong> {{ checkedShot.visual_description }}</p>
+      <button v-if="!opening.approved && validOpening && checkedShot && !inserting"
+        type="button" :disabled="busy" @click="emit('approve', checkedShot)">
+        Approve establishing shot
+      </button>
       <template v-if="!opening.approved && !validOpening && !inserting">
         <p v-if="eligible">Check that the first shot establishes the setting and how the spaces relate.</p>
         <div class="opening-actions">

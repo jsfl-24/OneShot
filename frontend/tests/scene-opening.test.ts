@@ -32,6 +32,30 @@ const storedReview = {
   reason: 'Mark the first shot as establishing or insert an establishing shot.',
 }
 
+test('offers approval only after checking the establishing draft and respects busy state', async () => {
+  const draft = { ...first, status: 'draft' as const, is_establishing: true }
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json({ ...storedReview, reason: 'Approve the establishing shot before later shots.' }))
+    .mockResolvedValueOnce(Response.json([draft]))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(SceneOpeningReview, { props: { sceneId: 9, firstShot: draft } })
+  try {
+    expect(wrapper.get('button').text()).toBe('Review establishing shot')
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('button').text()).toBe('Approve establishing shot')
+    await wrapper.setProps({ disabled: true })
+    expect(wrapper.get('button').element.disabled).toBe(true)
+    expect(wrapper.emitted('approve')).toBeUndefined()
+    await wrapper.setProps({ disabled: false })
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.emitted('approve')).toEqual([[draft]])
+    expect(request).toHaveBeenCalledTimes(2)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('classifies a legacy opener using the reviewed shot version', async () => {
   const request = vi.fn()
     .mockResolvedValueOnce(Response.json(storedReview))

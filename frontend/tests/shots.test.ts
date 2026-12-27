@@ -128,6 +128,38 @@ test('reports missing opening and character coverage across the whole shot list'
   }
 })
 
+test('approves the checked establishing shot before unlocking later drafts', async () => {
+  const opener = { ...shot, is_establishing: true }
+  const later = { ...shot, id: 2, ref: 'Scene 02 - Shot 02', shot_type: 'Medium' }
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json([opener, later]))
+    .mockResolvedValueOnce(Response.json({
+      first_shot_id: opener.id, version: 'checked', approved: false,
+      reason: 'Approve the establishing shot before later shots.',
+    }))
+    .mockResolvedValueOnce(Response.json([opener, later]))
+    .mockResolvedValueOnce(Response.json({ ...opener, status: 'approved' }))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, requiresEstablishing: true, constraintsReady: true } })
+  try {
+    await flushPromises()
+    const next = wrapper.get<HTMLButtonElement>(`button[aria-label="Approve ${later.ref}"]`)
+    expect(next.element.disabled).toBe(true)
+    expect(wrapper.get(`button[aria-label="Approve opener ${opener.ref}"]`).text()).toBe('Approve opener')
+    await wrapper.get('.opening-review button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.opening-review button').text()).toBe('Approve establishing shot')
+    await wrapper.get('.opening-review button').trigger('click')
+    await flushPromises()
+    expect(request.mock.calls[3]).toEqual(['/api/shots/1/approve', expect.objectContaining({ method: 'POST' })])
+    expect(wrapper.get('.opening-review').text()).toContain('Opening shot approved.')
+    expect(wrapper.find('.opening-review [role="alert"]').exists()).toBe(false)
+    expect(next.element.disabled).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('protects approved shots from draft moves and deletion', async () => {
   const request = vi.fn().mockResolvedValueOnce(Response.json([{ ...shot, status: 'approved' }]))
   vi.stubGlobal('fetch', request)

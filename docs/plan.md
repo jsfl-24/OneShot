@@ -2,6 +2,10 @@
 
 ## Next session
 
+**Shot Planning follow-up.** The required wide opener takes priority over
+close-up guidance. Establishing-shot review and approval are labeled in the
+opening panel. Recheck the workflow when testing newly analyzed scenes.
+
 **Portable AI services milestones 1–7 are complete.** The
 [contributor guide](CONTRIBUTING.md) covers setup, model downloads and offline
 reuse. A clean Windows checkout passed setup and an offline launch using

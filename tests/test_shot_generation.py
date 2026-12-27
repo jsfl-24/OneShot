@@ -125,6 +125,21 @@ async def test_generate_shots_forwards_provider(monkeypatch):
     assert seen["provider"] == "litert"
 
 
+async def test_required_wide_opener_takes_priority_when_introducing_characters(monkeypatch):
+    context = {"requires_establishing": True, "new_characters": ["ANA", "LEE"]}
+
+    async def fake_generate(prompt, **kwargs):
+        prompt = " ".join(prompt.split())
+        assert '"requires_establishing": true' in prompt
+        assert 'The required wide opener takes priority over all close-up guidance' in prompt
+        assert 'They can appear together in the opener' in prompt
+        assert 'introduce each of them on their first' not in prompt
+        return json.dumps(SHOTS)
+
+    monkeypatch.setattr(shot_generator, "generate", fake_generate)
+    await shot_generator.generate_shots({**SCENE, "context": context}, CONSTRAINTS)
+
+
 async def test_generate_shots_rejects_schema_echo_item(monkeypatch):
     async def fake_generate(prompt, **kwargs):
         return json.dumps([SCHEMA_ECHO])

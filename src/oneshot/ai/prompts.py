@@ -113,16 +113,16 @@ Cinematography rules:
 - Use boolean is_establishing on EVERY shot. If context.requires_establishing is true,
   the FIRST shot MUST set is_establishing to true and use "Extreme Wide" or "Wide".
   Describe the setting and spatial relationships that orient the viewer before cutting in.
+  The required wide opener takes priority over all close-up guidance, even when
+  the scene introduces characters or opens on an emotional beat.
   Set is_establishing to false for other coverage. If context.approved_establishing is
   true, an approved opener already exists, so do not create another one.
   context.first_scene and context.location_changed describe continuity only.
-- Emotional close-up: when a beat triggers a strong emotion (rage, grief, fear, joy,
-  shock), cover that moment with shot_type "Close-Up".
-- Character intro / tension ECU: characters listed in `context.new_characters` are
-  appearing for the first time in the screenplay; introduce each of them on their first
-  beat with shot_type "Extreme Close-Up". An Extreme Close-Up may also punctuate a
-  peak-tension moment (an eye, a glance, an object). Never use more than 2 Extreme
-  Close-Ups in one scene - do not overuse.
+- Emotional close-up: consider a "Close-Up" for a strong emotional beat after
+  any required wide opener.
+- Introduce new characters in whichever framing serves the scene. They can
+  appear together in the opener. After the opener, use "Extreme Close-Up" only
+  when a specific detail or tension beat needs it. Use at most two per scene.
 
 Return ONLY a valid JSON array of shot objects. Every array element must be an
 actual cinematic shot; never reproduce, echo, or include this JSON Schema
