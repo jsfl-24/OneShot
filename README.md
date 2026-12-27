@@ -16,20 +16,22 @@ OneShot is designed for filmmakers who require a robust, structured way to decom
   - `litert_llm_service` (Gemma 4 E2B, `:8101`)
   - `embeddinggemma-service` (EmbeddingGemma 300M, `:8100`)
 
-## Installation & Setup
-1. **Clone the repository**:
-   ```bash
-   git clone <repo-url>
-   cd OneShot
-   ```
-2. **Environment Setup**:
-   The project uses `uv` to manage the virtual environment and dependencies defined in `pyproject.toml`.
-   ```bash
-   uv sync --locked --extra dev
-   ```
-3. **Configuration**:
-   For a new installation, copy `.env.example` to `.env` and adjust the database URL and service endpoints.
-   For an existing installation, [check the database revision and migrate](docs/MIGRATIONS.md) before starting the backend.
+## Windows development setup
+
+Clone OneShot and run the following from the repository root. If you already
+have the models, [configure their paths](#bundled-ai-services) in `.env` first.
+If EmbeddingGemma is missing, follow the
+[download access instructions](#download-missing-models) before running setup.
+
+```powershell
+.\scripts\setup.ps1
+```
+
+Setup installs the locked uv environments for OneShot and both services,
+installs the Vue dependencies using the pinned pnpm version, then verifies
+existing models or downloads missing ones. Run setup again when dependencies
+or model requirements change. For an existing database,
+[check the revision and migrate](docs/MIGRATIONS.md) before starting the backend.
 
 ## Bundled AI services
 
@@ -81,7 +83,7 @@ set `HF_TOKEN` to a Hugging Face token with read access in the current terminal.
 Interrupted transfers retry up to three total attempts. Each retry starts
 that file from the beginning and keeps files that have already been verified.
 
-### Start the services
+### Start the services manually
 
 Run the bundled services from the OneShot root in separate terminals:
 
@@ -90,22 +92,19 @@ uv run --project services/embedding-service --locked --extra server uvicorn embe
 uv run --project services/llm-service --locked --extra server uvicorn litert_llm_service.main:app --host 127.0.0.1 --port 8101
 ```
 
-## Running the Application
-On this Windows development machine, run all four local processes from the
-repository root:
+## Running the application
+
+After setup, start all four development processes from the OneShot root:
 
 ```powershell
 .\scripts\start-dev.ps1
 ```
 
-Open the [OneShot Vue workspace](http://127.0.0.1:5173/).
-The launcher defaults to the external EmbeddingGemma and LiteRT LLM service directories,
-then runs the OneShot API and Vite frontend in separate PowerShell processes.
-Override the first two paths with `-EmbeddingPath` and `-LlmPath` if needed.
-Set up the two model services before the first launch. For Vue, the launcher
-uses the OneShot uv environment to run Node.js and npm, then installs the
-locked frontend dependencies with the pinned pnpm version. Global Node.js
-and pnpm installations are optional.
+Open the [OneShot Vue workspace](http://127.0.0.1:5173/). The launcher starts
+the bundled EmbeddingGemma and LiteRT LLM services, OneShot API and Vue in
+separate PowerShell windows. Press Ctrl+C in each window to stop it. If you
+need to launch external service directories, pass `-EmbeddingPath` and
+`-LlmPath`. Node.js and pnpm run through the OneShot uv environment.
 
 Always run commands through `uv` to ensure the correct environment:
 ```bash

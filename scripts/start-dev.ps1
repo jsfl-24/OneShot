@@ -1,14 +1,17 @@
 param(
-    [string]$EmbeddingPath = 'E:\Projects\embeddinggemma-service',
-    [string]$LlmPath = 'D:\LLM\liteRT\llm-service'
+    [string]$EmbeddingPath,
+    [string]$LlmPath
 )
 
+$ErrorActionPreference = 'Stop'
 $repoPath = Split-Path -Parent $PSScriptRoot
+if (-not $EmbeddingPath) { $EmbeddingPath = Join-Path $repoPath 'services/embedding-service' }
+if (-not $LlmPath) { $LlmPath = Join-Path $repoPath 'services/llm-service' }
 $services = @(
-    @{ Name = 'EmbeddingGemma'; Path = $EmbeddingPath; Command = 'uv run uvicorn embeddinggemma_service.main:app --host 127.0.0.1 --port 8100' },
-    @{ Name = 'LiteRT LLM'; Path = $LlmPath; Command = 'uv run uvicorn litert_llm_service.main:app --host 127.0.0.1 --port 8101' },
+    @{ Name = 'EmbeddingGemma'; Path = $EmbeddingPath; Command = 'uv run --locked --extra server uvicorn embeddinggemma_service.main:app --host 127.0.0.1 --port 8100' },
+    @{ Name = 'LiteRT LLM'; Path = $LlmPath; Command = 'uv run --locked --extra server uvicorn litert_llm_service.main:app --host 127.0.0.1 --port 8101' },
     @{ Name = 'OneShot API'; Path = $repoPath; Command = 'uv run --no-sync uvicorn oneshot.main:app --host 127.0.0.1 --port 8000' },
-    @{ Name = 'OneShot Vue'; Path = $repoPath; Command = 'uv run --no-sync npx --yes pnpm@11.25.0 --dir frontend install --frozen-lockfile; if ($LASTEXITCODE -eq 0) { uv run --no-sync npx --yes pnpm@11.25.0 --dir frontend dev }' }
+    @{ Name = 'OneShot Vue'; Path = $repoPath; Command = 'uv run --no-sync npx --yes pnpm@11.25.0 --dir frontend dev' }
 )
 
 foreach ($service in $services) {
@@ -17,15 +20,9 @@ foreach ($service in $services) {
     }
 }
 
-uv sync --project $repoPath --locked --extra frontend --extra dev
-if ($LASTEXITCODE -ne 0) {
-    throw 'Could not sync the OneShot uv environment.'
-}
-
 foreach ($service in $services) {
-    $command = "Set-Location -LiteralPath '$($service.Path.Replace("'", "''"))'; $($service.Command)"
-    Start-Process powershell.exe -WindowStyle Normal -ArgumentList @(
-        '-NoExit', '-Command', $command
+    Start-Process powershell.exe -WindowStyle Normal -WorkingDirectory $service.Path -ArgumentList @(
+        '-NoExit', '-Command', $service.Command
     )
     Write-Host "Started $($service.Name)"
 }
