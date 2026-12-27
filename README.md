@@ -106,6 +106,11 @@ separate PowerShell windows. Press Ctrl+C in each window to stop it. If you
 need to launch external service directories, pass `-EmbeddingPath` and
 `-LlmPath`. Node.js and pnpm run through the OneShot uv environment.
 
+If an AI service needs attention, open **Service diagnostics** in OneShot.
+It shows whether the service is offline, its model files are missing, or its
+configuration needs attention. After correcting the settings, restart the
+affected service and choose **Retry checks**.
+
 Always run commands through `uv` to ensure the correct environment:
 ```bash
 # Local Qdrant allows one process per store. Avoid reload and multiple workers.

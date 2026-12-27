@@ -19,7 +19,11 @@ router = APIRouter(prefix="/v1", tags=["embeddings"])
 def _get_service(request: Request) -> EmbeddingService:
     service = request.app.state.services
     if service is None:
-        raise HTTPException(status_code=503, detail="model is not loaded")
+        raise HTTPException(
+            status_code=503,
+            detail="model is not loaded",
+            headers={"X-OneShot-Model-Issue": request.app.state.model_issue or "load_failed"},
+        )
     return service
 
 

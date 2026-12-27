@@ -11,8 +11,8 @@ test('checks on launch, distinguishes unavailable services, and retries', async 
     .mockResolvedValueOnce(Response.json({ status: 'ok' }))
     .mockResolvedValueOnce(Response.json({
       services: [
-        { id: 'llm', status: 'unavailable', detail: 'Model service did not respond.' },
-        { id: 'embedding', status: 'ready', detail: 'Model service responded.' },
+        { id: 'llm', status: 'unavailable', detail: 'Model files are missing. Check MODEL_PATH or ONESHOT_MODELS_DIR.' },
+        { id: 'embedding', status: 'unavailable', detail: 'The model service configuration is invalid. Check its .env and startup log.' },
         { id: 'knowledge', status: 'ready', detail: 'Collection is available.' },
       ],
     }))
@@ -27,7 +27,9 @@ test('checks on launch, distinguishes unavailable services, and retries', async 
     expect(fetchService.mock.calls.map(([url]) => url)).toEqual(['/api/health', '/api/health', '/api/diagnostics'])
     expect(wrapper.get('dialog').text()).toContain('OneShot API · Ready')
     expect(wrapper.get('dialog').text()).toContain('LiteRT LLM · Unavailable')
-    expect(wrapper.get('dialog').text()).toContain('Model service did not respond.')
+    expect(wrapper.get('dialog').text()).toContain('Model files are missing. Check MODEL_PATH or ONESHOT_MODELS_DIR.')
+    expect(wrapper.get('dialog').text()).toContain('EmbeddingGemma · Unavailable')
+    expect(wrapper.get('dialog').text()).toContain('The model service configuration is invalid.')
   } finally {
     wrapper.unmount()
   }

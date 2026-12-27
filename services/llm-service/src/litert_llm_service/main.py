@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
+from pydantic_settings import SettingsError
 
 from litert_llm_service import __version__
 from litert_llm_service.api import routes_chat, routes_health
@@ -37,18 +39,25 @@ def _build_services(settings: Settings) -> LLMService:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging()
-    settings = settings or get_settings()
+    try:
+        settings = settings or get_settings()
+    except (ValidationError, SettingsError, RuntimeError):
+        logger.exception("Invalid model settings")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        app.state.settings = settings
         app.state.services = None
-        try:
-            app.state.services = _build_services(settings)
-        except Exception:
-            logger.exception(
-                "Failed to load model; serving /health anyway"
-            )
+        app.state.model_issue = "invalid_config"
+        if settings is not None:
+            try:
+                app.state.services = _build_services(settings)
+                app.state.model_issue = None
+            except FileNotFoundError:
+                app.state.model_issue = "missing_files"
+                logger.exception("Missing model files")
+            except Exception:
+                app.state.model_issue = "load_failed"
+                logger.exception("Failed to load model")
         yield
         service = app.state.services
         if service is not None:

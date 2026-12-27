@@ -20,32 +20,84 @@ from oneshot.config import settings
 _CONNECT_TIMEOUT = 10.0
 
 
+class ModelReadinessError(RuntimeError):
+    """A model check failed with a message suitable for diagnostics."""
+
+
+def _readiness_url(base_url: str, setting: str, path: str) -> str:
+    try:
+        url = httpx.URL(base_url)
+        if url.scheme in {"http", "https"} and url.host:
+            return f"{base_url.rstrip('/')}{path}"
+    except httpx.InvalidURL:
+        pass
+    raise ModelReadinessError(f"{setting} must be an HTTP or HTTPS service URL.")
+
+
+def _check_readiness_response(
+    response: httpx.Response, *, path_settings: str, url_setting: str,
+) -> None:
+    if response.status_code == 503:
+        issue = response.headers.get("X-OneShot-Model-Issue")
+        if issue == "missing_files":
+            raise ModelReadinessError(
+                f"Model files are missing. Check {path_settings} or ONESHOT_MODELS_DIR."
+            )
+        if issue == "invalid_config":
+            raise ModelReadinessError(
+                "The model service configuration is invalid. Check its .env and startup log."
+            )
+        if issue == "load_failed":
+            raise ModelReadinessError(
+                "The model files could not be loaded. Check the model files and startup log."
+            )
+        raise ModelReadinessError(
+            "The service responded, but its model is not ready. Check its startup log."
+        )
+    if response.status_code == 404:
+        raise ModelReadinessError(f"The model endpoint was not found. Check {url_setting}.")
+    response.raise_for_status()
+
+
 async def check_llm() -> str:
     """Check that the configured model is loaded without running generation."""
+    url_setting = "LITERT_LLM_URL"
+    url = _readiness_url(settings.LITERT_LLM_URL, url_setting, "/v1/models")
     async with httpx.AsyncClient(timeout=3, trust_env=False) as client:
-        response = await client.get(f"{settings.LITERT_LLM_URL.rstrip('/')}/v1/models")
-        response.raise_for_status()
+        response = await client.get(url)
+        _check_readiness_response(response, path_settings="MODEL_PATH", url_setting=url_setting)
     if response.json().get("model") != settings.LITERT_LLM_MODEL:
-        raise ValueError("Unexpected LiteRT model")
+        raise ModelReadinessError("The service reports a different model. Check LITERT_LLM_MODEL.")
     return f"{settings.LITERT_LLM_MODEL} is loaded."
 
 
 async def check_embeddings() -> str:
     """Check inference with fixed text. The models endpoint only reports configuration."""
+    url_setting = "LITERT_EMBEDDING_URL"
+    url = _readiness_url(settings.LITERT_EMBEDDING_URL, url_setting, "/v1/embeddings")
     async with httpx.AsyncClient(timeout=httpx.Timeout(10, connect=3), trust_env=False) as client:
         response = await client.post(
-            f"{settings.LITERT_EMBEDDING_URL.rstrip('/')}/v1/embeddings",
+            url,
             json={"input": "OneShot readiness check", "normalize": False},
         )
-        response.raise_for_status()
+        _check_readiness_response(
+            response,
+            path_settings="EMBEDDING_MODEL_PATH and TOKENIZER_PATH",
+            url_setting=url_setting,
+        )
     data = response.json()
     vector = data["embedding"]
     dimension = settings.EMBEDDING_DIMENSION
+    if data.get("model") != settings.LITERT_EMBEDDING_MODEL:
+        raise ModelReadinessError(
+            "The service reports a different model. Check LITERT_EMBEDDING_MODEL."
+        )
+    if data.get("dimension") != dimension or len(vector) != dimension:
+        raise ModelReadinessError(
+            f"The service returned an unexpected embedding size. OneShot expects {dimension} values."
+        )
     if (
-        data.get("model") != settings.LITERT_EMBEDDING_MODEL
-        or data.get("dimension") != dimension
-        or len(vector) != dimension
-        or not all(isinstance(value, (int, float)) and math.isfinite(value) for value in vector)
+        not all(isinstance(value, (int, float)) and math.isfinite(value) for value in vector)
         or not any(vector)
     ):
         raise ValueError("Unexpected EmbeddingGemma model or embedding")

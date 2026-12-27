@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 
-from httpx import TimeoutException
+from httpx import ConnectError, TimeoutException
 
 from oneshot.ai import llm
 from oneshot.config import settings
@@ -40,6 +40,10 @@ async def _probe(
             detail = await check()
     except (TimeoutError, TimeoutException):
         detail = "Check timed out. Retry."
+    except ConnectError:
+        detail = "Could not reach the local service. Start it or check its configured address."
+    except llm.ModelReadinessError as error:
+        detail = str(error)
     except CollectionMismatchError:
         detail = "The index dimension differs from the configured embedding dimension."
     except Exception:  # noqa: BLE001 - failed probes must not hide the other rows

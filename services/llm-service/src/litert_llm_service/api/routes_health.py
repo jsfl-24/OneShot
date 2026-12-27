@@ -13,7 +13,11 @@ async def health() -> HealthResponse:
 @router.get("/v1/models", response_model=ModelInfoResponse)
 async def model_info(request: Request) -> ModelInfoResponse:
     if request.app.state.services is None:
-        raise HTTPException(status_code=503, detail="model is not loaded")
+        raise HTTPException(
+            status_code=503,
+            detail="model is not loaded",
+            headers={"X-OneShot-Model-Issue": request.app.state.model_issue or "load_failed"},
+        )
     settings = request.app.state.settings
     return ModelInfoResponse(
         model=settings.model_name,
