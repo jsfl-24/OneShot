@@ -1,14 +1,13 @@
-from pathlib import Path
-
 import numpy as np
 import pytest
 
+from embeddinggemma_service.core.config import Settings
 from embeddinggemma_service.services.tokenizer import (
     InputTooLongError,
     TokenizerService,
 )
 
-TOKENIZER_PATH = Path(r"D:\LLM\liteRT\embeddinggemma-300m\sentencepiece.model")
+TOKENIZER_PATH = Settings().tokenizer_path
 
 pytestmark = pytest.mark.skipif(
     not TOKENIZER_PATH.is_file(), reason="local tokenizer not available"

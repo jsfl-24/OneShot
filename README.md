@@ -31,11 +31,39 @@ OneShot is designed for filmmakers who require a robust, structured way to decom
    For a new installation, copy `.env.example` to `.env` and adjust the database URL and service endpoints.
    For an existing installation, [check the database revision and migrate](docs/MIGRATIONS.md) before starting the backend.
 
-## External Embedding Service
-The embedding functionality is handled by a separate repository: **[embeddinggemma-service](https://github.com/jsfl-24/embeddinggemma-service)**.
-- This repository runs as a standalone HTTP service to provide 768-dimensional embeddings using LiteRT.
-- Ensure the service is cloned, configured, and running on port `:8100` before starting the OneShot backend.
-- Refer to the `embeddinggemma-service` README for model file downloads and specific setup instructions.
+## Bundled AI services
+
+The [EmbeddingGemma service](services/embedding-service/README.md) and
+[LiteRT LLM service](services/llm-service/README.md) each use Python 3.13 and
+their own uv lockfile. The default layout is:
+
+```text
+models/
+├── embeddinggemma-300m/
+│   ├── embeddinggemma-300M_seq2048_mixed-precision.tflite
+│   └── sentencepiece.model
+└── gemma-4-E2B/
+    └── gemma-4-E2B-it.litertlm
+```
+
+To reuse this layout in a directory you already have, add to OneShot's `.env`:
+
+```dotenv
+ONESHOT_MODELS_DIR=D:/LLM/liteRT
+```
+
+For files stored separately, set `EMBEDDING_MODEL_PATH`, `TOKENIZER_PATH`, or
+`MODEL_PATH`. Each file override takes precedence over the shared folder.
+Relative paths start at the OneShot root. Process environment values override
+the service's `.env`, which overrides OneShot's `.env` for each setting.
+If a file is missing, check the setting and resolved path logged at startup.
+
+Run the bundled services from the OneShot root in separate terminals:
+
+```powershell
+uv run --project services/embedding-service --locked --extra server uvicorn embeddinggemma_service.main:app --host 127.0.0.1 --port 8100
+uv run --project services/llm-service --locked --extra server uvicorn litert_llm_service.main:app --host 127.0.0.1 --port 8101
+```
 
 ## Running the Application
 On this Windows development machine, run all four local processes from the
@@ -46,7 +74,7 @@ repository root:
 ```
 
 Open the [OneShot Vue workspace](http://127.0.0.1:5173/).
-The launcher uses the local EmbeddingGemma and LiteRT LLM service directories,
+The launcher defaults to the external EmbeddingGemma and LiteRT LLM service directories,
 then runs the OneShot API and Vite frontend in separate PowerShell processes.
 Override the first two paths with `-EmbeddingPath` and `-LlmPath` if needed.
 Set up the two model services before the first launch. For Vue, the launcher

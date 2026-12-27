@@ -9,6 +9,19 @@ import pytest
 from litert_llm_service.services.litert_engine import LiteRTEngine
 
 
+@pytest.fixture(autouse=True)
+def fake_model_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "model.litertlm").touch()
+
+
+def test_missing_model_file(tmp_path):
+    missing = tmp_path / "missing.litertlm"
+    with pytest.raises(FileNotFoundError, match="MODEL_PATH") as error:
+        LiteRTEngine(missing)
+    assert str(missing) in str(error.value)
+
+
 class _FakeSamplerConfig:
     def __init__(self, **kwargs):
         self.kwargs = kwargs

@@ -1,15 +1,11 @@
-from pathlib import Path
-
 import pytest
 from fastapi.testclient import TestClient
 
 from embeddinggemma_service.core.config import Settings
 from embeddinggemma_service.main import create_app
 
-MODEL_PATH = Path(
-    r"D:\LLM\liteRT\embeddinggemma-300m\embeddinggemma-300M_seq2048_mixed-precision.tflite"
-)
-TOKENIZER_PATH = Path(r"D:\LLM\liteRT\embeddinggemma-300m\sentencepiece.model")
+MODEL_PATH = Settings().embedding_model_path
+TOKENIZER_PATH = Settings().tokenizer_path
 
 REAL_MODELS_AVAILABLE = MODEL_PATH.is_file() and TOKENIZER_PATH.is_file()
 

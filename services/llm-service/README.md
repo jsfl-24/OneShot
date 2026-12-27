@@ -9,25 +9,25 @@ Exposes an OpenAI-compatible chat endpoint (`/v1/chat/completions`) plus health/
 - Python 3.13
 - [uv](https://docs.astral.sh/uv/)
 - Model files (downloaded separately, **not** bundled):
-  - `D:\LLM\liteRT\gemma-4-E2B\gemma-4-E2B-it.litertlm` (~2.4 GB), a self-contained LiteRT-LM container (this bundle includes its own tokenizer, weights, and model shards)
+  - `models/gemma-4-E2B/gemma-4-E2B-it.litertlm` (~2.4 GB), a self-contained LiteRT-LM container with its own tokenizer and weights.
 
 ## Installation
 
 ```powershell
-uv sync --extra server --extra dev
+uv sync --locked --extra server --extra dev
 ```
 
 This creates `.venv`, installs `litert-lm-api`, `fastapi`, `pydantic-settings`, `uvicorn`, and dev tooling (`pytest`).
 
 ## Configuration
 
-Read from environment variables or the `.env` file:
+See [OneShot model configuration](../../README.md#bundled-ai-services) to reuse an existing model file.
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `HOST` | `127.0.0.1` | Bind address |
 | `PORT` | `8101` | Bind port |
-| `MODEL_PATH` | `D:\LLM\liteRT\gemma-4-E2B\gemma-4-E2B-it.litertlm` | Path to the `.litertlm` model |
+| `MODEL_PATH` | `models/gemma-4-E2B/gemma-4-E2B-it.litertlm` | Path to the `.litertlm` model |
 | `MODEL_NAME` | `gemma-4-E2B-it` | Model name returned by the API |
 | `MAX_NEW_TOKENS` | `256` | Default cap for generated tokens |
 | `NUM_THREADS` | `4` | LiteRT CPU threads |
@@ -38,7 +38,7 @@ Read from environment variables or the `.env` file:
 ## Running the server
 
 ```powershell
-uv run uvicorn litert_llm_service.main:app --host 127.0.0.1 --port 8101
+uv run --locked --extra server uvicorn litert_llm_service.main:app --host 127.0.0.1 --port 8101
 ```
 
 The model is loaded once at startup, reused for every request. If loading fails, the server still boots and serves `GET /health`; the failure is logged and `/v1/*` routes return `503`.

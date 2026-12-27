@@ -15,7 +15,7 @@ The service exposes a model-agnostic API: clients send text and receive 768-dime
 The service runs against a locally downloaded LiteRT model. The expected files:
 
 ```text
-D:\LLM\liteRT\embeddinggemma-300m\
+models/embeddinggemma-300m/
 ├── embeddinggemma-300M_seq2048_mixed-precision.tflite
 └── sentencepiece.model
 ```
@@ -32,18 +32,18 @@ output: [1, 768]  float32  (embedding)
 Paths are read from environment variables (or a `.env` file) and can point anywhere on disk. Defaults:
 
 ```env
-EMBEDDING_MODEL_PATH=D:\LLM\liteRT\embeddinggemma-300m\embeddinggemma-300M_seq2048_mixed-precision.tflite
-TOKENIZER_PATH=D:\LLM\liteRT\embeddinggemma-300m\sentencepiece.model
+EMBEDDING_MODEL_PATH=models/embeddinggemma-300m/embeddinggemma-300M_seq2048_mixed-precision.tflite
+TOKENIZER_PATH=models/embeddinggemma-300m/sentencepiece.model
 ```
 
-Copy `.env.example` to `.env` and adjust if your files live elsewhere. The model files are never copied into this repository.
+See [OneShot model configuration](../../README.md#bundled-ai-services) to reuse files in place.
 
 ## Installation
 
 The package is split into a lightweight client (only `httpx`) and the service runtime. To develop/run the server:
 
 ```powershell
-uv sync --extra server --extra dev
+uv sync --locked --extra server --extra dev
 ```
 
 Other applications that only consume embeddings should install the base package (see [Using the client from another application](#using-the-client-from-another-application)).
@@ -51,7 +51,7 @@ Other applications that only consume embeddings should install the base package 
 ## Running the server
 
 ```powershell
-uv run uvicorn embeddinggemma_service.main:app --host 127.0.0.1 --port 8100
+uv run --locked --extra server uvicorn embeddinggemma_service.main:app --host 127.0.0.1 --port 8100
 ```
 
 The model and tokenizer are loaded once at startup and reused for every request. Server binding defaults to `127.0.0.1` (change with `HOST`/`PORT`).
@@ -214,8 +214,8 @@ Tests cover health, single/batch embeddings, ordering, determinism, normalizatio
 | ------------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `HOST`                 | `127.0.0.1`                                                     | Bind address                                                                                     |
 | `PORT`                 | `8100`                                                          | Bind port                                                                                        |
-| `EMBEDDING_MODEL_PATH` | `D:\LLM\...\embeddinggemma-300M_seq2048_mixed-precision.tflite` | Path to the`.tflite` model                                                                     |
-| `TOKENIZER_PATH`       | `D:\LLM\...\sentencepiece.model`                                | Path to the SentencePiece tokenizer                                                              |
+| `EMBEDDING_MODEL_PATH` | `models/embeddinggemma-300m/embeddinggemma-300M_seq2048_mixed-precision.tflite` | Path to the `.tflite` model |
+| `TOKENIZER_PATH`       | `models/embeddinggemma-300m/sentencepiece.model` | Path to the SentencePiece tokenizer |
 | `MODEL_NAME`           | `embeddinggemma-300m`                                           | Model name returned by the API                                                                   |
 | `EMBEDDING_DIMENSION`  | `768`                                                           | Expected output dimension (validated)                                                            |
 | `MAX_SEQUENCE_LENGTH`  | `2048`                                                          | Fixed model input length                                                                         |

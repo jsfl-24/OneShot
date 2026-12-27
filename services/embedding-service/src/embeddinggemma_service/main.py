@@ -16,6 +16,10 @@ logger = logging.getLogger(__name__)
 
 
 def _build_services(settings: Settings) -> EmbeddingService:
+    for setting in ("embedding_model_path", "tokenizer_path"):
+        path = getattr(settings, setting)
+        if not path.is_file():
+            raise FileNotFoundError(f"{setting.upper()} must point to a file: {path}")
     logger.info("Loading EmbeddingGemma model")
     tokenizer = TokenizerService(
         settings.tokenizer_path,

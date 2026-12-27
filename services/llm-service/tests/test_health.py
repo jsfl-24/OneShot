@@ -6,7 +6,7 @@ from litert_llm_service.core.config import Settings
 
 def _build_settings(**overrides) -> Settings:
     kwargs = dict(
-        model_path=r"D:\LLM\liteRT\gemma-4-E2B\gemma-4-E2B-it.litertlm",
+        model_path="model.litertlm",
         model_name="gemma-4-E2B-it",
         max_new_tokens=256,
     )

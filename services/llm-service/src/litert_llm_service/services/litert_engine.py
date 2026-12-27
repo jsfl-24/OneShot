@@ -38,6 +38,11 @@ class LiteRTEngine:
         top_k: int = 40,
         top_p: float = 0.95,
     ) -> None:
+        if not Path(model_path).is_file():
+            raise FileNotFoundError(
+                f"Gemma model file not found at {model_path}. "
+                "Set MODEL_PATH or ONESHOT_MODELS_DIR."
+            )
         self._lock = threading.Lock()
         self.temperature = float(temperature)
         self.top_k = int(top_k)
