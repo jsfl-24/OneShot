@@ -10,6 +10,98 @@ retired inference providers and superseded constraint rules.
 
 ---
 
+## Portable AI services 7 — Contributor setup verification
+
+- Added the [Windows contributor guide](CONTRIBUTING.md) for fresh setup,
+  gated downloads, custom model paths, offline reuse and shutdown.
+- Cloned commit `bbef276` locally into a disposable directory with spaces
+  and no existing workspace files. Setup installed the three locked uv
+  environments and the Vue dependencies. Setup left the tracked tree clean.
+- With external HTTP directed to an unreachable proxy and package managers
+  in offline mode, the clone verified all three existing model files, served
+  Vue and the projects API, and completed real embedding and Gemma requests.
+  The smoke test used alternate ports, a fresh database, an isolated LLM
+  cache and disabled knowledge seeding. Stopped all four process trees and
+  confirmed their ports were clear. The existing models were unchanged.
+- Passed all 318 backend tests, Ruff and the PowerShell setup and launcher
+  checks from the clean clone. Pytest reported two dependency deprecation warnings.
+- Fresh downloads of the model weights were outside the verified path.
+
+## Portable AI services 6 — Startup diagnostics
+
+- The existing diagnostics dialog distinguishes offline services, missing
+  model files, invalid configuration, load failures and model or dimension
+  mismatches. It shows relevant setting names without displaying upstream
+  error text or local file paths.
+- Both bundled services keep their liveness checks available after a model
+  configuration error. Readiness responses report the failure category while
+  preserving their existing 503 response body.
+- Passed 318 OneShot backend tests, 49 Vue tests, Vue type checking and Ruff
+  for OneShot and the changed service files. No test servers were started.
+- EmbeddingGemma passed 33 tests including live embeddings, with all four
+  readiness tests rechecked after narrowing configuration error handling.
+  LiteRT LLM passed 28 tests with a simulated engine.
+
+## Portable AI services 5 — Unified development setup
+
+- Added `scripts/setup.ps1` for locked uv environments, pinned pnpm installation
+  and model verification or downloads. `scripts/start-dev.ps1` now defaults to
+  the bundled services and retains explicit external directory overrides.
+- Setup verified all three existing model files in place. The launcher smoke
+  test used alternate ports, an isolated database, test Vue copy and temporary
+  LLM cache. Vue and its API proxy, 768-dimensional embeddings and a Gemma
+  completion responded successfully. Stopped all four test process trees and
+  verified the test ports were clear. Existing development processes continued running.
+- Passed the offline PowerShell launcher tests, 313 backend tests, Ruff and
+  `git diff --check`. Pytest reported two dependency deprecation warnings.
+
+## Portable AI services 4 — Verified downloads
+
+- Added a standalone uv command to download missing models from the pinned
+  manifest. It checks existing files in place and publishes new files only
+  after verifying their size and SHA-256. Interrupted transfers get up to
+  three attempts, restarting the current file each time.
+- Passed 14 offline downloader tests for retries, checksum failures,
+  existing-file preservation, concurrent writes, pinned URLs and custom
+  paths. The command also verified the three existing local model files
+  without downloading or replacing them.
+- Full backend suite passed with 313 tests and two dependency deprecation
+  warnings. Ruff and `git diff --check` passed.
+
+## Portable AI services 3 — Model manifest
+
+- Added [models.json](../models.json) with pinned Hugging Face revisions,
+  filenames, file sizes, SHA-256 checksums and access requirements.
+- Compared all three entries against Hugging Face's published file metadata.
+  A read-only check with uv verified that the three existing local files
+  match the manifest. Verification downloaded metadata only.
+
+## Portable AI services 2 — Model paths
+
+- Bundled services resolve model files from OneShot's `models/` directory, a
+  configured `ONESHOT_MODELS_DIR`, or per-file overrides. Missing paths are
+  logged and model requests remain unavailable until the paths are corrected.
+- Passed 29 embedding tests and 24 LLM tests via locked uv environments,
+  including live EmbeddingGemma inference from the custom directory. A live
+  Gemma 4 E2B completion passed using an explicit file path and a temporary
+  runtime cache. Verification used in-process clients with no listening servers.
+
+## Portable AI services 1 — Service import
+
+- Added Git ignores for local models and downloaded artifacts, then copied the
+  service source, tests, packaging files and uv locks into
+  `services/embedding-service/` and `services/llm-service/`.
+- Both services installed from their own uv lockfiles. Verified Git ignores
+  model samples and local environments. The root launcher still defaults to
+  the external service directories.
+- Passed 26 EmbeddingGemma tests, including live 768-dimensional embeddings,
+  and 20 LiteRT LLM tests. A separate live Gemma 4 E2B chat request passed
+  with an isolated runtime cache. Checks ran in-process with no listening
+  test servers. Pytest reported dependency and configuration warnings.
+- OneShot backend Ruff and `git diff --check` passed. Applying OneShot's
+  Ruff rules to the imported services flagged 21 existing findings. The
+  imported files match their respective originals.
+
 ## Phase 8.1 Milestone 14
 
 - Refined heading hierarchy, screenplay line length, and library spacing

@@ -2,6 +2,12 @@
 
 ## Next session
 
+**Portable AI services milestones 1–7 are complete.** The
+[contributor guide](CONTRIBUTING.md) covers setup, model downloads and offline
+reuse. A clean Windows checkout passed setup and an offline launch using
+existing model files. Fresh model downloads still require network access,
+including Hugging Face access for EmbeddingGemma.
+
 **Phase 8.1 — working desktop skeleton.** The [development launcher](../README.md)
 starts the Vue project manager and local services. Vue can search, sort, create,
 rename, archive, restore, duplicate and delete projects. The workspace can

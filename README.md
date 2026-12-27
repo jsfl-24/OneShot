@@ -18,6 +18,9 @@ OneShot is designed for filmmakers who require a robust, structured way to decom
 
 ## Windows development setup
 
+See the [contributor guide](docs/CONTRIBUTING.md) for a fresh clone, model access
+and offline reuse.
+
 Clone OneShot and run the following from the repository root. If you already
 have the models, [configure their paths](#bundled-ai-services) in `.env` first.
 If EmbeddingGemma is missing, follow the
