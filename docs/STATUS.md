@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Breakdown and Film Bible planning**
+> Current phase: **Read-only Breakdown and Film Bible implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,24 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Breakdown and Film Bible — read-only milestone
+
+- Added Breakdown between Screenplay and Shot Planning. It uses the
+  shared scene list and shows the scene's source text, resolved location,
+  setting, time of day, and unreviewed character mentions.
+- The Film Bible index groups saved character mentions and resolved
+  locations across screenplays. It keeps revision sources separate,
+  supports search and category filters, and retries failed reads individually.
+- Vue tests cover navigation and draft guards, exact revision links,
+  partial loads and retry, and empty projects. Chromium verified both
+  views, cross-revision navigation, and six dock destinations at 390 px
+  with synthetic data. The temporary server was stopped.
+- Passed 54 Vue tests, Vue type checking, the production build,
+  323 backend tests, and Ruff. Pytest reported two dependency
+  deprecation warnings. Live inference and Tauri were outside verification.
+- Next milestone for review is persistence, project lifecycle and backups.
+  [Implementation plan](BREAKDOWN.md)
 
 ## Suite roadmap — planning handoff
 

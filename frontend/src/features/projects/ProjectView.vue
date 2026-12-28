@@ -125,7 +125,7 @@ function restorePosition(result: Project) {
   if (workspace.screenplayId && Number.isSafeInteger(saved?.sceneId) && Number(saved?.sceneId) > 0) {
     workspace.sceneId = Number(saved?.sceneId)
   }
-  if (saved?.tool === 'shots' || saved?.tool === 'storyboard' || saved?.tool === 'export') {
+  if (saved?.tool === 'breakdown' || saved?.tool === 'shots' || saved?.tool === 'storyboard' || saved?.tool === 'export') {
     workspace.openTool(saved.tool)
   }
   writeLibraryState('last-opened', key)

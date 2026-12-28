@@ -1,9 +1,8 @@
 # Breakdown workspace and Film Bible
 
-**Planning only · first priority in the [suite roadmap](plan.md#suite-roadmap).**
-The workflows, data model and routes below are proposals. Approve one
-milestone at a time. Start with B1 after reviewing the example. B2 requires
-explicit approval of the schema, lifecycle and backup format before coding.
+The read-only milestone (B1) is implemented. The remaining workflows, data
+model and routes are proposals. B2 requires explicit approval of the schema,
+lifecycle and backup format before coding. [Suite roadmap](plan.md#suite-roadmap)
 
 ## What a director should be able to do
 
@@ -252,8 +251,8 @@ Vue suite, type check and build. Exercise the walkthrough in a browser
 with disposable fixtures. Stop temporary servers and record results,
 skips and migration targets in [STATUS.md](STATUS.md).
 
-Before B1, review the two-view workflow and provisional index with the
-director. Before B2, settle alias ambiguity, the one-link-per-entry rule,
+Review the two-view workflow and provisional index with the director.
+Before B2, settle alias ambiguity, the one-link-per-entry rule,
 approval invalidation, backup version and API contracts. Before B4, agree
 on the extraction categories and evidence required for each. Defer asset
 storage, image generation, scheduling, timeline editing and automatic

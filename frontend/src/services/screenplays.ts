@@ -12,6 +12,7 @@ export interface Scene {
   main_location?: string
   location?: string
   setting?: 'INT' | 'EXT' | null
+  time_of_day?: string | null
   location_unresolved?: boolean
   requires_establishing?: boolean
   analyzed: boolean

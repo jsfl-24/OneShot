@@ -3,6 +3,7 @@ import { storeToRefs } from 'pinia'
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { requestDraftLeaveKey } from '../../app/draftAutosave'
 import { useWorkspace } from '../../app/workspace'
+import FilmBible from './FilmBible.vue'
 import SceneShots from './SceneShots.vue'
 import SceneStoryboard from './SceneStoryboard.vue'
 import ScreenplayComparison from './ScreenplayComparison.vue'
@@ -25,6 +26,9 @@ const { screenplayId: selectedId, sceneId, tool } = storeToRefs(workspace)
 const screenplays = ref<Screenplay[]>([])
 const loading = ref(true)
 const listFailed = ref(false)
+const breakdownView = ref<'scene' | 'bible'>('scene')
+const bibleVisible = computed(() => tool.value === 'breakdown' && breakdownView.value === 'bible')
+const breakdownHeading = ref<HTMLHeadingElement>()
 const fileInput = ref<HTMLInputElement>()
 const revisionOpen = ref(false)
 const file = ref<File>()
@@ -47,6 +51,7 @@ const screenplayQuery = ref('')
 const sceneQuery = ref('')
 const sceneFilter = ref<'all' | 'analyzed' | 'needs-analysis'>('all')
 const orderMode = ref(false)
+const editingOrder = computed(() => tool.value !== 'breakdown' && orderMode.value)
 const sceneList = ref<HTMLOListElement>()
 const reorderingSceneId = ref<number>()
 const reorderError = ref('')
@@ -60,6 +65,8 @@ const scriptOptions = computed(() => screenplays.value.map(({ id, filename }) =>
   label: screenplays.value.some((item) => item.id !== id && item.filename === filename)
     ? `${filename} (#${id})` : filename,
 })))
+const bibleCurrent = computed(() => selectedId.value !== undefined && selectedId.value === lastLoadedScreenplay
+  && !loadingScenes.value && !scenesFailed.value ? { id: selectedId.value, scenes: scenes.value } : undefined)
 const visibleScreenplays = computed(() => {
   const query = screenplayQuery.value.trim().toLowerCase()
   return scriptOptions.value.filter((script) => script.label.toLowerCase().includes(query))
@@ -162,9 +169,10 @@ async function reorderScene(scene: Scene, direction: -1 | 1) {
 }
 
 function onSceneNavigationKey(event: KeyboardEvent) {
-  if (tool.value === 'export') return
+  if (tool.value === 'export' || bibleVisible.value) return
   if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing
-    && !event.repeat && !['INPUT', 'TEXTAREA', 'SELECT'].includes((event.target as HTMLElement)?.tagName)) {
+    && !event.repeat && !(event.target instanceof HTMLElement
+      && (event.target.matches('input, textarea, select') || event.target.isContentEditable))) {
     if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
       event.preventDefault()
       void navigateScene(-1)
@@ -220,7 +228,10 @@ async function selectScreenplay(event: Event) {
   const select = event.target as HTMLSelectElement
   const id = Number(select.value)
   select.value = String(selectedId.value)
-  if (id !== selectedId.value && await requestDraftLeave()) selectedId.value = id
+  if (id !== selectedId.value && await requestDraftLeave()) {
+    sceneId.value = undefined
+    selectedId.value = id
+  }
 }
 
 async function selectScene(id: number) {
@@ -229,6 +240,22 @@ async function selectScene(id: number) {
 
 async function openScreenplay() {
   if (await requestDraftLeave()) workspace.openTool('screenplay')
+}
+
+async function showBreakdown(view: 'scene' | 'bible') {
+  if (view !== breakdownView.value && await requestDraftLeave()) breakdownView.value = view
+}
+
+async function openBibleScene(screenplayId: number, id: number) {
+  if (scriptBusy.value || !await requestDraftLeave()) return
+  if (screenplayId === selectedId.value && !scenes.value.some((scene) => scene.id === id)) sceneRetry.value++
+  selectedId.value = screenplayId
+  sceneId.value = id
+  sceneQuery.value = ''
+  sceneFilter.value = 'all'
+  breakdownView.value = 'scene'
+  await nextTick()
+  breakdownHeading.value?.focus()
 }
 
 async function upload() {
@@ -246,6 +273,7 @@ async function upload() {
     screenplays.value.push(screenplay)
     screenplayQuery.value = ''
     revisionOpen.value = false
+    sceneId.value = undefined
     selectedId.value = screenplay.id
     if (fileInput.value) fileInput.value.value = ''
     file.value = undefined
@@ -289,7 +317,6 @@ watch(selectedId, () => {
   reorderError.value = ''
   analysisError.value = ''
   analysisComplete.value = false
-  sceneId.value = undefined
   visitedShotScenes.value.clear()
   batchPlans.value.clear()
 })
@@ -378,6 +405,36 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
   </template>
 
   <h2 v-if="tool === 'storyboard'">Storyboard</h2>
+  <section v-if="tool === 'breakdown'" class="breakdown" aria-labelledby="breakdown-heading">
+    <h2 id="breakdown-heading" ref="breakdownHeading" tabindex="-1">Breakdown</h2>
+    <div class="breakdown-views" role="group" aria-label="Breakdown views">
+      <button type="button" class="quiet" :aria-pressed="!bibleVisible" @click="showBreakdown('scene')">Scene breakdown</button>
+      <button type="button" class="quiet" :aria-pressed="bibleVisible" @click="showBreakdown('bible')">Film Bible</button>
+    </div>
+    <p v-if="loading" role="status">Loading screenplays…</p>
+    <div v-else-if="listFailed">
+      <p role="alert">Couldn’t load screenplays.</p>
+      <button type="button" @click="loadScreenplays">Retry</button>
+    </div>
+    <div v-else-if="!screenplays.length">
+      <p>{{ bibleVisible ? 'Add a screenplay to start the Film Bible index.' : 'Add a screenplay to see its scene breakdown.' }}</p>
+      <button type="button" @click="openScreenplay">Open Screenplay</button>
+    </div>
+    <p v-else-if="bibleVisible && loadingScenes" role="status">Loading scenes…</p>
+    <FilmBible
+      v-else-if="bibleVisible"
+      :scripts="scriptOptions"
+      :current="bibleCurrent"
+      :navigation-disabled="scriptBusy"
+      @open-scene="openBibleScene"
+    />
+    <label v-else-if="scriptOptions.length > 1" class="breakdown-script">
+      Current screenplay
+      <select :value="selectedId" :disabled="scriptBusy" @change="selectScreenplay">
+        <option v-for="script in scriptOptions" :key="script.id" :value="script.id">{{ script.label }}</option>
+      </select>
+    </label>
+  </section>
   <section v-if="(tool === 'shots' || tool === 'storyboard') && selectedId === undefined" class="screenplays">
     <h2 v-if="tool === 'shots'">Shot Planning</h2>
     <p v-if="loading" role="status">Loading screenplays…</p>
@@ -389,7 +446,7 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
     </template>
   </section>
 
-  <section v-if="selectedId !== undefined" v-show="tool !== 'export'" class="screenplays" aria-labelledby="scenes-heading">
+  <section v-if="selectedId !== undefined" v-show="tool !== 'export' && !bibleVisible" class="screenplays" aria-labelledby="scenes-heading">
     <h2 id="scenes-heading">Scenes</h2>
     <ScreenplayRegenerate
       v-show="tool === 'shots'"
@@ -409,15 +466,15 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
     <div v-else class="scene-workspace">
       <div class="scene-browser">
         <div v-if="scenes.length > 1" class="scene-tools">
-          <input id="scene-search" v-model="sceneQuery" type="search" aria-label="Search scenes" placeholder="Search headings or text" :disabled="orderMode" />
-          <select id="scene-filter" v-model="sceneFilter" aria-label="Filter scenes" :disabled="orderMode">
+          <input id="scene-search" v-model="sceneQuery" type="search" aria-label="Search scenes" placeholder="Search headings or text" :disabled="editingOrder" />
+          <select id="scene-filter" v-model="sceneFilter" aria-label="Filter scenes" :disabled="editingOrder">
             <option value="all">All scenes</option>
             <option value="analyzed">Analyzed</option>
             <option value="needs-analysis">Needs analysis</option>
           </select>
           <button v-if="sceneQuery || sceneFilter !== 'all'" type="button" @click="sceneQuery = ''; sceneFilter = 'all'">Clear filters</button>
-          <button v-else type="button" :aria-pressed="orderMode" @click="orderMode = !orderMode">{{ orderMode ? 'Done' : 'Reorder' }}</button>
-          <p v-if="orderMode">Moves save immediately. Script numbers stay the same.</p>
+          <button v-else-if="tool !== 'breakdown'" type="button" :aria-pressed="editingOrder" @click="orderMode = !orderMode">{{ editingOrder ? 'Done' : 'Reorder' }}</button>
+          <p v-if="editingOrder">Moves save immediately. Script numbers stay the same.</p>
           <p v-else-if="!visibleScenes.length" role="status">No matching scenes.</p>
           <p v-else-if="visibleIndex < 0" role="status">The selected scene is outside these results.</p>
           <p v-if="reorderError" role="alert">{{ reorderError }}</p>
@@ -432,7 +489,7 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
             >
               <span><small>{{ scene.scene_number }}</small> {{ scene.heading }}</span>
             </button>
-            <span v-if="orderMode" class="scene-order-controls" role="group" :aria-label="`Reorder ${scene.heading}`">
+            <span v-if="editingOrder" class="scene-order-controls" role="group" :aria-label="`Reorder ${scene.heading}`">
               <button type="button" class="quiet" :title="`Move ${scene.heading} earlier in director order`" :aria-label="`Move scene ${scenePosition(scene.id) + 1} earlier`" :disabled="scriptBusy || scenePosition(scene.id) <= 0 || reorderingSceneId !== undefined" @click="reorderScene(scene, -1)">↑</button>
               <button type="button" class="quiet" :title="`Move ${scene.heading} later in director order`" :aria-label="`Move scene ${scenePosition(scene.id) + 1} later`" :disabled="scriptBusy || scenePosition(scene.id) === orderedScenes.length - 1 || reorderingSceneId !== undefined" @click="reorderScene(scene, 1)">↓</button>
             </span>
@@ -447,7 +504,28 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
             <button type="button" aria-label="Next scene" title="Next scene (Alt + →)" :disabled="visibleIndex < 0 || visibleIndex === visibleScenes.length - 1" @click="navigateScene(1)">→</button>
           </div>
         </header>
-        <SceneLocationForm v-show="tool !== 'storyboard'" :key="selectedScene.id" :scene="selectedScene" :disabled="analyzing || batchRegenerating || !!shotBusyIds.size" @saved="sceneLocationSaved" />
+        <SceneLocationForm v-show="tool !== 'storyboard' && tool !== 'breakdown'" :key="selectedScene.id" :scene="selectedScene" :disabled="analyzing || batchRegenerating || !!shotBusyIds.size" @saved="sceneLocationSaved" />
+        <div v-if="tool === 'breakdown'" class="scene-breakdown">
+          <dl class="scene-analysis">
+            <dt>Location</dt>
+            <dd>{{ !selectedScene.location_unresolved && selectedScene.main_location || 'Needs location review' }}</dd>
+            <dt>Setting</dt>
+            <dd>{{ selectedScene.setting === 'INT' ? 'Interior' : selectedScene.setting === 'EXT' ? 'Exterior' : 'Unknown' }}</dd>
+            <dt>Time of day</dt>
+            <dd>{{ selectedScene.time_of_day || 'Unknown' }}</dd>
+            <dt>Characters</dt>
+            <dd v-if="selectedScene.analyzed">
+              {{ selectedScene.characters.join(', ') || 'None identified' }}
+              <small v-if="selectedScene.characters.length">Unreviewed mentions</small>
+            </dd>
+            <dd v-else>
+              <p>Analyze this screenplay to see character mentions.</p>
+              <button type="button" @click="openScreenplay">Open Screenplay</button>
+            </dd>
+          </dl>
+          <h4>Screenplay source</h4>
+          <p class="scene-text">{{ selectedScene.raw_text || 'No source text for this scene.' }}</p>
+        </div>
         <SceneStoryboard
           v-if="tool === 'storyboard'"
           :key="selectedScene.id"
@@ -508,6 +586,15 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
 <style scoped>
 .screenplays:first-child { margin-block-end: var(--space-6); }
 .screenplays > h2 { margin-block: 0 var(--space-4); }
+.breakdown { margin-block-end: var(--space-4); }
+.breakdown h2 { margin-block: 0 var(--space-3); }
+.breakdown-views { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-end: var(--space-4); }
+.breakdown-views button[aria-pressed="true"] { background: var(--accent); color: white; border-color: var(--accent); }
+.breakdown-script { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.breakdown-script select { max-width: 100%; padding: 6px; font: inherit; }
+.scene-breakdown h4 { margin-block: var(--space-4) var(--space-2); }
+.scene-breakdown small { display: block; }
+.scene-breakdown dd p { margin-block: 0 var(--space-2); }
 .file-hint { margin-block: 4px 0; font-size: .9rem; }
 .script-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .script-toolbar strong, .script-toolbar select { flex: 1 1 13rem; min-width: 0; }

@@ -170,6 +170,7 @@ async function exitDemo() {
 type Command = { label: string; icon: string; key?: string; run: () => unknown; disabled?: () => boolean }
 const projectTools = [
   { tool: 'screenplay', label: 'Screenplay', icon: 'script', menuIcon: '▤' },
+  { tool: 'breakdown', label: 'Breakdown', icon: 'breakdown', menuIcon: '☷' },
   { tool: 'shots', label: 'Shot Planning', icon: 'shots', menuIcon: '▣' },
   { tool: 'storyboard', label: 'Storyboard', icon: 'storyboard', menuIcon: '▥' },
   { tool: 'export', label: 'Export', icon: 'export', menuIcon: '↓' },
@@ -484,13 +485,16 @@ onUnmounted(() => {
 .workspace-nav :is(button:not(:disabled), a):hover { border-color: var(--shell-line); }
 .workspace-nav [aria-current="page"] { background: var(--accent); color: white; }
 @media (max-width: 440px) {
-  .workspace-nav { gap: 2px; padding: 4px; }
-  .workspace-nav :is(button, a) { min-width: 36px; padding-inline: 5px; font-size: .8125rem; }
+  .workspace-nav { gap: 1px; padding: 4px; }
+  .workspace-nav :is(button, a) { min-width: 32px; padding-inline: 3px; font-size: .75rem; }
   .workspace-nav:has(.icon-control:focus-visible:not([aria-current="page"]))
     .icon-control:not(:focus-visible, [aria-current="page"]) .icon-label {
     grid-template-columns: minmax(0, 0fr);
     margin-inline-start: 0;
     opacity: 0;
   }
+}
+@media (max-width: 375px) {
+  :global(:root) { --workspace-dock-clearance: 100px; }
 }
 </style>

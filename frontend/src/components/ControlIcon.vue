@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ name: 'projects' | 'script' | 'shots' | 'storyboard' | 'export' | 'back' | 'forward' }>()
+defineProps<{ name: 'projects' | 'script' | 'breakdown' | 'shots' | 'storyboard' | 'export' | 'back' | 'forward' }>()
 </script>
 
 <template>
@@ -18,6 +18,8 @@ defineProps<{ name: 'projects' | 'script' | 'shots' | 'storyboard' | 'export' | 
 }
 .icon-script::before { inset: 1px 3px; border: 1.5px solid; border-radius: 2px; }
 .icon-script::after { inset: 5px 5px auto; height: 1px; background: currentColor; box-shadow: 0 3px currentColor, 0 6px currentColor; }
+.icon-breakdown::before { inset: 3px auto auto 1px; width: 3px; height: 2px; background: currentColor; box-shadow: 0 4px currentColor, 0 8px currentColor; }
+.icon-breakdown::after { inset: 3px 1px auto 6px; height: 2px; background: currentColor; box-shadow: 0 4px currentColor, 0 8px currentColor; }
 .icon-shots::before { inset: 2px 1px; border: 1.5px solid; border-radius: 2px; }
 .icon-shots::after { left: 6px; top: 5px; border-block: 3px solid transparent; border-inline-start: 5px solid; }
 .icon-storyboard::before { inset: 2px 1px; border: 1.5px solid; border-radius: 2px; }

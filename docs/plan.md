@@ -2,15 +2,17 @@
 
 ## Next session
 
-**Start with [Breakdown and the Film Bible](BREAKDOWN.md).** Review the
-proposed workflow using the two-scene example, then approve the first
-read-only milestone separately. No implementation, schema or API changes
-are approved by this plan. The [suite roadmap](#suite-roadmap) sets the
-priority over the earlier phase checklists below.
+**The read-only Breakdown workspace and Film Bible index are implemented.**
+Review the two-scene walkthrough and the proposed persistence, ownership,
+and backup contracts before approving the next milestone.
+[Breakdown and the Film Bible](BREAKDOWN.md)
+
+The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
+checklists below.
 
 UI cleanup is paused after step 6 of 8. Keep image generation and model
-selection with the storyboard collaborator. Preserve the current five
-workspaces until the Breakdown milestone adds the sixth.
+selection with the storyboard collaborator. Breakdown is the sixth dock
+destination and sits between Screenplay and Shot Planning.
 
 ## Suite roadmap
 

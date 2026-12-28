@@ -69,7 +69,7 @@ test('shares scenes across tools and resumes a project from the library', async 
     await flushPromises()
     expect(wrapper.get('.scene-text').text()).toBe('Script for scene 21')
     expect(wrapper.findAll('.workspace-nav .icon-control').map((control) => control.attributes('aria-label')))
-      .toEqual(['Projects', 'Screenplay', 'Shot Planning', 'Storyboard', 'Export'])
+      .toEqual(['Projects', 'Screenplay', 'Breakdown', 'Shot Planning', 'Storyboard', 'Export'])
     expect(wrapper.get('.history-controls button:first-child').attributes('aria-label')).toBe('Back')
     await wrapper.get('button[aria-controls=production-constraints]').trigger('click')
     const inspector = wrapper.get('#production-constraints')
@@ -88,7 +88,7 @@ test('shares scenes across tools and resumes a project from the library', async 
     const unsaved = wrapper.get<HTMLDialogElement>('dialog[aria-labelledby="unsaved-title"]')
     unsaved.element.showModal = () => { unsaved.element.open = true }
     unsaved.element.close = () => { unsaved.element.open = false }
-    await wrapper.get('.workspace-nav [aria-label="Storyboard"]').trigger('click')
+    await wrapper.get('.workspace-nav [aria-label="Breakdown"]').trigger('click')
     expect(unsaved.element.open).toBe(true)
     await unsaved.get('button').trigger('click')
     expect(wrapper.get<HTMLInputElement>('.shot-editor input').element.value).toBe('50 mm')
@@ -239,7 +239,34 @@ test('shares scenes across tools and resumes a project from the library', async 
     await reopened.get('button[aria-label="Forward"]').trigger('click')
     expect(exportTool.attributes('aria-current')).toBe('page')
     expect(router.currentRoute.value.path).toBe('/projects/8')
+    const breakdown = reopened.get('.workspace-nav [aria-label="Breakdown"]')
+    await breakdown.trigger('click')
+    expect(reopened.get('.scene-breakdown').text()).toContain('Script for scene 21')
+    await reopened.get('button[aria-label="Back"]').trigger('click')
+    expect(exportTool.attributes('aria-current')).toBe('page')
+    await reopened.get('button[aria-label="Forward"]').trigger('click')
+    expect(breakdown.attributes('aria-current')).toBe('page')
+    await exportTool.trigger('click')
+    await reopened.get('.app-menu button[title="Breakdown"]').trigger('click')
+    expect(breakdown.attributes('aria-current')).toBe('page')
+    await exportTool.trigger('click')
+    const commands = reopened.get<HTMLDialogElement>('dialog[aria-labelledby="command-title"]')
+    commands.element.showModal = () => { commands.element.open = true }
+    commands.element.close = () => { commands.element.open = false }
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
+    await commands.get('input').setValue('Breakdown')
+    await commands.get('input').trigger('keydown', { key: 'Enter' })
+    expect(breakdown.attributes('aria-current')).toBe('page')
   } finally {
     reopened.unmount()
+  }
+
+  const restored = mount(App, { attachTo: document.body, global: { plugins: [router, createPinia()] } })
+  try {
+    await flushPromises()
+    expect(restored.get('.workspace-nav [aria-label="Breakdown"]').attributes('aria-current')).toBe('page')
+    expect(restored.get('.scene-breakdown').text()).toContain('Script for scene 21')
+  } finally {
+    restored.unmount()
   }
 })

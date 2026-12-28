@@ -30,10 +30,15 @@ relationships when choosing coverage.
 
 ## Application boundaries
 
-The bottom dock opens Projects, Screenplay, Shot Planning, Storyboard, and
-Export in the same window. Screenplay, Shot Planning, and Storyboard share
+The bottom dock opens Projects, Screenplay, Breakdown, Shot Planning,
+Storyboard, and Export in the same window. The scene workspaces share
 scene selection. Back and Forward revisit project workspaces and respect
 the same unsaved-draft safeguards as the dock.
+
+Breakdown shows the current scene's screenplay source, resolved location,
+setting, time of day and unreviewed character mentions. Its Film Bible
+index searches saved character mentions and resolved locations across
+screenplays and opens the exact source scene. The index is read-only.
 
 Use the File, Edit, View, and Help menus for project navigation, draft saving,
 and workspace commands. **Ctrl+K** searches those commands. **Ctrl+S** saves
