@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 
 from sqlmodel import Session, select
 
+from oneshot.ai.bible_suggestions import validated_quantity
 from oneshot.db_models import FilmBibleEntry, Project, Scene, SceneElement, Screenplay
 from oneshot.schemas import (
     FilmBibleEntryCreate,
@@ -24,6 +25,11 @@ class EntryInUseError(ConflictError):
     def __init__(self, scene_ids: list[int]) -> None:
         super().__init__("Unlink this entry from its scenes before deleting it.")
         self.scene_ids = scene_ids
+
+
+class StaleBreakdownSuggestion(ConflictError):
+    def __init__(self) -> None:
+        super().__init__("The scene changed. Rerun suggestions before saving.")
 
 
 def _get_project(session: Session, project_id: int) -> Project:
@@ -103,6 +109,28 @@ def _apply_edit(record: FilmBibleEntry | SceneElement, changes: dict) -> None:
 
 def _digest(value: object) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def suggestion_snapshot(scene: Scene) -> str:
+    """Identify the scene and source fields read by suggestions."""
+    return _digest([
+        scene.project_id, scene.screenplay_id, scene.id, scene.heading, scene.raw_text,
+        scene.analyzed, scene.characters, location_identity(scene), scene.time_of_day,
+    ])
+
+
+def _check_suggestion_source(
+    scene: Scene, expected: str | None, quantity: int | None, evidence: str | None,
+    names: list[str],
+) -> None:
+    if expected is None:
+        return
+    if suggestion_snapshot(scene) != expected:
+        raise StaleBreakdownSuggestion()
+    if quantity is not None and not any(
+        validated_quantity(quantity, evidence, name=name) is not None for name in names
+    ):
+        raise InvalidDataError("The suggestion quantity needs support in the scene excerpt.")
 
 
 def _evidence_valid(scene: Scene, evidence: str | None) -> bool:
@@ -199,8 +227,13 @@ def create_entry(session: Session, project_id: int, payload: FilmBibleEntryCreat
         session.add(entry)
         session.flush()
         if payload.first_link is not None:
-            scene = _get_scene(session, project_id, payload.first_link.scene_id)
-            session.add(_new_link(scene, entry, payload.first_link.model_dump(exclude={"scene_id"})))
+            first_link = payload.first_link
+            scene = _get_scene(session, project_id, first_link.scene_id)
+            _check_suggestion_source(
+                scene, first_link.expected_source_snapshot, first_link.quantity, first_link.evidence,
+                [entry.name, *entry.aliases],
+            )
+            session.add(_new_link(scene, entry, first_link.model_dump(exclude={"scene_id"})))
             session.flush()
         return _entry_detail(session, entry)
 
@@ -268,6 +301,10 @@ def attach_entry(
         _get_project(session, project_id)
         scene = _get_scene(session, project_id, scene_id)
         entry = _get_entry(session, project_id, payload.entry_id)
+        _check_suggestion_source(
+            scene, payload.expected_source_snapshot, payload.quantity, payload.evidence,
+            [entry.name, *entry.aliases],
+        )
         existing = session.exec(
             select(SceneElement).where(
                 SceneElement.scene_id == scene_id,

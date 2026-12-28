@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Manual Breakdown and Film Bible editing implemented**
+> Current phase: **Optional local Breakdown suggestions implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,21 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Optional local Breakdown suggestions
+
+- **Suggest elements** requests structured LiteRT output for the selected
+  scene only. The service reuses saved characters and resolved locations,
+  checks verbatim source excerpts, keeps only grounded counts, and groups
+  repeated names. Inferred items are labeled for review.
+- Saving goes through the existing draft and link endpoints. Both recheck
+  the scene snapshot. Generation and cancellation leave saved entries
+  and approvals alone.
+- Passed 369 backend tests, 60 Vue tests, Vue type checking, the production
+  build and Ruff. Disposable tests used simulated model output for evidence,
+  stale results, failed requests, cancellation and draft saves. Live LiteRT
+  was unavailable at the loopback endpoint. No database migration was needed.
+- Next is the [approved context preview](BREAKDOWN.md#b5--approved-context-preview-and-handoff).
 
 ## Manual Breakdown and Film Bible editing
 

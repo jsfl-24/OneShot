@@ -1,10 +1,15 @@
 """Exercise Film Bible persistence with disposable projects and scene IDs."""
 
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
+from starlette.requests import Request
+
 from oneshot.db import get_session
 from oneshot.db_models import Scene, SceneElement
+from oneshot.services import bible_suggestions
+from oneshot.services.bible_service import suggestion_snapshot
 from tests.test_api_constraints import _setup
 
 
@@ -14,6 +19,92 @@ def _entries(project_id):
 
 def _breakdown(project_id, scene_id):
     return f"/projects/{project_id}/scenes/{scene_id}/breakdown"
+
+
+def test_suggestion_disconnect_cancels_pending_generation(client, monkeypatch):
+    cancelled = False
+
+    async def generate(*_):
+        nonlocal cancelled
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled = True
+
+    async def disconnected(_):
+        return True
+
+    monkeypatch.setattr(bible_suggestions, "suggest_scene_elements", generate)
+    monkeypatch.setattr(Request, "is_disconnected", disconnected)
+    response = client.post(f"{_breakdown(1, 1)}/suggestions")
+    assert response.status_code == 499
+    assert cancelled
+
+
+def test_suggestion_save_requires_current_scene_and_keeps_approvals_separate(client):
+    project, script, scene_id = _setup(client)
+    project_id = project["id"]
+    entries = _entries(project_id)
+    breakdown = _breakdown(project_id, scene_id)
+    scene_rows = client.get(f"/screenplays/{script['id']}/scenes").json()["scenes"]
+    other_scene_id = scene_rows[1]["id"]
+    quote = "Maya carries two brass keys."
+    session_scope = contextmanager(client.app.dependency_overrides[get_session])
+    with session_scope() as session:
+        for ident in (scene_id, other_scene_id):
+            scene = session.get(Scene, ident)
+            scene.heading = "INT. HALL - DAY"
+            scene.raw_text = quote
+        session.commit()
+        token = suggestion_snapshot(session.get(Scene, scene_id))
+
+    saved_entry = client.post(entries, json={
+        "category": "prop", "name": "Keys", "aliases": ["Brass key"],
+    }).json()
+    entry_url = f"{entries}/{saved_entry['id']}"
+    assert client.post(f"{entry_url}/approve", json={"expected_version": 1}).is_success
+    attach = {
+        "entry_id": saved_entry["id"], "evidence": quote, "quantity": 2,
+        "expected_source_snapshot": token, "source_kind": "screenplay",
+    }
+    assert client.post(_breakdown(project_id, other_scene_id), json=attach).status_code == 409
+    assert client.post(breakdown, json={**attach, "quantity": 7}).status_code == 422
+    invented = client.post(breakdown, json={**attach, "evidence": "Maya saw two brass keys."})
+    assert invented.status_code == 422
+    assert "Evidence must appear" in invented.json()["detail"]
+    assert client.get(breakdown).json() == []
+    response = client.post(breakdown, json=attach)
+    assert response.is_success, response.text
+    linked = response.json()
+    assert linked["status"] == "draft"
+    assert linked["approved_entry_version"] is None
+    assert client.get(entry_url).json()["status"] == "approved"
+
+    with session_scope() as session:
+        scene = session.get(Scene, scene_id)
+        scene.raw_text += "\nMaya opens the door."
+        session.commit()
+        fresh = suggestion_snapshot(scene)
+
+    request = {
+        "category": "prop", "name": "Brass keys", "retry_key": "accept-draft",
+        "first_link": {
+            "scene_id": scene_id, "source_kind": "screenplay", "quantity": 2,
+            "evidence": quote, "expected_source_snapshot": token,
+        },
+    }
+    response = client.post(entries, json=request)
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "stale_breakdown_suggestion"
+    assert client.post(breakdown, json=attach).status_code == 409
+    assert len(client.get(entries).json()) == 1
+    request["first_link"]["expected_source_snapshot"] = fresh
+    response = client.post(entries, json=request)
+    assert response.is_success, response.text
+    assert response.json()["status"] == "draft"
+    assert response.json()["usage"][0]["status"] == "draft"
+    assert response.json()["usage"][0]["quantity"] == 2
+    assert len(client.get(breakdown).json()) == 2
 
 
 def test_bible_entry_replay_version_and_link_lifecycle(client):

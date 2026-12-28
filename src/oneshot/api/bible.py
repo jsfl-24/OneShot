@@ -1,14 +1,16 @@
 """Project Film Bible catalogue and per-scene links."""
 
-from contextlib import contextmanager
+import asyncio
+from contextlib import contextmanager, suppress
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, Query, Response
+from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
 
 from oneshot.api.deps import DbSession
 from oneshot.api.errors import http_error
 from oneshot.schemas import (
     BibleCategory,
+    BibleSuggestions,
     FilmBibleApprove,
     FilmBibleEntryCreate,
     FilmBibleEntryDetail,
@@ -19,7 +21,7 @@ from oneshot.schemas import (
     SceneElementRead,
     SceneElementUpdate,
 )
-from oneshot.services import bible_service
+from oneshot.services import bible_service, bible_suggestions
 from oneshot.services.errors import ConflictError, InvalidDataError, NotFoundError
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["film bible"])
@@ -32,6 +34,11 @@ Identifier = Annotated[int, Path(ge=1, le=2**63 - 1)]
 def _translate_errors():
     try:
         yield
+    except bible_service.StaleBreakdownSuggestion as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "stale_breakdown_suggestion", "message": str(exc)},
+        ) from exc
     except bible_service.EntryInUseError as exc:
         raise HTTPException(
             status_code=409, detail={"message": str(exc), "scene_ids": exc.scene_ids}
@@ -93,6 +100,29 @@ def approve_entry(
 def list_links(project_id: Identifier, scene_id: Identifier, session: DbSession):
     with _translate_errors():
         return bible_service.list_links(session, project_id, scene_id)
+
+
+@router.post("/scenes/{scene_id}/breakdown/suggestions", response_model=BibleSuggestions)
+async def suggest_scene_elements(
+    project_id: Identifier, scene_id: Identifier, session: DbSession, request: Request,
+):
+    with _translate_errors():
+        generation = asyncio.create_task(
+            bible_suggestions.suggest_scene_elements(session, project_id, scene_id)
+        )
+        try:
+            while not generation.done():
+                await asyncio.wait({generation}, timeout=0.25)
+                if not generation.done() and await request.is_disconnected():
+                    return Response(status_code=499)
+            return generation.result()
+        except bible_suggestions.SuggestionGenerationError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        finally:
+            if not generation.done():
+                generation.cancel()
+                with suppress(asyncio.CancelledError):
+                    await generation
 
 
 @router.post("/scenes/{scene_id}/breakdown", response_model=SceneElementRead, status_code=201)

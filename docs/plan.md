@@ -2,10 +2,11 @@
 
 ## Next session
 
-**Breakdown and Film Bible support manual editing, approval and revision
-carry.** The next milestone adds optional local suggestions. Review the
-extraction categories and evidence rules before implementation.
-[Local suggestions milestone](BREAKDOWN.md#b4--optional-local-suggestions)
+**Breakdown and Film Bible support manual editing, approval, revision
+carry and optional local suggestions.** The next milestone previews
+approved context for downstream work. Review what to include and how to
+explain excluded or stale facts.
+[Approved context milestone](BREAKDOWN.md#b5--approved-context-preview-and-handoff)
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.

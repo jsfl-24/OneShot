@@ -109,6 +109,7 @@ BibleEvidence = Annotated[
 BibleRetryKey = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)
 ]
+BreakdownSourceSnapshot = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 
 
 def _unique_bible_aliases(aliases: list[BibleName]) -> list[BibleName]:
@@ -145,6 +146,7 @@ class SceneElementFields(BaseModel, extra="forbid"):
 
 class SceneElementCreateForScene(SceneElementFields):
     scene_id: PositiveInteger
+    expected_source_snapshot: BreakdownSourceSnapshot | None = Field(default=None, exclude=True)
 
 
 class FilmBibleEntryCreate(FilmBibleEntryFields):
@@ -175,6 +177,21 @@ class FilmBibleEntryUpdate(BaseModel, extra="forbid"):
 
 class SceneElementAttach(SceneElementFields):
     entry_id: PositiveInteger
+    expected_source_snapshot: BreakdownSourceSnapshot | None = Field(default=None, exclude=True)
+
+
+class BibleSuggestion(BaseModel, extra="forbid"):
+    category: BibleCategory
+    name: BibleName
+    quantity: PositiveInteger | None
+    evidence: BibleEvidence | None
+    inferred: bool
+    source_kind: Literal["screenplay", "analysis"]
+
+
+class BibleSuggestions(BaseModel):
+    source_snapshot: BreakdownSourceSnapshot
+    candidates: list[BibleSuggestion]
 
 
 class SceneElementUpdate(BaseModel, extra="forbid"):

@@ -11,6 +11,7 @@ providers directly from routes or services.
 """
 
 import math
+from ipaddress import ip_address
 
 # pyrefly: ignore [missing-import]
 import httpx
@@ -120,6 +121,8 @@ async def generate(
     temperature: float | None = None,
     max_tokens: int | None = None,
     json_schema: dict | None = None,
+    *,
+    local_only: bool = False,
 ) -> str:
     """Generate text using LiteRT.
 
@@ -134,7 +137,7 @@ async def generate(
         model = settings.LITERT_LLM_MODEL
     max_tokens = settings.LLM_MAX_TOKENS if max_tokens is None else max_tokens
 
-    return await _generate_litert(prompt, model, max_tokens, json_schema)
+    return await _generate_litert(prompt, model, max_tokens, json_schema, local_only=local_only)
 
 
 async def embed(
@@ -152,7 +155,21 @@ async def embed(
     return await _embed_litert(text, model)
 
 
-async def _generate_litert(prompt: str, model: str, max_tokens: int, json_schema: dict | None = None) -> str:
+def _loopback_url() -> str:
+    try:
+        url = httpx.URL(settings.LITERT_LLM_URL)
+        is_local = url.host == "localhost" or ip_address(url.host).is_loopback
+    except (httpx.InvalidURL, ValueError):
+        raise ValueError("Breakdown suggestions need a loopback LiteRT service URL.") from None
+    if url.scheme not in {"http", "https"} or not is_local or url.query or url.fragment:
+        raise ValueError("Breakdown suggestions need a loopback LiteRT service URL.")
+    return str(url)
+
+
+async def _generate_litert(
+    prompt: str, model: str, max_tokens: int, json_schema: dict | None = None, *,
+    local_only: bool = False,
+) -> str:
     payload: dict = {
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
@@ -160,9 +177,11 @@ async def _generate_litert(prompt: str, model: str, max_tokens: int, json_schema
     }
     if json_schema is not None:
         payload["response_format"] = {"type": "json_object"}
-    async with _client() as client:
+    base_url = _loopback_url() if local_only else settings.LITERT_LLM_URL
+    client = httpx.AsyncClient(timeout=_inference_timeout(), trust_env=False) if local_only else _client()
+    async with client:
         response = await client.post(
-            f"{settings.LITERT_LLM_URL}/v1/chat/completions",
+            f"{base_url.rstrip('/')}/v1/chat/completions",
             json=payload,
         )
         response.raise_for_status()

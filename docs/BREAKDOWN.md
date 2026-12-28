@@ -1,7 +1,7 @@
 # Breakdown workspace and Film Bible
 
-The workspace, persistence, and manual editing milestones (B1–B3) are
-implemented. B4 adds optional local suggestions.
+The workspace, persistence, manual editing, and local suggestions
+milestones (B1–B4) are implemented.
 [Suite roadmap](plan.md#suite-roadmap)
 
 ## What a director should be able to do
@@ -264,16 +264,20 @@ versions alongside the full backend and Vue suites and a browser walkthrough.
 
 ### B4 — Optional local suggestions
 
+- Use **Suggest elements** in the selected scene. The review list shows
+  excerpts and flags inferred candidates. Choose an existing entry or
+  create one with its first scene use. Saving creates a draft scene link.
 - Start with one explicitly selected scene. Reuse analyzed characters and
   resolved location first. Use a separate structured extraction request
   for additional production elements. Send the minimum local context to
   Gemma 4 E2B via the existing LiteRT interface. The model has no database
   access and cannot choose stored IDs, approve facts or write records.
 - Validate category, name, optional quantity and exact supporting text
-  against the scene. Mark inferred requirements separately for manual
-  review. Reject invalid output and show the reason. Recheck source identity
-  after inference and again on acceptance. Keep manual work usable through
-  timeout, cancellation or model failure.
+  against the scene. Keep quantities unknown when the excerpt lacks an
+  explicit count for the named element. Reject invalid output and show
+  the reason. Recheck the scene after inference and again under the write
+  lock when saving. Keep manual editing available during inference and
+  after timeout, cancellation or model failure.
 - **Exit check** — mock malformed JSON, unsupported categories, invented
   evidence, repeated mentions, ambiguous aliases, changed source, stale
   responses and cancellation. Repeated runs preserve approved and edited
@@ -293,8 +297,8 @@ versions alongside the full backend and Vue suites and a browser walkthrough.
 
 ## API surface
 
-B1 uses existing reads. The editing and carry routes are available.
-The suggestions and context routes are planned. Scope these routes under
+B1 uses existing reads. Editing, carry and suggestions routes are
+available. The context route is planned. Scope these routes under
 `/projects/{project_id}`. Keep existing scene and shot response shapes stable.
 
 | Operation | Relative path | Contract |
@@ -326,7 +330,6 @@ with disposable fixtures. Stop temporary servers and record results,
 skips and migration targets in [STATUS.md](STATUS.md).
 
 Review the two-view workflow and provisional index with the director.
-Before B4, agree
-on the extraction categories and evidence required for each. Defer asset
+Before B5, review which approved facts the context preview should include. Defer asset
 storage, image generation, scheduling, timeline editing and automatic
 downstream regeneration to their respective roadmap decisions.

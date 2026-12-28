@@ -33,6 +33,22 @@ export interface LinkFields {
   source_kind: 'manual' | 'screenplay' | 'analysis'
 }
 
+export interface BreakdownSuggestion {
+  category: BibleCategory
+  name: string
+  quantity: number | null
+  evidence: string | null
+  inferred: boolean
+  source_kind: 'screenplay' | 'analysis'
+}
+
+export interface SceneSuggestions {
+  source_snapshot: string
+  candidates: BreakdownSuggestion[]
+}
+
+type LinkDraft = LinkFields & { expected_source_snapshot?: string }
+
 export interface SceneElement extends LinkFields {
   id: number
   entry_id: number
@@ -53,7 +69,7 @@ export interface BibleEntryDetail extends BibleEntry {
 }
 
 export class BibleRequestError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly code?: string) {
     super(message)
   }
 }
@@ -63,7 +79,7 @@ async function request<T>(project: number, path: string, options?: RequestInit):
   if (!response.ok) {
     const detail = (await response.json().catch(() => null))?.detail
     const message = typeof detail === 'string' ? detail : detail?.message ?? detail?.[0]?.msg
-    throw new BibleRequestError(response.status, message ?? `The server returned HTTP ${response.status}.`)
+    throw new BibleRequestError(response.status, message ?? `The server returned HTTP ${response.status}.`, detail?.code)
   }
   return response.status === 204 ? undefined as T : response.json()
 }
@@ -82,7 +98,7 @@ export const getBibleEntry = (project: number, entry: number, signal?: AbortSign
   request<BibleEntryDetail>(project, `${entries}/${entry}`, { signal })
 
 export const createBibleEntry = (
-  project: number, data: EntryFields & { retry_key?: string; first_link?: LinkFields & { scene_id: number } },
+  project: number, data: EntryFields & { retry_key?: string; first_link?: LinkDraft & { scene_id: number } },
 ) => request<BibleEntryDetail>(project, entries, write('POST', data))
 
 export const updateBibleEntry = (project: number, entry: number, version: number, data: EntryFields) =>
@@ -97,7 +113,10 @@ export const deleteBibleEntry = (project: number, entry: BibleEntry) =>
 export const listSceneElements = (project: number, scene: number, signal?: AbortSignal) =>
   request<SceneElement[]>(project, links(scene), { signal })
 
-export const attachBibleEntry = (project: number, scene: number, entry: number, data: LinkFields) =>
+export const suggestSceneElements = (project: number, scene: number, signal: AbortSignal) =>
+  request<SceneSuggestions>(project, `${links(scene)}/suggestions`, { method: 'POST', signal })
+
+export const attachBibleEntry = (project: number, scene: number, entry: number, data: LinkDraft) =>
   request<SceneElement>(project, links(scene), write('POST', { ...data, entry_id: entry }))
 
 export const updateSceneElement = (project: number, link: SceneElement, data: LinkFields) =>

@@ -60,6 +60,34 @@ async def test_generate_litert(monkeypatch, _patch_client):
     assert _patch_client["body"]["max_tokens"] == 4096
 
 
+async def test_local_only_generation_rejects_nonloopback_without_request(monkeypatch, _patch_client):
+    monkeypatch.setattr(llm.settings, "LITERT_LLM_URL", "https://example.invalid")
+    with pytest.raises(ValueError, match="loopback"):
+        await llm.generate("private scene", local_only=True)
+    assert not _patch_client
+
+
+async def test_local_only_generation_ignores_http_proxy_settings(monkeypatch):
+    monkeypatch.setattr(llm.settings, "LITERT_LLM_URL", "http://127.0.0.1:8101")
+    observed = {}
+    client_class = httpx.AsyncClient
+
+    def handler(request):
+        observed["url"] = str(request.url)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    def client(**kwargs):
+        observed["trust_env"] = kwargs["trust_env"]
+        return client_class(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", client)
+    assert await llm.generate("private scene", local_only=True) == "ok"
+    assert observed == {
+        "url": "http://127.0.0.1:8101/v1/chat/completions",
+        "trust_env": False,
+    }
+
+
 async def test_generate_litert_uses_default_model(monkeypatch, _patch_client):
     _patch_client["default_response"] = {
         "choices": [{"message": {"content": "ok"}}]

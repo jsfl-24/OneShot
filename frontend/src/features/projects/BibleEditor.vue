@@ -3,7 +3,7 @@ import { computed, inject, onMounted, reactive, shallowRef } from 'vue'
 import { requestDraftLeaveKey } from '../../app/draftAutosave'
 import {
   attachBibleEntry, bibleCategories, BibleRequestError, createBibleEntry, getBibleEntry, listSceneElements,
-  updateBibleEntry, updateSceneElement, type BibleCategory, type BibleEntry, type EntryFields,
+  updateBibleEntry, updateSceneElement, type BibleCategory, type BibleEntry, type BreakdownSuggestion, type EntryFields,
   type LinkFields, type SceneElement,
 } from '../../services/bible'
 import RecoveryDraftActions from './RecoveryDraftActions.vue'
@@ -15,8 +15,9 @@ const props = defineProps<{
   entry?: BibleEntry
   link?: SceneElement
   choices?: BibleEntry[]
+  suggestion?: BreakdownSuggestion & { source_snapshot: string }
 }>()
-const emit = defineEmits<{ close: []; saved: [entryId?: number] }>()
+const emit = defineEmits<{ close: []; saved: [entryId?: number]; staleSuggestion: [message: string] }>()
 const leave = inject(requestDraftLeaveKey, async () => true)
 const entry = shallowRef(props.entry)
 const link = shallowRef(props.link)
@@ -31,11 +32,17 @@ const form = reactive({
 })
 const busy = shallowRef(false)
 const error = shallowRef('')
+const staleSuggestion = shallowRef(false)
 const conflict = shallowRef<BibleEntry | SceneElement>()
 const currentVersion = computed(() => entry.value?.version ?? link.value?.version ?? null)
 const draftKey = computed(() => {
   if (entry.value) return `bible-entry:${props.projectId}:${entry.value.id}`
-  return `bible:${props.projectId}:${props.sceneId ?? 'project'}:${link.value?.id ?? (picking.value ? 'attach' : 'new')}`
+  const mode = link.value?.id ?? (picking.value ? 'attach' : 'new')
+  const suggestion = props.suggestion
+  const origin = suggestion
+    ? `:suggestion:${suggestion.category}:${suggestion.name}:${suggestion.source_snapshot}`
+    : ''
+  return `bible:${props.projectId}:${props.sceneId ?? 'project'}:${mode}${origin}`
 })
 const recovery = useRecoveryDraft(
   () => draftKey.value, () => currentVersion.value, () => ({ ...form }),
@@ -53,13 +60,13 @@ const title = computed(() => {
 
 function resetFields() {
   Object.assign(form, {
-    category: entry.value?.category ?? 'character',
-    name: entry.value?.name ?? '',
+    category: entry.value?.category ?? props.suggestion?.category ?? 'character',
+    name: entry.value?.name ?? props.suggestion?.name ?? '',
     aliases: entry.value?.aliases.join('\n') ?? '',
     description: entry.value?.description ?? '',
-    quantity: link.value?.quantity ?? undefined,
+    quantity: link.value?.quantity ?? props.suggestion?.quantity ?? undefined,
     notes: link.value?.notes ?? '',
-    evidence: link.value?.evidence ?? '',
+    evidence: link.value?.evidence ?? props.suggestion?.evidence ?? '',
   })
 }
 
@@ -98,7 +105,7 @@ function reapply() {
 }
 
 async function save() {
-  if (busy.value || stale.value || conflict.value) return
+  if (busy.value || stale.value || conflict.value || staleSuggestion.value) return
   busy.value = true
   error.value = ''
   const entryFields: EntryFields = {
@@ -107,12 +114,16 @@ async function save() {
     description: form.description.trim() || null,
   }
   const evidence = form.evidence.trim() || null
+  const previousSource = link.value ?? props.suggestion
   const linkFields: LinkFields = {
     quantity: form.quantity === undefined || form.quantity === '' ? null : Number(form.quantity),
     notes: form.notes.trim() || null,
     evidence,
-    source_kind: link.value && evidence === link.value.evidence ? link.value.source_kind : evidence ? 'screenplay' : 'manual',
+    source_kind: previousSource && evidence === previousSource.evidence
+      ? previousSource.source_kind
+      : evidence ? 'screenplay' : 'manual',
   }
+  const linkDraft = { ...linkFields, expected_source_snapshot: props.suggestion?.source_snapshot }
   let entryId = entry.value?.id
   try {
     if (entry.value) {
@@ -120,9 +131,9 @@ async function save() {
     } else if (link.value) {
       await updateSceneElement(props.projectId, link.value, linkFields)
     } else if (props.sceneId !== undefined && picking.value) {
-      await attachBibleEntry(props.projectId, props.sceneId, Number(form.selected), linkFields)
+      await attachBibleEntry(props.projectId, props.sceneId, Number(form.selected), linkDraft)
     } else {
-      const firstLink = props.sceneId === undefined ? undefined : { ...linkFields, scene_id: props.sceneId }
+      const firstLink = props.sceneId === undefined ? undefined : { ...linkDraft, scene_id: props.sceneId }
       const created = await createBibleEntry(props.projectId, {
         ...entryFields, first_link: firstLink, retry_key: firstLink ? form.retryKey : undefined,
       })
@@ -132,7 +143,10 @@ async function save() {
     emit('saved', entryId)
   } catch (failure) {
     error.value = failure instanceof Error ? failure.message : 'Couldn’t save this draft.'
-    if (failure instanceof BibleRequestError && failure.status === 409) {
+    if (failure instanceof BibleRequestError && failure.code === 'stale_breakdown_suggestion') {
+      staleSuggestion.value = true
+      emit('staleSuggestion', error.value)
+    } else if (failure instanceof BibleRequestError && failure.status === 409) {
       conflict.value = await fetchConflict().catch(() => undefined)
     }
   } finally {
@@ -188,7 +202,9 @@ async function save() {
     </div>
     <div class="editor-actions">
       <button type="button" class="quiet" :disabled="busy" @click="cancel">Cancel</button>
-      <button type="submit" :disabled="busy || stale || !!conflict">{{ busy ? 'Saving…' : 'Save changes' }}</button>
+      <button type="submit" :disabled="busy || stale || !!conflict || staleSuggestion">
+        {{ busy ? 'Saving…' : suggestion ? 'Save as draft' : 'Save changes' }}
+      </button>
     </div>
     <RecoveryDraftActions :recovery="recovery" :disabled="busy" />
   </form>

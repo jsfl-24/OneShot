@@ -45,6 +45,11 @@ notes, evidence and quantities belong to the link. Changes to the entry
 or quoted source can put the use back into review. Screenplay Comparison
 can preview and copy selected links into a revision as drafts.
 
+**Suggest elements** runs on demand for the selected scene through local
+LiteRT. The review list shows source excerpts and marks inferred
+requirements. A director can edit a suggestion, dismiss it, or save a
+draft scene use. If the source changes before saving, rerun suggestions.
+
 Project copies and restores assign fresh IDs to entries and scenes.
 Backups use version 1 for empty catalogues, version 2 for draft catalogues,
 and version 3 when the catalogue contains approvals. Restore accepts all
