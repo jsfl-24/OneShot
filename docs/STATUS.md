@@ -10,6 +10,14 @@ retired inference providers and superseded constraint rules.
 
 ---
 
+## Shot Planning follow-up — Storyboard visibility
+
+- Moved the Storyboard disclosure directly under the Shots heading. It
+  remains visible while shots load, after a load failure, and when the
+  selected scene has no approved shots.
+- Passed 52 Vue tests, Vue type checking, and the production build. The
+  storyboard still uses approved shots in playback order.
+
 ## Shot Planning follow-up — Establishing shots
 
 - The generation prompt now gives a required wide opener priority over

@@ -47,6 +47,7 @@ test('previews approved storyboard frames in playback order without changing the
     const preview = wrapper.get<HTMLDetailsElement>('details.storyboard')
     preview.element.open = true
     expect(preview.get('summary').text()).toBe('Storyboard · 2 approved')
+    expect(wrapper.get('h3').element.nextElementSibling).toBe(preview.element)
     expect(preview.findAll('li strong').map((frame) => frame.text())).toEqual(['Shot 07', 'Shot 02'])
     expect(preview.text()).toContain('First frame')
     expect(preview.text()).not.toContain('Draft frame')
@@ -75,6 +76,35 @@ test('previews approved storyboard frames in playback order without changing the
     wrapper.unmount()
   }
   expect(revokeObjectURL).toHaveBeenCalledWith('blob:storyboard-frame')
+})
+
+test('keeps Storyboard visible while shots load, fail, and retry with no approvals', async () => {
+  let finishLoad: ((response: Response) => void) | undefined
+  const request = vi.fn()
+    .mockImplementationOnce(() => new Promise<Response>((resolve) => { finishLoad = resolve }))
+    .mockResolvedValueOnce(Response.json([shot]))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
+  try {
+    const preview = wrapper.get<HTMLDetailsElement>('details.storyboard')
+    const summary = preview.get('summary')
+    preview.element.open = true
+    expect(summary.isVisible()).toBe(true)
+    expect(summary.text()).toBe('Storyboard')
+    expect(preview.text()).toContain('Checking for approved shots')
+
+    finishLoad!(Response.json({ detail: 'Shots unavailable' }, { status: 503 }))
+    await flushPromises()
+    expect(summary.isVisible()).toBe(true)
+    expect(preview.text()).toContain('Retry loading the saved shots')
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(summary.text()).toBe('Storyboard · 0 approved')
+    expect(preview.text()).toContain('Approve a shot to see it here.')
+    expect(request.mock.calls.map(([path]) => path)).toEqual(['/api/scenes/2/shots', '/api/scenes/2/shots'])
+  } finally {
+    wrapper.unmount()
+  }
 })
 
 test('generates a first shot list for a scene with confirmed constraints', async () => {

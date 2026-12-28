@@ -350,6 +350,21 @@ onMounted(load)
 <template>
   <section class="shots" :aria-labelledby="`shots-heading-${sceneId}`">
     <h3 :id="`shots-heading-${sceneId}`">Shots</h3>
+    <details class="storyboard">
+      <summary>{{ loading || loadFailed ? 'Storyboard' : `Storyboard · ${storyboardShots.length} approved` }}</summary>
+      <p v-if="loading">Checking for approved shots…</p>
+      <p v-else-if="loadFailed">Retry loading the saved shots to see this storyboard.</p>
+      <p v-else-if="!storyboardShots.length">Approve a shot to see it here.</p>
+      <ol v-else class="storyboard-frames">
+        <li v-for="shot in storyboardShots" :key="shot.id">
+          <strong>{{ shot.ref }}</strong>
+          <p class="frame-description">{{ shot.visual_description }}</p>
+          <p class="frame-camera">{{ shot.shot_type }} · {{ shot.camera_angle }} · {{ shot.duration }} s</p>
+          <p>{{ shot.action }}</p>
+          <StoryboardPrompt :shot="shot" />
+        </li>
+      </ol>
+    </details>
     <section v-if="!loading && !loadFailed" class="shot-coverage" :aria-labelledby="`coverage-heading-${sceneId}`">
       <h4 :id="`coverage-heading-${sceneId}`">Coverage</h4>
       <ul v-if="coverageGaps.length">
@@ -406,19 +421,6 @@ onMounted(load)
       <p>Generation warnings</p>
       <ul><li v-for="(warning, index) in warnings" :key="index">{{ warning }}</li></ul>
     </div>
-    <details v-if="!loading && !loadFailed" class="storyboard">
-      <summary>Storyboard · {{ storyboardShots.length }} approved</summary>
-      <p v-if="!storyboardShots.length">Approve a shot to see it here.</p>
-      <ol v-else class="storyboard-frames">
-        <li v-for="shot in storyboardShots" :key="shot.id">
-          <strong>{{ shot.ref }}</strong>
-          <p class="frame-description">{{ shot.visual_description }}</p>
-          <p class="frame-camera">{{ shot.shot_type }} · {{ shot.camera_angle }} · {{ shot.duration }} s</p>
-          <p>{{ shot.action }}</p>
-          <StoryboardPrompt :shot="shot" />
-        </li>
-      </ol>
-    </details>
     <div v-if="shots.length > 1" class="shot-filter">
       <label for="shot-filter">Show</label>
       <select id="shot-filter" v-model="shotFilter" :disabled="busy || editorOpen || deleting !== undefined">
@@ -497,7 +499,20 @@ onMounted(load)
 .constraint-blocker p { margin: 0; }
 .shots > button + .shot-action { margin-inline-start: var(--space-2); }
 .storyboard { margin-block: 12px; }
-.storyboard summary { cursor: pointer; font-weight: 700; }
+.storyboard > summary {
+  width: fit-content;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--shell-line);
+  border-radius: 8px;
+  background: var(--shell-surface);
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 700;
+}
+.storyboard > summary:is(:hover, :focus-visible), .storyboard[open] > summary {
+  color: var(--accent);
+  border-color: currentColor;
+}
 .storyboard-frames {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));

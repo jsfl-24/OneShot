@@ -17,9 +17,9 @@ location and time of day to describe one still frame. The existing endpoint
 and [sample JSON handoff](storyboard-prompt.example.json) are ready for the
 collaborator who owns image generation and model selection.
 
-**Workflow cleanup 6 of 8 is complete.** Storyboard UI cleanup is deferred.
-When it resumes, place review after the shot list and keep prompt and image
-actions beside each approved frame. Settings and diagnostics follow.
+**Workflow cleanup 6 of 8 is complete.** Storyboard now opens from directly
+under the Shots heading. Further storyboard UI cleanup is deferred.
+Settings and diagnostics follow.
 Final visual polish and Windows packaging stay deferred.
 
 **Phase 8.1 — working desktop skeleton.** The [development launcher](../README.md)
