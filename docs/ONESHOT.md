@@ -19,9 +19,9 @@ for development conventions.
    cinematic knowledge and generate structured drafts for selected scenes.
 4. Review framing, angle, lens, movement, duration, action, dialogue, visual
    description and continuity. Edit drafts, add director notes and approve shots.
-5. Planned outputs include export and individual storyboard prompts for approved
-   shots. Optional image generation must fail independently of shot planning.
-   The export stub does not deliver a production plan.
+5. Open Storyboard to preview approved shots for the selected scene and
+   generate individual still-frame prompts. Open Export to download the
+   project's approved shots in playback order as CSV or PDF.
 
 **Shot boundaries** follow shifts in subject, action, narrative beat, dialogue,
 visual information or camera coverage needed for continuity. Sentence boundaries
@@ -29,6 +29,11 @@ alone are insufficient. Preserve scene context and the previous shot's visual
 relationships when choosing coverage.
 
 ## Application boundaries
+
+The bottom dock opens Projects, Screenplay, Shot Planning, Storyboard, and
+Export in the same window. Screenplay, Shot Planning, and Storyboard share
+scene selection. Back and Forward revisit project workspaces and respect
+the same unsaved-draft safeguards as the dock.
 
 Use the File, Edit, View, and Help menus for project navigation, draft saving,
 and workspace commands. **Ctrl+K** searches those commands. **Ctrl+S** saves

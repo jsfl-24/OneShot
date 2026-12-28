@@ -17,8 +17,11 @@ location and time of day to describe one still frame. The existing endpoint
 and [sample JSON handoff](storyboard-prompt.example.json) are ready for the
 collaborator who owns image generation and model selection.
 
-**Workflow cleanup 6 of 8 is complete.** Storyboard now opens from directly
-under the Shots heading. Further storyboard UI cleanup is deferred.
+**Workflow cleanup 6 of 8 is complete.** The dock now offers Projects,
+Screenplay, Shot Planning, Storyboard, and Export. Storyboard shares scene
+selection with the editing workspaces and generates prompts for approved shots.
+The existing preview remains directly under Shots. Export downloads
+project-wide approved-shot CSV and PDF files in playback order.
 Settings and diagnostics follow.
 Final visual polish and Windows packaging stay deferred.
 
@@ -53,7 +56,7 @@ icon labels. Startup animation and the broader accessibility pass remain open.
 Keep Tauri integration and Windows packaging for the final release milestone.
 The startup loader remains open.
 The director verified the Vue workflow and approved retirement of the HTML
-harness. Phase 7 and export design remain deferred.
+harness. Phase 7 image generation and broader export design remain deferred.
 Verify each increment before moving on. Stop after 8.1 for a walkthrough.
 
 ### Proposed structure

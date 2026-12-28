@@ -1,6 +1,6 @@
 # OneShot — Development Status
 
-> Last updated: 2026-12-27
+> Last updated: 2026-12-28
 > Current phase: **Phase 8.1 workflow cleanup 6 of 8 complete**
 > Portable AI services milestones 1–7 are complete.
 
@@ -9,6 +9,20 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Project navigation — Storyboard and Export
+
+- The five dock capsules open the library and four project workspaces.
+  Scene selection is shared across Screenplay, Shot Planning, and Storyboard.
+  Back, Forward, and the dock use the existing draft safeguards.
+- Storyboard shows the selected scene's approved shots and still-frame
+  prompts. The disclosure under Shots remains available. Export reuses the
+  project-wide approved-shot CSV and PDF downloads in playback order.
+- Passed 52 Vue tests, Vue type checking, the production build, 323 backend
+  tests, and Ruff. Chromium with disposable fixtures verified hover and
+  keyboard-focus labels at 390 px, the Storyboard preview and empty state,
+  and the Export workspace. The fixture server was stopped. Prompt and
+  download UI tests used mocked responses. Live inference was outside this check.
 
 ## Shot Planning follow-up — Storyboard visibility
 

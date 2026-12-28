@@ -2,7 +2,7 @@
 import { onUnmounted, ref, watch } from 'vue'
 import { generateStoryboardImage, generateStoryboardPrompt, type Shot } from '../../services/shots'
 
-const props = defineProps<{ shot: Shot }>()
+const props = defineProps<{ shot: Shot; allowImage?: boolean }>()
 const result = ref<Awaited<ReturnType<typeof generateStoryboardPrompt>>>()
 const loading = ref<'prompt' | 'image'>()
 const imageUrl = ref<string>()
@@ -69,7 +69,7 @@ async function generate(kind: 'prompt' | 'image') {
       <p>{{ result.prompt }}</p>
       <p v-if="result.negative_prompt"><strong>Avoid:</strong> {{ result.negative_prompt }}</p>
     </div>
-    <button v-if="result" type="button" :disabled="!!loading" @click="generate('image')">
+    <button v-if="result && allowImage" type="button" :disabled="!!loading" @click="generate('image')">
       {{ loading === 'image' ? 'Generating image…' : imageUrl ? 'Regenerate image' : 'Generate image' }}
     </button>
     <img v-if="imageUrl" :src="imageUrl" :alt="`Storyboard frame for ${shot.ref}`" />

@@ -7,7 +7,7 @@ import {
 } from '../../services/shots'
 import { shotCanEstablish } from '../../services/scene-opening'
 import ShotEditor from './ShotEditor.vue'
-import StoryboardPrompt from './StoryboardPrompt.vue'
+import StoryboardFrames from './StoryboardFrames.vue'
 import SceneRegenerate from './SceneRegenerate.vue'
 import SceneOpeningReview from './SceneOpeningReview.vue'
 import { listRecoveryDrafts, removeRecoveryDraft, useRecoveryKey } from './useRecoveryDraft'
@@ -355,15 +355,7 @@ onMounted(load)
       <p v-if="loading">Checking for approved shots…</p>
       <p v-else-if="loadFailed">Retry loading the saved shots to see this storyboard.</p>
       <p v-else-if="!storyboardShots.length">Approve a shot to see it here.</p>
-      <ol v-else class="storyboard-frames">
-        <li v-for="shot in storyboardShots" :key="shot.id">
-          <strong>{{ shot.ref }}</strong>
-          <p class="frame-description">{{ shot.visual_description }}</p>
-          <p class="frame-camera">{{ shot.shot_type }} · {{ shot.camera_angle }} · {{ shot.duration }} s</p>
-          <p>{{ shot.action }}</p>
-          <StoryboardPrompt :shot="shot" />
-        </li>
-      </ol>
+      <StoryboardFrames v-else :shots="storyboardShots" allow-image />
     </details>
     <section v-if="!loading && !loadFailed" class="shot-coverage" :aria-labelledby="`coverage-heading-${sceneId}`">
       <h4 :id="`coverage-heading-${sceneId}`">Coverage</h4>
@@ -513,17 +505,6 @@ onMounted(load)
   color: var(--accent);
   border-color: currentColor;
 }
-.storyboard-frames {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: 10px;
-  list-style: none;
-  padding: 0;
-}
-.storyboard-frames li { border: 1px solid var(--shell-line); padding: 10px; overflow-wrap: anywhere; }
-.storyboard-frames p { margin-block: 6px 0; }
-.frame-description { background: var(--shell-surface); padding: 10px; white-space: pre-wrap; }
-.frame-camera { font-size: 0.875em; }
 .shot-coverage { border-inline-start: 2px solid var(--shell-line); padding-inline-start: 10px; margin-block: 12px; }
 .shot-coverage h4, .shot-coverage ul, .shot-coverage p { margin-block: 0 4px; }
 .shot-filter { display: flex; align-items: center; gap: 8px; margin-block: 12px; }

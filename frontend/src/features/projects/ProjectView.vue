@@ -21,7 +21,6 @@ provide(recoveryProjectScope, () => `workspace:${project.value?.id}:${project.va
 const archivedProject = ref<Project>()
 const failed = ref(false)
 const exporting = ref<'csv' | 'pdf'>()
-const exportMenu = ref<HTMLDetailsElement>()
 const exportError = ref('')
 const constraintsReady = ref(false)
 const screenplays = ref<InstanceType<typeof ProjectScreenplays>>()
@@ -44,17 +43,9 @@ async function navigateHistory(direction: 'back' | 'forward') {
   if (await requestDraftLeave()) workspace[direction]()
 }
 
-function closeExportMenu(event?: FocusEvent) {
-  const menu = exportMenu.value
-  if (!menu?.open || (event?.relatedTarget instanceof Node && menu.contains(event.relatedTarget))) return
-  menu.open = false
-  if (!event) menu.querySelector('summary')?.focus()
-}
-
 async function exportShots(format: 'csv' | 'pdf') {
   const id = project.value?.id
   if (id === undefined || exporting.value || draftAutosave?.busy()) return
-  closeExportMenu()
   exporting.value = format
   exportError.value = ''
   try {
@@ -134,7 +125,9 @@ function restorePosition(result: Project) {
   if (workspace.screenplayId && Number.isSafeInteger(saved?.sceneId) && Number(saved?.sceneId) > 0) {
     workspace.sceneId = Number(saved?.sceneId)
   }
-  if (saved?.tool === 'shots') workspace.openTool('shots')
+  if (saved?.tool === 'shots' || saved?.tool === 'storyboard' || saved?.tool === 'export') {
+    workspace.openTool(saved.tool)
+  }
   writeLibraryState('last-opened', key)
 }
 
@@ -196,15 +189,6 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
         </div>
         <h1>{{ nameOverride ?? project.name }}</h1>
         <div class="project-header-actions">
-          <details v-if="workspace.tool === 'shots'" ref="exportMenu" class="export-menu"
-            @keydown.esc.stop="closeExportMenu()" @focusout="closeExportMenu">
-            <summary>{{ exporting ? 'Exporting…' : 'Export approved shots' }}</summary>
-            <div class="export-options" role="group" aria-label="Export approved shots from all project scenes">
-              <span>All project scenes</span>
-              <button type="button" :disabled="!!exporting || draftAutosave?.busy()" @click="exportShots('csv')">CSV</button>
-              <button type="button" :disabled="!!exporting || draftAutosave?.busy()" @click="exportShots('pdf')">PDF</button>
-            </div>
-          </details>
           <button
             ref="inspectorButton"
             type="button"
@@ -220,7 +204,6 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
           </button>
         </div>
       </header>
-      <p v-if="exportError" role="alert">{{ exportError }}</p>
       <ProjectSettingsDialog
         :key="project.id"
         ref="settingsDialog"
@@ -249,6 +232,16 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
           />
         </div>
         <div class="project-content">
+          <section v-if="workspace.tool === 'export'" class="project-export" aria-labelledby="export-heading">
+            <h2 id="export-heading">Export</h2>
+            <p>Download approved shots from all project scenes in playback order.</p>
+            <div class="export-actions">
+              <button type="button" :disabled="!!exporting || draftAutosave?.busy()" @click="exportShots('csv')">Download CSV</button>
+              <button type="button" :disabled="!!exporting || draftAutosave?.busy()" @click="exportShots('pdf')">Download PDF</button>
+            </div>
+            <p v-if="exporting" role="status">Preparing {{ exporting.toUpperCase() }}…</p>
+            <p v-if="exportError" role="alert">{{ exportError }}</p>
+          </section>
           <ProjectScreenplays
             :editor-target="shotInspector"
             ref="screenplays"
@@ -288,31 +281,17 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
 }
 .project-header h1 { flex: 1 1 14rem; margin: 0; font-size: clamp(1.5rem, 2vw, 2rem); }
 .project-header-actions, .history-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.project-header button, .export-menu summary {
+.project-header button {
   color: var(--text);
   background: transparent;
   border-color: var(--shell-line);
   font-size: .875rem;
   padding: 7px 10px;
 }
-.project-header button:enabled:hover, .export-menu summary:hover { background: var(--shell-surface); }
-.project-header button[aria-expanded="true"], .export-menu[open] summary { color: var(--accent); border-color: currentColor; }
-.export-menu { position: relative; }
-.export-menu summary { border: 1px solid var(--shell-line); border-radius: 8px; }
-.export-options {
-  position: absolute;
-  z-index: 1;
-  inset: calc(100% + 4px) 0 auto;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  background: var(--shell-surface);
-  border: 1px solid var(--shell-line);
-  border-radius: 8px;
-  font-size: .875rem;
-}
-.export-options span { grid-column: 1 / -1; }
+.project-header button:enabled:hover { background: var(--shell-surface); }
+.project-header button[aria-expanded="true"] { color: var(--accent); border-color: currentColor; }
+.project-export h2 { margin-block: 0 var(--space-4); }
+.export-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .project-workspace { display: grid; gap: var(--space-6); margin-top: var(--space-6); }
 .project-content, .inspector { min-width: 0; }
 .project-page:not(.with-inspector) .inspector:has(.shot-inspector:empty) { display: none; }

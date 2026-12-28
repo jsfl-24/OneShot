@@ -48,12 +48,17 @@ test('shares scenes across tools and resumes a project from the library', async 
     '/api/projects/8/scenes/22/constraints': { overrides: {} },
   }
   let finishShotSave: ((response: Response) => void) | undefined
+  let failPdf = true
   const request = vi.fn(async (url: string, options?: RequestInit) => {
     if (url === '/api/shots/1' && options?.method === 'PATCH') {
       return new Promise<Response>((resolve) => { finishShotSave = resolve })
     }
-    if (url === '/api/projects/8/approved-shots.csv' || url === '/api/projects/8/approved-shots.pdf') {
-      return Response.json({ detail: 'Export unavailable.' }, { status: 503 })
+    if (url === '/api/shots/7/storyboard') {
+      return Response.json({ shot_id: 7, prompt: 'A wide studio frame', negative_prompt: null })
+    }
+    if (url === '/api/projects/8/approved-shots.csv') return new Response('approved shots')
+    if (url === '/api/projects/8/approved-shots.pdf') {
+      return failPdf ? Response.json({ detail: 'Export unavailable.' }, { status: 503 }) : new Response('%PDF')
     }
     if (!(url in responses)) throw new Error(`Unexpected request ${url}`)
     return Response.json(responses[url])
@@ -63,14 +68,14 @@ test('shares scenes across tools and resumes a project from the library', async 
   try {
     await flushPromises()
     expect(wrapper.get('.scene-text').text()).toBe('Script for scene 21')
-    expect(wrapper.get('.workspace-nav a').attributes('aria-label')).toBe('Projects')
-    expect(wrapper.get('.workspace-nav button:last-child').attributes('aria-label')).toBe('Shot Planning')
+    expect(wrapper.findAll('.workspace-nav .icon-control').map((control) => control.attributes('aria-label')))
+      .toEqual(['Projects', 'Screenplay', 'Shot Planning', 'Storyboard', 'Export'])
     expect(wrapper.get('.history-controls button:first-child').attributes('aria-label')).toBe('Back')
     await wrapper.get('button[aria-controls=production-constraints]').trigger('click')
     const inspector = wrapper.get('#production-constraints')
     const pin = inspector.get('.inspector-actions button[aria-pressed]')
     await pin.trigger('click')
-    await wrapper.get('.workspace-nav button:last-child').trigger('click')
+    await wrapper.get('.workspace-nav [aria-label="Shot Planning"]').trigger('click')
     await flushPromises()
     expect(inspector.isVisible()).toBe(true)
     expect(pin.text()).toBe('Unpin')
@@ -80,6 +85,14 @@ test('shares scenes across tools and resumes a project from the library', async 
     await edit.trigger('click')
     const editor = wrapper.get('.inspector .shot-editor')
     await editor.get('input').setValue('50 mm')
+    const unsaved = wrapper.get<HTMLDialogElement>('dialog[aria-labelledby="unsaved-title"]')
+    unsaved.element.showModal = () => { unsaved.element.open = true }
+    unsaved.element.close = () => { unsaved.element.open = false }
+    await wrapper.get('.workspace-nav [aria-label="Storyboard"]').trigger('click')
+    expect(unsaved.element.open).toBe(true)
+    await unsaved.get('button').trigger('click')
+    expect(wrapper.get<HTMLInputElement>('.shot-editor input').element.value).toBe('50 mm')
+    expect(wrapper.get('.workspace-nav [aria-label="Shot Planning"]').attributes('aria-current')).toBe('page')
     await editor.get('button.quiet').trigger('click')
     await wrapper.get('.scene-list li:last-child button').trigger('click')
     await flushPromises()
@@ -92,23 +105,6 @@ test('shares scenes across tools and resumes a project from the library', async 
     await flushPromises()
     expect(document.activeElement).toBe(edit.element)
     expect(request.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(false)
-    const exports = wrapper.get<HTMLDetailsElement>('.export-menu')
-    const summary = exports.get('summary')
-    exports.element.open = true
-    await exports.get('button').trigger('keydown', { key: 'Escape' })
-    expect(exports.element.open).toBe(false)
-    expect(document.activeElement).toBe(summary.element)
-    exports.element.open = true
-    await exports.trigger('focusout', { relatedTarget: pin.element })
-    expect(exports.element.open).toBe(false)
-    for (const format of ['csv', 'pdf']) {
-      exports.element.open = true
-      await exports.findAll('button').find((button) => button.text() === format.toUpperCase())!.trigger('click')
-      await flushPromises()
-      expect(exports.element.open).toBe(false)
-      expect(request.mock.calls).toContainEqual([`/api/projects/8/approved-shots.${format}`, undefined])
-      expect(wrapper.get('.project-header + [role="alert"]').text()).toBe('Export unavailable.')
-    }
     await edit.trigger('click')
     const pendingEditor = wrapper.get('.shot-editor')
     await pendingEditor.get('input').setValue('85 mm')
@@ -116,7 +112,8 @@ test('shares scenes across tools and resumes a project from the library', async 
     expect(finishShotSave).toBeDefined()
     await wrapper.get('.scene-list li:last-child button').trigger('click')
     expect(wrapper.get('.scene-body h3').text()).toContain('Scene 21')
-    expect(exports.findAll('button').every((button) => button.attributes('disabled') !== undefined)).toBe(true)
+    await wrapper.get('.workspace-nav [aria-label="Export"]').trigger('click')
+    expect(wrapper.find('#export-heading').exists()).toBe(false)
     finishShotSave!(Response.json({ detail: 'Could not save shot.' }, { status: 500 }))
     await flushPromises()
     expect(pendingEditor.text()).toContain('Could not save shot.')
@@ -175,6 +172,12 @@ test('shares scenes across tools and resumes a project from the library', async 
   }
 
   await router.push('/')
+  const [draft] = responses['/api/scenes/21/shots'] as object[]
+  responses['/api/scenes/21/shots'] = [
+    { ...draft, id: 7, ref: 'Shot 07', status: 'approved' },
+    draft,
+    { ...draft, id: 2, ref: 'Shot 02', status: 'approved' },
+  ]
   const reopened = mount(App, { attachTo: document.body, global: { plugins: [router, createPinia()] } })
   try {
     await flushPromises()
@@ -183,7 +186,59 @@ test('shares scenes across tools and resumes a project from the library', async 
     await resume!.trigger('click')
     await flushPromises()
     expect(reopened.get('.scene-body h3').text()).toContain('Scene 22')
-    expect(reopened.get('.workspace-nav button:last-child').attributes('aria-current')).toBe('page')
+    expect(reopened.get('.workspace-nav [aria-label="Shot Planning"]').attributes('aria-current')).toBe('page')
+    const storyboard = reopened.get('.workspace-nav [aria-label="Storyboard"]')
+    const exportTool = reopened.get('.workspace-nav [aria-label="Export"]')
+    await storyboard.trigger('click')
+    await flushPromises()
+    expect(reopened.text()).toContain('No approved shots for this scene.')
+    await reopened.get('button[aria-label="Previous scene"]').trigger('click')
+    await flushPromises()
+    const frames = reopened.get('.scene-body > div > .storyboard-frames')
+    expect(frames.findAll('li strong').map((frame) => frame.text())).toEqual(['Shot 07', 'Shot 02'])
+    await frames.get('button').trigger('click')
+    await flushPromises()
+    expect(frames.text()).toContain('A wide studio frame')
+    expect(frames.findAll('button').map((button) => button.text())).toEqual(['Regenerate prompt', 'Generate prompt'])
+    expect(router.currentRoute.value.path).toBe('/projects/8')
+
+    await exportTool.trigger('click')
+    expect(exportTool.attributes('aria-current')).toBe('page')
+    expect(reopened.get('.scene-body').isVisible()).toBe(false)
+    const exports = reopened.get('.project-export')
+    expect(exports.text()).toContain('all project scenes in playback order')
+    await exports.get('button:last-child').trigger('click')
+    await flushPromises()
+    expect(exports.get('[role="alert"]').text()).toBe('Export unavailable.')
+    failPdf = false
+
+    const filenames: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      filenames.push(this.download)
+    })
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL() { return 'blob:approved-shots' }
+      static revokeObjectURL() {}
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    try {
+      for (const button of exports.findAll('button')) {
+        await button.trigger('click')
+        await flushPromises()
+      }
+      vi.runAllTimers()
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(filenames).toEqual(['oneshot-project-8-approved-shots.csv', 'oneshot-project-8-approved-shots.pdf'])
+    expect(exports.find('[role="alert"]').exists()).toBe(false)
+    await reopened.get('button[aria-label="Back"]').trigger('click')
+    await flushPromises()
+    expect(storyboard.attributes('aria-current')).toBe('page')
+    expect(reopened.get('.scene-body h3').text()).toContain('Scene 21')
+    await reopened.get('button[aria-label="Forward"]').trigger('click')
+    expect(exportTool.attributes('aria-current')).toBe('page')
+    expect(router.currentRoute.value.path).toBe('/projects/8')
   } finally {
     reopened.unmount()
   }

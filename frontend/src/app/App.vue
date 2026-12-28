@@ -168,6 +168,12 @@ async function exitDemo() {
 }
 
 type Command = { label: string; icon: string; key?: string; run: () => unknown; disabled?: () => boolean }
+const projectTools = [
+  { tool: 'screenplay', label: 'Screenplay', icon: 'script', menuIcon: '▤' },
+  { tool: 'shots', label: 'Shot Planning', icon: 'shots', menuIcon: '▣' },
+  { tool: 'storyboard', label: 'Storyboard', icon: 'storyboard', menuIcon: '▥' },
+  { tool: 'export', label: 'Export', icon: 'export', menuIcon: '↓' },
+] as const
 const commands: Record<'File' | 'Edit' | 'View' | 'Help', Command[]> = {
   File: [
     { label: 'New project…', icon: '+', key: 'n', run: () => openNewProject() },
@@ -175,10 +181,9 @@ const commands: Record<'File' | 'Edit' | 'View' | 'Help', Command[]> = {
     { label: 'App settings…', icon: '⚙', key: ',', run: openSettings },
   ],
   Edit: [{ label: 'Save drafts', icon: '↓', key: 's', run: saveDrafts }],
-  View: [
-    { label: 'Screenplay', icon: '▤', run: () => openTool('screenplay'), disabled: () => !workspace.projectId },
-    { label: 'Shot Planning', icon: '▣', run: () => openTool('shots'), disabled: () => !workspace.projectId },
-  ],
+  View: projectTools.map(({ tool, label, menuIcon }) => ({
+    label, icon: menuIcon, run: () => openTool(tool), disabled: () => !workspace.projectId,
+  })),
   Help: [
     { label: 'Service diagnostics', icon: 'ⓘ', run: () => diagnostics.value?.open() },
     { label: 'Open offline demo', icon: '▷', run: openDemo },
@@ -329,11 +334,10 @@ onUnmounted(() => {
       <RouterLink class="icon-control" to="/" aria-label="Projects" :aria-current="!route.params.id ? 'page' : undefined">
         <ControlIcon name="projects" /><span class="icon-label" aria-hidden="true"><span>Projects</span></span>
       </RouterLink>
-      <button class="icon-control" type="button" aria-label="Screenplay" :disabled="!workspace.projectId" :aria-current="route.params.id && workspace.tool === 'screenplay' ? 'page' : undefined" @click="openTool('screenplay')">
-        <ControlIcon name="script" /><span class="icon-label" aria-hidden="true"><span>Screenplay</span></span>
-      </button>
-      <button class="icon-control" type="button" aria-label="Shot Planning" :disabled="!workspace.projectId" :aria-current="route.params.id && workspace.tool === 'shots' ? 'page' : undefined" @click="openTool('shots')">
-        <ControlIcon name="shots" /><span class="icon-label" aria-hidden="true"><span>Shot Planning</span></span>
+      <button v-for="{ tool, label, icon } in projectTools" :key="tool" class="icon-control" type="button"
+        :aria-label="label" :disabled="!workspace.projectId"
+        :aria-current="route.params.id && workspace.tool === tool ? 'page' : undefined" @click="openTool(tool)">
+        <ControlIcon :name="icon" /><span class="icon-label" aria-hidden="true"><span>{{ label }}</span></span>
       </button>
     </nav>
   </footer>
@@ -467,6 +471,7 @@ onUnmounted(() => {
   background: var(--shell-surface);
 }
 .workspace-nav :is(button, a) {
+  box-sizing: border-box;
   background: transparent;
   color: var(--text);
   padding: 8px 11px;
@@ -478,4 +483,14 @@ onUnmounted(() => {
 }
 .workspace-nav :is(button:not(:disabled), a):hover { border-color: var(--shell-line); }
 .workspace-nav [aria-current="page"] { background: var(--accent); color: white; }
+@media (max-width: 440px) {
+  .workspace-nav { gap: 2px; padding: 4px; }
+  .workspace-nav :is(button, a) { min-width: 36px; padding-inline: 5px; font-size: .8125rem; }
+  .workspace-nav:has(.icon-control:focus-visible:not([aria-current="page"]))
+    .icon-control:not(:focus-visible, [aria-current="page"]) .icon-label {
+    grid-template-columns: minmax(0, 0fr);
+    margin-inline-start: 0;
+    opacity: 0;
+  }
+}
 </style>

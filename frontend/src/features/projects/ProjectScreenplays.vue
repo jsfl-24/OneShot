@@ -2,8 +2,9 @@
 import { storeToRefs } from 'pinia'
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { requestDraftLeaveKey } from '../../app/draftAutosave'
-import { useWorkspace, type ProjectTool } from '../../app/workspace'
+import { useWorkspace } from '../../app/workspace'
 import SceneShots from './SceneShots.vue'
+import SceneStoryboard from './SceneStoryboard.vue'
 import ScreenplayComparison from './ScreenplayComparison.vue'
 import SceneLocationForm from './SceneLocationForm.vue'
 import ScreenplayRegenerate from './ScreenplayRegenerate.vue'
@@ -74,8 +75,9 @@ const shotScenes = computed(() => scenes.value.filter((scene) => scene.analyzed 
 const readingPane = ref<HTMLElement>()
 const shotsPane = ref<HTMLElement>()
 let lastLoadedScreenplay: number | undefined
+type EditorPane = 'screenplay' | 'shots'
 const paneScroll = { screenplay: 0, shots: 0 }
-const paneFocus: Partial<Record<ProjectTool, HTMLElement>> = {}
+const paneFocus: Partial<Record<EditorPane, HTMLElement>> = {}
 
 function setShotBusy(id: number, busy: boolean) {
   if (busy) shotBusyIds.value.add(id)
@@ -93,8 +95,11 @@ function refreshSavedShots() {
 }
 
 watch(tool, async (next, previous) => {
-  const oldPane = previous === 'screenplay' ? readingPane.value : shotsPane.value
-  if (oldPane) paneScroll[previous] = oldPane.scrollTop
+  if (previous === 'screenplay' || previous === 'shots') {
+    const oldPane = previous === 'screenplay' ? readingPane.value : shotsPane.value
+    if (oldPane) paneScroll[previous] = oldPane.scrollTop
+  }
+  if (next !== 'screenplay' && next !== 'shots') return
   await nextTick()
   if (tool.value !== next) return
   const pane = next === 'screenplay' ? readingPane.value : shotsPane.value
@@ -103,7 +108,7 @@ watch(tool, async (next, previous) => {
   if (target?.isConnected && target.getClientRects().length) target.focus({ preventScroll: true })
 })
 
-function rememberPaneFocus(view: ProjectTool, event: FocusEvent) {
+function rememberPaneFocus(view: EditorPane, event: FocusEvent) {
   if (event.target instanceof HTMLElement) paneFocus[view] = event.target
 }
 
@@ -157,6 +162,7 @@ async function reorderScene(scene: Scene, direction: -1 | 1) {
 }
 
 function onSceneNavigationKey(event: KeyboardEvent) {
+  if (tool.value === 'export') return
   if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing
     && !event.repeat && !['INPUT', 'TEXTAREA', 'SELECT'].includes((event.target as HTMLElement)?.tagName)) {
     if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
@@ -219,6 +225,10 @@ async function selectScreenplay(event: Event) {
 
 async function selectScene(id: number) {
   if (id !== sceneId.value && await requestDraftLeave()) sceneId.value = id
+}
+
+async function openScreenplay() {
+  if (await requestDraftLeave()) workspace.openTool('screenplay')
 }
 
 async function upload() {
@@ -361,21 +371,25 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
     </template>
   </section>
 
-  <p v-if="analyzing" role="status">Analyzing scenes…</p>
-  <p v-else-if="analysisComplete" role="status">Scene analysis complete.</p>
-  <p v-if="analysisError" role="alert">{{ analysisError }}</p>
+  <template v-if="tool !== 'export'">
+    <p v-if="analyzing" role="status">Analyzing scenes…</p>
+    <p v-else-if="analysisComplete" role="status">Scene analysis complete.</p>
+    <p v-if="analysisError" role="alert">{{ analysisError }}</p>
+  </template>
 
-  <section v-if="tool === 'shots' && selectedId === undefined" class="screenplays" aria-labelledby="no-shot-scenes">
-    <h2 id="no-shot-scenes">Shot Planning</h2>
+  <h2 v-if="tool === 'storyboard'">Storyboard</h2>
+  <section v-if="(tool === 'shots' || tool === 'storyboard') && selectedId === undefined" class="screenplays">
+    <h2 v-if="tool === 'shots'">Shot Planning</h2>
     <p v-if="loading" role="status">Loading screenplays…</p>
     <template v-else>
       <p v-if="listFailed" role="alert">Couldn’t load screenplays.</p>
+      <p v-else-if="tool === 'storyboard'">Upload a screenplay and approve shots to start a storyboard.</p>
       <p v-else>Upload a screenplay and analyze its scenes to start planning shots.</p>
-      <button type="button" @click="workspace.openTool('screenplay')">Open Screenplay</button>
+      <button type="button" @click="openScreenplay">Open Screenplay</button>
     </template>
   </section>
 
-  <section v-if="selectedId !== undefined" class="screenplays" aria-labelledby="scenes-heading">
+  <section v-if="selectedId !== undefined" v-show="tool !== 'export'" class="screenplays" aria-labelledby="scenes-heading">
     <h2 id="scenes-heading">Scenes</h2>
     <ScreenplayRegenerate
       v-show="tool === 'shots'"
@@ -433,7 +447,13 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
             <button type="button" aria-label="Next scene" title="Next scene (Alt + →)" :disabled="visibleIndex < 0 || visibleIndex === visibleScenes.length - 1" @click="navigateScene(1)">→</button>
           </div>
         </header>
-        <SceneLocationForm :key="selectedScene.id" :scene="selectedScene" :disabled="analyzing || batchRegenerating || !!shotBusyIds.size" @saved="sceneLocationSaved" />
+        <SceneLocationForm v-show="tool !== 'storyboard'" :key="selectedScene.id" :scene="selectedScene" :disabled="analyzing || batchRegenerating || !!shotBusyIds.size" @saved="sceneLocationSaved" />
+        <SceneStoryboard
+          v-if="tool === 'storyboard'"
+          :key="selectedScene.id"
+          :scene-id="selectedScene.id"
+          :updating="batchRegenerating || shotBusyIds.has(selectedScene.id)"
+        />
         <div v-show="tool === 'screenplay'" ref="readingPane" class="tool-pane" @focusin="rememberPaneFocus('screenplay', $event)">
           <p v-if="selectedScene.raw_text" class="scene-text">{{ selectedScene.raw_text }}</p>
           <dl v-if="selectedScene.analyzed" class="scene-analysis">
