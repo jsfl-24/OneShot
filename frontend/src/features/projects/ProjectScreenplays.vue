@@ -4,6 +4,7 @@ import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from '
 import { requestDraftLeaveKey } from '../../app/draftAutosave'
 import { useWorkspace } from '../../app/workspace'
 import FilmBible from './FilmBible.vue'
+import SceneBreakdownLinks from './SceneBreakdownLinks.vue'
 import SceneShots from './SceneShots.vue'
 import SceneStoryboard from './SceneStoryboard.vue'
 import ScreenplayComparison from './ScreenplayComparison.vue'
@@ -27,6 +28,7 @@ const screenplays = ref<Screenplay[]>([])
 const loading = ref(true)
 const listFailed = ref(false)
 const breakdownView = ref<'scene' | 'bible'>('scene')
+const bibleEntryId = ref<number>()
 const bibleVisible = computed(() => tool.value === 'breakdown' && breakdownView.value === 'bible')
 const breakdownHeading = ref<HTMLHeadingElement>()
 const fileInput = ref<HTMLInputElement>()
@@ -243,7 +245,15 @@ async function openScreenplay() {
 }
 
 async function showBreakdown(view: 'scene' | 'bible') {
-  if (view !== breakdownView.value && await requestDraftLeave()) breakdownView.value = view
+  if (view === breakdownView.value || !await requestDraftLeave()) return
+  bibleEntryId.value = undefined
+  breakdownView.value = view
+}
+
+async function openBibleEntry(id: number) {
+  if (!await requestDraftLeave()) return
+  bibleEntryId.value = id
+  breakdownView.value = 'bible'
 }
 
 async function openBibleScene(screenplayId: number, id: number) {
@@ -394,7 +404,7 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
         <p v-if="uploadError" role="alert">{{ uploadError }}</p>
       </form>
 
-      <ScreenplayComparison v-if="screenplays.length > 1" :screenplays="scriptOptions" @copied="sceneRetry++; shotRefresh++" />
+      <ScreenplayComparison v-if="screenplays.length > 1" :project-id="projectId" :screenplays="scriptOptions" @copied="sceneRetry++; shotRefresh++" />
     </template>
   </section>
 
@@ -417,23 +427,24 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
       <button type="button" @click="loadScreenplays">Retry</button>
     </div>
     <div v-else-if="!screenplays.length">
-      <p>{{ bibleVisible ? 'Add a screenplay to start the Film Bible index.' : 'Add a screenplay to see its scene breakdown.' }}</p>
+      <p>{{ bibleVisible ? 'Add entries now or open Screenplay to add a script.' : 'Add a screenplay to see its scene breakdown.' }}</p>
       <button type="button" @click="openScreenplay">Open Screenplay</button>
     </div>
-    <p v-else-if="bibleVisible && loadingScenes" role="status">Loading scenes…</p>
-    <FilmBible
-      v-else-if="bibleVisible"
-      :scripts="scriptOptions"
-      :current="bibleCurrent"
-      :navigation-disabled="scriptBusy"
-      @open-scene="openBibleScene"
-    />
-    <label v-else-if="scriptOptions.length > 1" class="breakdown-script">
+    <label v-else-if="!bibleVisible && scriptOptions.length > 1" class="breakdown-script">
       Current screenplay
       <select :value="selectedId" :disabled="scriptBusy" @change="selectScreenplay">
         <option v-for="script in scriptOptions" :key="script.id" :value="script.id">{{ script.label }}</option>
       </select>
     </label>
+    <FilmBible
+      v-if="bibleVisible"
+      :project-id="projectId"
+      :initial-entry-id="bibleEntryId"
+      :scripts="scriptOptions"
+      :current="bibleCurrent"
+      :navigation-disabled="scriptBusy"
+      @open-scene="openBibleScene"
+    />
   </section>
   <section v-if="(tool === 'shots' || tool === 'storyboard') && selectedId === undefined" class="screenplays">
     <h2 v-if="tool === 'shots'">Shot Planning</h2>
@@ -504,7 +515,9 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
             <button type="button" aria-label="Next scene" title="Next scene (Alt + →)" :disabled="visibleIndex < 0 || visibleIndex === visibleScenes.length - 1" @click="navigateScene(1)">→</button>
           </div>
         </header>
-        <SceneLocationForm v-show="tool !== 'storyboard' && tool !== 'breakdown'" :key="selectedScene.id" :scene="selectedScene" :disabled="analyzing || batchRegenerating || !!shotBusyIds.size" @saved="sceneLocationSaved" />
+        <div v-show="tool !== 'storyboard' && tool !== 'breakdown'">
+          <SceneLocationForm :key="selectedScene.id" :scene="selectedScene" :disabled="analyzing || batchRegenerating || !!shotBusyIds.size" @saved="sceneLocationSaved" />
+        </div>
         <div v-if="tool === 'breakdown'" class="scene-breakdown">
           <dl class="scene-analysis">
             <dt>Location</dt>
@@ -525,6 +538,10 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
           </dl>
           <h4>Screenplay source</h4>
           <p class="scene-text">{{ selectedScene.raw_text || 'No source text for this scene.' }}</p>
+          <SceneBreakdownLinks
+            v-if="!bibleVisible" :key="selectedScene.id" :project-id="projectId" :scene="selectedScene"
+            @open-bible="openBibleEntry"
+          />
         </div>
         <SceneStoryboard
           v-if="tool === 'storyboard'"

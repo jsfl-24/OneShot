@@ -1,7 +1,7 @@
 # Breakdown workspace and Film Bible
 
-The read-only workspace (B1) and persistence, project lifecycle and backups
-(B2) are implemented. Manual editing and approval are planned for B3.
+The workspace, persistence, and manual editing milestones (B1–B3) are
+implemented. B4 adds optional local suggestions.
 [Suite roadmap](plan.md#suite-roadmap)
 
 ## What a director should be able to do
@@ -208,17 +208,59 @@ tests, then the full backend suite and Ruff before B3.
 
 ### B3 — Manual Breakdown and Film Bible editing
 
-- Replace the provisional index with the saved catalogue. Keep unreviewed
-  source mentions in a separate review list. Add search, alias matching,
-  create, edit, link, unlink, usage view, approval and reconfirmation.
-  Show project-wide versus scene-only scope on every form.
-- Add draft recovery and conflict handling. Support explicit selection of
-  matching revision scenes for copy as drafts. Keep the existing carry of
-  shots and overrides independent. Preserve all original approvals.
-- **Exit check** — complete the walkthrough offline with inference stopped.
-  Reload, recover an unsaved note, change a global description, review both
-  affected scenes and remove one use. Verify the other use survives.
-  Restore a backup into a separate project and repeat the usage check.
+**Deliverable.** Build the two-scene example by hand, review it, then
+copy selected uses into a revised screenplay for a second review.
+
+1. **Build the catalogue and scene editors.** Extend the existing
+   Film Bible and Breakdown views using the B2 endpoints. Search by name
+   or alias and filter by category. Create entries even before uploading a
+   script. From a scene, link an existing entry or create one with its
+   first link. Edit the scene's quantity, notes, and evidence alongside the
+   source text. Show linked scenes grouped by revision and distinguish
+   project-wide edits from changes to one use. Keep the provisional script
+   mentions available for review. Alias matches suggest records for the
+   director to choose. Delete an unused entry after confirmation. Use a
+   separate unlink action for a scene use.
+2. **Recover drafts and handle conflicts.** Reuse the existing recovery
+   helper and navigation guard. Key editor recovery by project and record,
+   with the saved version as its baseline. Preserve edits after a failed
+   request or stale version conflict. Show the current saved version before
+   allowing the director to reapply changes. Cover keyboard navigation,
+   project resume and cancellation with an unsaved form.
+3. **Approve entries and scene uses separately.** Add explicit, versioned
+   approval actions. Require an approved entry before confirming a scene
+   use. Store the entry version confirmed by the link in a
+   nullable column. Advance content versions on content edits and return
+   the changed record to draft. Validate the reviewed link version,
+   entry version and evidence snapshot together under the write lock
+   before confirming a use.
+   Derive **Needs review** when an approved link's entry version or
+   source snapshot changes. Reuse the B2 snapshot rules. Show the changed
+   evidence or entry before reconfirmation. Preserve approvals and
+   remapped links on duplicate and backup restore. The
+   compatibility rule keeps writing v1 for empty catalogues and v2 for
+   draft-only data. Write v3 when review data requires the new contract
+   and read all three versions.
+4. **Carry selected uses into a revision.** Reuse the screenplay comparison
+   UI for scene pairing. Add a dedicated Breakdown preview and confirmation
+   so copying shots and constraints remains independent. Reuse project
+   entries and copy selected links as drafts with their notes and
+   quantities. Flag changed source text in the preview and retain quoted
+   evidence only if it is still present in the target scene. Bind the
+   preview to source and target scene IDs, relevant text and record
+   versions. Recheck it under the write lock. Reject stale previews,
+   duplicate targets and any populated destination. Preserve original
+   scene links and approvals.
+
+**Exit check.** With inference stopped, create Maya and link the brass
+key to both scenes. Approve the entry and each use. Recover an unsaved
+note after reopening and verify that a failed save or stale version
+preserves the form. Edit the approved key entry, review both links, then
+unlink one and verify the other remains. Carry a link into a revision as
+a draft, including a stale-preview test and an occupied-target test.
+Round-trip approved and stale links through a separate restore. Rehearse
+the additive migration on a disposable B2 database and verify all backup
+versions alongside the full backend and Vue suites and a browser walkthrough.
 
 ### B4 — Optional local suggestions
 
@@ -251,16 +293,18 @@ tests, then the full backend suite and Ruff before B3.
 
 ## API surface
 
-B1 uses existing reads. B2 implements the first four rows below. Scope
-all rows under
+B1 uses existing reads. The editing and carry routes are available.
+The suggestions and context routes are planned. Scope these routes under
 `/projects/{project_id}`. Keep existing scene and shot response shapes stable.
 
 | Operation | Relative path | Contract |
 | --- | --- | --- |
 | GET, POST | `/bible/entries` | Filter by category, name or alias. Create a draft, optionally with its first scene link and a retry key. |
-| GET, PATCH, DELETE | `/bible/entries/{entry_id}` | Read details with usage, update an expected version, delete only if unused. Add approval in B3. |
+| GET, PATCH, DELETE | `/bible/entries/{entry_id}` | Read details with usage, update an expected version, delete only if unused. |
+| POST | `/bible/entries/{entry_id}/approve` | Approve the entry at the expected content version. |
 | GET, POST | `/scenes/{scene_id}/breakdown` | Read links and review state or attach an existing project entry. |
-| PATCH, DELETE | `/scenes/{scene_id}/breakdown/{link_id}` | Edit or unlink one use with version checks. Add confirmation in B3. |
+| PATCH, DELETE | `/scenes/{scene_id}/breakdown/{link_id}` | Edit or unlink one use with version checks. |
+| POST | `/scenes/{scene_id}/breakdown/{link_id}/confirm` | Confirm a use against the reviewed link, entry and evidence versions. |
 | POST | `/breakdown/carry-preview`, `/breakdown/carry` | Validate scene pairs, preview conflicts, then copy selected links as drafts against the snapshot. |
 | POST | `/scenes/{scene_id}/breakdown/suggestions` | Return transient candidates, evidence and source version. |
 | GET | `/scenes/{scene_id}/breakdown/context` | Preview approved facts and reasons for exclusions. |
@@ -282,7 +326,7 @@ with disposable fixtures. Stop temporary servers and record results,
 skips and migration targets in [STATUS.md](STATUS.md).
 
 Review the two-view workflow and provisional index with the director.
-Before B3, review alias ambiguity and approval invalidation. Before B4, agree
+Before B4, agree
 on the extraction categories and evidence required for each. Defer asset
 storage, image generation, scheduling, timeline editing and automatic
 downstream regeneration to their respective roadmap decisions.

@@ -211,16 +211,82 @@ class SceneElementBackup(SceneElementFields, from_attributes=True):
     updated_at: BibleTimestamp
 
 
-class FilmBibleEntryRead(FilmBibleEntryBackup):
+class FilmBibleEntryBackupV3(FilmBibleEntryBackup):
+    status: Literal["draft", "approved"]
+
+
+class SceneElementBackupV3(SceneElementBackup):
+    status: Literal["draft", "approved"]
+    approved_entry_version: PositiveInteger | None
+
+    @model_validator(mode="after")
+    def validate_approval(self):
+        if (self.status == "approved") != (self.approved_entry_version is not None):
+            raise ValueError("Confirmed scene links must record an approved entry version.")
+        return self
+
+
+class FilmBibleEntryRead(FilmBibleEntryBackupV3):
     project_id: PositiveInteger
 
 
-class SceneElementRead(SceneElementBackup):
-    pass
+class SceneElementRead(SceneElementBackupV3):
+    screenplay_id: PositiveInteger
+    scene_number: PositiveInteger
+    scene_heading: str
+    evidence_valid: bool
+    needs_review: bool
+    current_source_snapshot: str | None
 
 
 class FilmBibleEntryDetail(FilmBibleEntryRead):
     usage: list[SceneElementRead]
+
+
+class FilmBibleApprove(BaseModel, extra="forbid"):
+    expected_version: PositiveInteger
+
+
+class SceneElementConfirm(FilmBibleApprove):
+    expected_entry_version: PositiveInteger
+    expected_source_snapshot: Annotated[str, StringConstraints(min_length=1, max_length=128)] | None
+
+
+class CarryScenePair(BaseModel, extra="forbid"):
+    original_scene_id: PositiveInteger
+    revision_scene_id: PositiveInteger
+
+
+class BreakdownCarryPreviewRequest(BaseModel, extra="forbid"):
+    original_screenplay_id: PositiveInteger
+    revision_screenplay_id: PositiveInteger
+    scenes: list[CarryScenePair] = Field(min_length=1)
+
+
+class BreakdownCarryRequest(BreakdownCarryPreviewRequest):
+    snapshot: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+    link_ids: list[PositiveInteger] = Field(min_length=1)
+
+
+class CarryLinkPreview(BaseModel):
+    id: int
+    entry_id: int
+    name: str
+    notes: str | None
+    quantity: int | None
+    evidence: str | None
+    evidence_lost: bool
+
+
+class CarryScenePreview(CarryScenePair):
+    changed: bool
+    occupied: bool
+    links: list[CarryLinkPreview]
+
+
+class BreakdownCarryPreview(BaseModel):
+    snapshot: str
+    scenes: list[CarryScenePreview]
 
 
 class _ProjectBackupFields(BaseModel):
@@ -245,7 +311,7 @@ class ProjectBackup(_ProjectBackupFields):
     @classmethod
     def reject_mislabeled_catalogue(cls, value: object) -> object:
         if isinstance(value, dict) and {"bible_entries", "scene_elements"}.intersection(value):
-            raise ValueError("Film Bible records require a version 2 backup.")
+            raise ValueError("Film Bible records require backup version 2 or newer.")
         return value
 
 
@@ -255,7 +321,15 @@ class ProjectBackupV2(_ProjectBackupFields):
     scene_elements: list[SceneElementBackup]
 
 
-ProjectBackupDocument = Annotated[ProjectBackup | ProjectBackupV2, Field(discriminator="version")]
+class ProjectBackupV3(_ProjectBackupFields):
+    version: Literal[3]
+    bible_entries: list[FilmBibleEntryBackupV3]
+    scene_elements: list[SceneElementBackupV3]
+
+
+ProjectBackupDocument = Annotated[
+    ProjectBackup | ProjectBackupV2 | ProjectBackupV3, Field(discriminator="version")
+]
 
 
 # --- Screenplay ---

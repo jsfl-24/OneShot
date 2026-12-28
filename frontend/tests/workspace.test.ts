@@ -46,6 +46,8 @@ test('shares scenes across tools and resumes a project from the library', async 
     }],
     '/api/scenes/22/shots': [],
     '/api/projects/8/scenes/22/constraints': { overrides: {} },
+    '/api/projects/8/bible/entries': [],
+    '/api/projects/8/scenes/21/breakdown': [],
   }
   let finishShotSave: ((response: Response) => void) | undefined
   let failPdf = true

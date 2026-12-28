@@ -15,6 +15,7 @@ from oneshot import (
 )
 from oneshot.config import settings
 from tests.verify_migration_schema import (
+    APPROVALS,
     BIBLE,
     CURRENT,
     IMP01,
@@ -116,9 +117,8 @@ def test_film_bible_upgrade_is_additive_and_uses_unique_scene_links(populated):
             table: conn.execute(f"SELECT * FROM {table} ORDER BY id").fetchall()
             for table in original
         }
-    command.upgrade(config, "head")
+    command.upgrade(config, BIBLE)
     verify(path, BIBLE)
-    command.check(config)
     with closing(sqlite3.connect(path)) as conn:
         assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == (BIBLE,)
         for table, rows in before.items():
@@ -143,6 +143,37 @@ def test_film_bible_upgrade_is_additive_and_uses_unique_scene_links(populated):
         conn.commit()
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+
+
+def test_approval_upgrade_preserves_saved_drafts_and_guards_downgrade(populated):
+    path, config, _ = populated
+    command.upgrade(config, BIBLE)
+    verify(path, BIBLE)
+    with closing(sqlite3.connect(path)) as conn:
+        conn.executescript("""
+            INSERT INTO film_bible_entries
+                (id, project_id, category, name, aliases, status, version, created_at, updated_at)
+            VALUES (1, 1, 'prop', 'Key', '[]', 'draft', 2, '2026-01-01', '2026-01-02');
+            INSERT INTO scene_elements
+                (id, scene_id, entry_id, notes, source_kind, status, version, created_at, updated_at)
+            VALUES (1, 1, 1, 'Pocket', 'manual', 'draft', 3, '2026-01-01', '2026-01-02');
+        """)
+        before = conn.execute("SELECT * FROM scene_elements").fetchone()
+    command.upgrade(config, "head")
+    verify(path, APPROVALS)
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute("SELECT * FROM scene_elements").fetchone() == (*before, None)
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    command.downgrade(config, BIBLE)
+    verify(path, BIBLE)
+    command.upgrade(config, APPROVALS)
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute("UPDATE film_bible_entries SET status='approved'")
+        conn.commit()
+    with pytest.raises(RuntimeError, match="Restore a B2 backup"):
+        command.downgrade(config, BIBLE)
+    verify(path, APPROVALS)
 
 
 def test_confirmation_preserves_legacy_settings_without_consent(populated):
@@ -239,8 +270,8 @@ def test_fresh_install_matches_migrated_schema(target, monkeypatch):
         db.init_db()
     finally:
         engine.dispose()
-    verify(path, BIBLE)
-    command.stamp(config, BIBLE)
+    verify(path, APPROVALS)
+    command.stamp(config, APPROVALS)
     command.check(config)
 
 

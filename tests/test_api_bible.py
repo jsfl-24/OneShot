@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
 from oneshot.db import get_session
-from oneshot.db_models import SceneElement
+from oneshot.db_models import Scene, SceneElement
 from tests.test_api_constraints import _setup
 
 
@@ -187,3 +187,75 @@ def test_bible_request_validation_preserves_saved_records(client):
     assert client.patch(link_url, json={"expected_version": 1, "quantity": 0}).status_code == 422
     assert client.delete(link_url).status_code == 422
     assert client.get(entry_url).json() == entry
+
+
+def test_bible_approval_tracks_reviewed_scene_source_and_entry_versions(client):
+    project, script, scene_id = _setup(client)
+    project_id = project["id"]
+    heading = client.get(f"/screenplays/{script['id']}/scenes").json()["scenes"][0]["heading"]
+    entries = _entries(project_id)
+    entry = client.post(entries, json={
+        "category": "prop", "name": "Key", "retry_key": "reviewed-key",
+        "first_link": {
+            "scene_id": scene_id, "source_kind": "screenplay", "evidence": heading,
+        },
+    }).json()
+    entry_url = f"{entries}/{entry['id']}"
+    breakdown = _breakdown(project_id, scene_id)
+    link = entry["usage"][0]
+    link_url = f"{breakdown}/{link['id']}"
+
+    def confirmation(link, entry_version):
+        return {
+            "expected_version": link["version"],
+            "expected_entry_version": entry_version,
+            "expected_source_snapshot": link["current_source_snapshot"],
+        }
+
+    assert client.post(f"{link_url}/confirm", json=confirmation(link, 1)).status_code == 409
+    response = client.post(f"{entry_url}/approve", json={"expected_version": 1})
+    assert response.is_success, response.text
+    assert (response.json()["status"], response.json()["version"]) == ("approved", 1)
+    response = client.post(f"{link_url}/confirm", json=confirmation(link, 1))
+    assert response.is_success, response.text
+    approved = response.json()
+    assert approved["approved_entry_version"] == 1
+    assert approved["status"] == "approved"
+    assert approved["needs_review"] is False
+
+    with contextmanager(client.app.dependency_overrides[get_session])() as session:
+        scene = session.get(Scene, scene_id)
+        scene.raw_text += "\nMaya steps forward."
+        session.commit()
+    assert client.post(f"{link_url}/confirm", json=confirmation(approved, 1)).status_code == 409
+    needs_review = client.get(entry_url).json()["usage"][0]
+    assert needs_review["needs_review"] is True
+    assert needs_review["evidence_valid"] is True
+    refreshed = client.post(f"{link_url}/confirm", json=confirmation(needs_review, 1)).json()
+    assert refreshed["needs_review"] is False
+
+    edited = client.patch(entry_url, json={"description": "Antique", "expected_version": 1}).json()
+    assert edited["status"] == "draft"
+    assert edited["usage"][0]["needs_review"] is True
+    assert client.post(f"{entry_url}/approve", json={"expected_version": 1}).status_code == 409
+    assert client.post(f"{entry_url}/approve", json={"expected_version": 2}).is_success
+    assert client.post(f"{link_url}/confirm", json=confirmation(refreshed, 1)).status_code == 409
+    reviewed = client.post(f"{link_url}/confirm", json=confirmation(refreshed, 2)).json()
+    assert reviewed["approved_entry_version"] == 2
+    assert reviewed["needs_review"] is False
+
+    with contextmanager(client.app.dependency_overrides[get_session])() as session:
+        scene = session.get(Scene, scene_id)
+        scene.heading = "EXT. STREET"
+        scene.raw_text = "Maya closes her hand."
+        session.commit()
+    missing_quote = client.get(breakdown).json()[0]
+    assert missing_quote["needs_review"] is True
+    assert missing_quote["evidence_valid"] is False
+    assert client.post(f"{link_url}/confirm", json=confirmation(missing_quote, 2)).status_code == 422
+    revision = client.patch(link_url, json={
+        "expected_version": reviewed["version"], "notes": "In pocket", "evidence": None,
+    }).json()
+    assert revision["status"] == "draft"
+    assert revision["approved_entry_version"] is None
+    assert revision["version"] == reviewed["version"] + 1

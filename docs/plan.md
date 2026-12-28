@@ -2,10 +2,10 @@
 
 ## Next session
 
-**Breakdown and Film Bible have a read-only workspace and a persistence
-backend.** The next milestone adds manual editing, linking, approval and
-revision review. Review that workflow before implementing it.
-[Manual editing milestone](BREAKDOWN.md#b3--manual-breakdown-and-film-bible-editing)
+**Breakdown and Film Bible support manual editing, approval and revision
+carry.** The next milestone adds optional local suggestions. Review the
+extraction categories and evidence rules before implementation.
+[Local suggestions milestone](BREAKDOWN.md#b4--optional-local-suggestions)
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.

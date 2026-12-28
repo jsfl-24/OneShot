@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Film Bible persistence and backups implemented**
+> Current phase: **Manual Breakdown and Film Bible editing implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,26 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Manual Breakdown and Film Bible editing
+
+- Breakdown and Film Bible support creating, editing and linking entries,
+  recording scene quantities, notes and evidence, and recovering unsaved
+  edits. Entry approvals and scene confirmations are separate. Changes to
+  the approved entry or source evidence flag the scene use for review.
+- Screenplay Comparison previews selected links and copies them to empty
+  revision scenes as drafts. It preserves source approvals and existing
+  shot plans. Version 3 backups preserve reviewed entry versions after ID
+  remapping. Restore still reads v1 and v2.
+- Verified Alembic `8efa4d2d7420` → `c3ed0eea9a1b` on a populated disposable
+  database. Compared existing rows and checked the schema, SQLite integrity
+  and foreign keys. Tested refusal to downgrade approved records.
+- Passed 358 backend tests, 57 Vue tests, Vue type checking, the production
+  build and Ruff. Chromium exercised editing, approval, revision carry
+  and a v3 backup round trip against FastAPI on disposable data. Temporary
+  servers stopped. Pytest reported two dependency deprecation warnings.
+  Live model inference was outside these checks.
+- B4 adds optional AI suggestions. [Implementation plan](BREAKDOWN.md#b4--optional-local-suggestions)
 
 ## Film Bible persistence, ownership and backups
 

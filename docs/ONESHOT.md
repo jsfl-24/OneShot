@@ -36,15 +36,19 @@ scene selection. Back and Forward revisit project workspaces and respect
 the same unsaved-draft safeguards as the dock.
 
 Breakdown shows the current scene's screenplay source, resolved location,
-setting, time of day and unreviewed character mentions. Its Film Bible
-index searches saved character mentions and resolved locations across
-screenplays and opens the exact source scene. The index is read-only.
+setting, time of day and unreviewed character mentions. The Film Bible
+catalogue supports manual entries, aliases and linked scenes. Use the
+screenplay index to review source mentions across revisions.
 
-The backend stores project-owned Film Bible entries and links them to
-individual scenes. Scene notes and quantities belong to the link. Project
-copies and restores assign new IDs to both entries and scenes. Backups
-include the saved catalogue in version 2 when it contains entries.
-The app can restore version 1 and 2 backups.
+Approve a project entry and then confirm its use in each scene. Scene
+notes, evidence and quantities belong to the link. Changes to the entry
+or quoted source can put the use back into review. Screenplay Comparison
+can preview and copy selected links into a revision as drafts.
+
+Project copies and restores assign fresh IDs to entries and scenes.
+Backups use version 1 for empty catalogues, version 2 for draft catalogues,
+and version 3 when the catalogue contains approvals. Restore accepts all
+three versions and preserves each confirmation's reviewed entry version.
 
 Use the File, Edit, View, and Help menus for project navigation, draft saving,
 and workspace commands. **Ctrl+K** searches those commands. **Ctrl+S** saves

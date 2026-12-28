@@ -100,6 +100,7 @@ class SceneElement(SQLModel, table=True):
     source_kind: str = "manual"
     evidence: str | None = None
     source_snapshot: str | None = None
+    approved_entry_version: int | None = None
     status: str = "draft"
     version: int = 1
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

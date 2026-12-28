@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { carryRevisionScenes, listScenes } from '../../services/screenplays'
+import BreakdownCarry from './BreakdownCarry.vue'
 import { compareScenes } from './screenplayComparison'
 
-const props = defineProps<{ screenplays: { id: number; label: string }[] }>()
+const props = defineProps<{ projectId: number; screenplays: { id: number; label: string }[] }>()
 const emit = defineEmits<{ copied: [] }>()
 const original = ref<number>()
 const revision = ref<number>()
@@ -14,6 +15,7 @@ const failed = ref(false)
 const selected = ref<number[]>([])
 const copied = ref(new Set<number>())
 const copying = ref(false)
+const copyingBreakdown = ref(false)
 const copyError = ref('')
 const copyStatus = ref('')
 const candidates = computed(() => result.value
@@ -73,7 +75,7 @@ watch([original, revision, attempt], async ([before, after], _, onCleanup) => {
     <summary>Compare screenplay revisions</summary>
     <div class="form-row">
       <label>Original
-        <select v-model.number="original" :disabled="copying">
+        <select v-model.number="original" :disabled="copying || copyingBreakdown">
           <option :value="undefined" disabled>Choose screenplay</option>
           <option v-for="script in props.screenplays" :key="script.id" :value="script.id">
             {{ script.label }}
@@ -81,7 +83,7 @@ watch([original, revision, attempt], async ([before, after], _, onCleanup) => {
         </select>
       </label>
       <label>Revision
-        <select v-model.number="revision" :disabled="copying">
+        <select v-model.number="revision" :disabled="copying || copyingBreakdown">
           <option :value="undefined" disabled>Choose screenplay</option>
           <option v-for="script in props.screenplays" :key="script.id" :value="script.id" :disabled="script.id === original">
             {{ script.label }}
@@ -109,7 +111,7 @@ watch([original, revision, attempt], async ([before, after], _, onCleanup) => {
       </ul>
       <p>Renamed headings and ambiguous repeated headings may appear as additions and removals.</p>
       <form v-if="candidates.length" @submit.prevent="carrySelected">
-        <fieldset :disabled="copying">
+        <fieldset :disabled="copying || copyingBreakdown">
           <legend>Carry shot plans and overrides forward</legend>
           <p>Copies go to empty revision scenes. Copied shots are drafts. Analyze the revision to review them in Shot Planning.</p>
           <label v-for="{ before, after, changed } in candidates" :key="after.id" class="carry-scene">
@@ -122,6 +124,16 @@ watch([original, revision, attempt], async ([before, after], _, onCleanup) => {
       </form>
       <p v-if="copyError" role="alert">{{ copyError }}</p>
       <p v-if="copyStatus" role="status">{{ copyStatus }}</p>
+      <BreakdownCarry
+        v-if="candidates.length && original !== undefined && revision !== undefined"
+        :key="`${original}:${revision}`"
+        :project-id="projectId"
+        :original-id="original"
+        :revision-id="revision"
+        :pairs="candidates"
+        :disabled="copying"
+        @busy="copyingBreakdown = $event"
+      />
     </template>
   </details>
 </template>

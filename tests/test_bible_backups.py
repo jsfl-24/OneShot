@@ -55,11 +55,36 @@ def _restore(client, backup):
 
 
 @pytest.mark.parametrize("method", ["duplicate", "backup"])
-def test_bible_copy_remaps_both_sides_and_preserves_links(client, bible_project, method):
+@pytest.mark.parametrize(("entry_status", "approved_versions"), [
+    ("draft", [None, None]),
+    ("approved", [3, 2]),
+    ("draft", [2, 2]),
+])
+def test_bible_copy_remaps_both_sides_and_preserves_links(
+    client, bible_project, method, entry_status, approved_versions,
+):
     source_id, engine = bible_project
+    with Session(engine) as session:
+        key = session.exec(select(FilmBibleEntry).where(FilmBibleEntry.name == "Brass key")).one()
+        key.status = entry_status
+        links = session.exec(
+            select(SceneElement).where(SceneElement.entry_id == key.id).order_by(SceneElement.id)
+        ).all()
+        for link, approved_version in zip(links, approved_versions, strict=True):
+            link.status = "draft" if approved_version is None else "approved"
+            link.approved_entry_version = approved_version
+        session.commit()
+
     assert client.post(f"/projects/{source_id}/archive").status_code == 200
     backup = client.get(f"/projects/{source_id}/backup").json()
-    assert backup["version"] == 2
+    if any(version is not None for version in approved_versions):
+        assert backup["version"] == 3
+        assert [link["approved_entry_version"] for link in backup["scene_elements"]] == (
+            approved_versions
+        )
+    else:
+        assert backup["version"] == 2
+        assert all("approved_entry_version" not in link for link in backup["scene_elements"])
     assert all("creation_key" not in row and "creation_payload" not in row
                for row in backup["bible_entries"])
     assert client.post(f"/projects/{source_id}/restore").status_code == 200
@@ -80,6 +105,7 @@ def test_bible_copy_remaps_both_sides_and_preserves_links(client, bible_project,
         assert {row.name for row in copied_entries} == {"Maya", "Brass key"}
         copied_key = next(row for row in copied_entries if row.name == "Brass key")
         assert (copied_key.aliases, copied_key.version) == (["Key"], 3)
+        assert copied_key.status == entry_status
         assert copied_key.creation_key is None
         assert copied_key.creation_payload is None
         original_key = session.exec(select(FilmBibleEntry).where(
@@ -96,6 +122,10 @@ def test_bible_copy_remaps_both_sides_and_preserves_links(client, bible_project,
         ]
         assert all(link.quantity == 1 and link.version == 4 and link.evidence == "A brass key"
                    and link.source_snapshot == "sample-source" for link, _ in copied_links)
+        assert [link.approved_entry_version for link, _ in copied_links] == approved_versions
+        assert [link.status for link, _ in copied_links] == [
+            "approved" if version is not None else "draft" for version in approved_versions
+        ]
         copied_key.name = "Copied key"
         session.add(copied_key)
         session.commit()
@@ -126,6 +156,105 @@ def test_empty_bible_uses_and_restores_v1_backup(client):
     assert client.get(f"/projects/{response.json()['id']}/backup").json() == backup | {
         "project": {"name": "Empty (copy)", "description": None},
     }
+
+
+def test_v3_backup_with_only_approved_entry(client, bible_project):
+    project_id, engine = bible_project
+    with Session(engine) as session:
+        maya = session.exec(select(FilmBibleEntry).where(FilmBibleEntry.name == "Maya")).one()
+        maya.status = "approved"
+        session.commit()
+    backup = client.get(f"/projects/{project_id}/backup").json()
+    assert backup["version"] == 3
+    assert all(link["approved_entry_version"] is None for link in backup["scene_elements"])
+    restored = _restore(client, backup)
+    assert restored.status_code == 201, restored.json()
+    copied = client.get(f"/projects/{restored.json()['id']}/backup").json()
+    assert next(row for row in copied["bible_entries"] if row["name"] == "Maya")["status"] == (
+        "approved"
+    )
+
+
+def test_v3_restore_keeps_confirmed_and_stale_uses_distinct(client, bible_project):
+    project_id, _ = bible_project
+    catalogue = f"/projects/{project_id}/bible/entries"
+    key = next(entry for entry in client.get(catalogue).json() if entry["name"] == "Brass key")
+    entry_url = f"{catalogue}/{key['id']}"
+    approved = client.post(f"{entry_url}/approve", json={"expected_version": key["version"]})
+    assert approved.status_code == 200, approved.json()
+    link_urls = []
+    confirmations = []
+    for link in approved.json()["usage"]:
+        url = f"/projects/{project_id}/scenes/{link['scene_id']}/breakdown/{link['id']}"
+        saved = client.patch(url, json={
+            "expected_version": link["version"], "evidence": link["scene_heading"],
+        })
+        assert saved.status_code == 200, saved.json()
+        updated = saved.json()
+        confirmation = {
+            "expected_version": updated["version"],
+            "expected_entry_version": approved.json()["version"],
+            "expected_source_snapshot": updated["current_source_snapshot"],
+        }
+        confirmed = client.post(f"{url}/confirm", json=confirmation)
+        assert confirmed.status_code == 200, confirmed.json()
+        assert confirmed.json()["needs_review"] is False
+        link_urls.append(url)
+        confirmations.append(confirmation | {"expected_version": confirmed.json()["version"]})
+
+    changed = client.patch(entry_url, json={
+        "expected_version": approved.json()["version"], "description": "Replacement key",
+    })
+    assert changed.status_code == 200, changed.json()
+    version = changed.json()["version"]
+    assert client.post(f"{entry_url}/approve", json={"expected_version": version}).status_code == 200
+    confirmed = client.post(
+        f"{link_urls[0]}/confirm",
+        json=confirmations[0] | {"expected_entry_version": version},
+    )
+    assert confirmed.status_code == 200, confirmed.json()
+
+    source = client.get(entry_url).json()["usage"]
+    backup = client.get(f"/projects/{project_id}/backup").json()
+    assert backup["version"] == 3
+    restored = _restore(client, backup)
+    assert restored.status_code == 201, restored.json()
+    copied_catalogue = f"/projects/{restored.json()['id']}/bible/entries"
+    copied_key = next(
+        entry for entry in client.get(copied_catalogue).json() if entry["name"] == "Brass key"
+    )
+    copied = client.get(f"{copied_catalogue}/{copied_key['id']}").json()["usage"]
+    assert [link["needs_review"] for link in copied] == [False, True]
+    for before, after in zip(source, copied, strict=True):
+        assert after["id"] != before["id"]
+        assert after["scene_id"] != before["scene_id"]
+        for field in ("status", "approved_entry_version", "source_snapshot", "evidence", "notes"):
+            assert after[field] == before[field]
+
+
+@pytest.mark.parametrize(("status", "approved_version"), [
+    ("approved", 4),
+    ("approved", None),
+    ("draft", 3),
+])
+def test_invalid_v3_approval_fails_before_upload(
+    client, bible_project, monkeypatch, status, approved_version,
+):
+    project_id, _ = bible_project
+    backup = client.get(f"/projects/{project_id}/backup").json()
+    backup["version"] = 3
+    for link in backup["scene_elements"]:
+        link["approved_entry_version"] = None
+    backup["scene_elements"][0].update(
+        status=status, approved_entry_version=approved_version
+    )
+
+    def fail_if_saved(*args, **kwargs):
+        pytest.fail("Invalid approval staged an upload")
+
+    monkeypatch.setattr(project_service, "save_source", fail_if_saved)
+    assert _restore(client, backup).status_code == 400
+    assert [row["id"] for row in client.get("/projects").json()] == [project_id]
 
 
 @pytest.mark.parametrize("invalid", ["entry", "scene", "duplicate_link", "invalid_status"])

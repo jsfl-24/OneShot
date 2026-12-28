@@ -9,6 +9,7 @@ from fastapi import FastAPI
 
 from oneshot.api import (
     bible,
+    bible_carry,
     constraints,
     diagnostics,
     export,
@@ -72,6 +73,7 @@ app = FastAPI(title="OneShot", version="0.1.0", lifespan=lifespan)
 
 app.include_router(projects.router)
 app.include_router(bible.router)
+app.include_router(bible_carry.router)
 app.include_router(screenplays.router)
 app.include_router(scenes.router)
 app.include_router(shots.router)

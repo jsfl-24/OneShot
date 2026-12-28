@@ -9,11 +9,13 @@ from oneshot.api.deps import DbSession
 from oneshot.api.errors import http_error
 from oneshot.schemas import (
     BibleCategory,
+    FilmBibleApprove,
     FilmBibleEntryCreate,
     FilmBibleEntryDetail,
     FilmBibleEntryRead,
     FilmBibleEntryUpdate,
     SceneElementAttach,
+    SceneElementConfirm,
     SceneElementRead,
     SceneElementUpdate,
 )
@@ -79,6 +81,14 @@ def delete_entry(
         bible_service.delete_entry(session, project_id, entry_id, expected_version)
 
 
+@router.post("/bible/entries/{entry_id}/approve", response_model=FilmBibleEntryDetail)
+def approve_entry(
+    project_id: Identifier, entry_id: Identifier, payload: FilmBibleApprove, session: DbSession,
+):
+    with _translate_errors():
+        return bible_service.approve_entry(session, project_id, entry_id, payload.expected_version)
+
+
 @router.get("/scenes/{scene_id}/breakdown", response_model=list[SceneElementRead])
 def list_links(project_id: Identifier, scene_id: Identifier, session: DbSession):
     with _translate_errors():
@@ -111,3 +121,12 @@ def delete_link(
 ):
     with _translate_errors():
         bible_service.delete_link(session, project_id, scene_id, link_id, expected_version)
+
+
+@router.post("/scenes/{scene_id}/breakdown/{link_id}/confirm", response_model=SceneElementRead)
+def confirm_link(
+    project_id: Identifier, scene_id: Identifier, link_id: Identifier,
+    payload: SceneElementConfirm, session: DbSession,
+):
+    with _translate_errors():
+        return bible_service.confirm_link(session, project_id, scene_id, link_id, payload)

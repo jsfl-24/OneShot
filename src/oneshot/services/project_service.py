@@ -24,13 +24,16 @@ from oneshot.schemas import (
     CameraAngle,
     CameraMovement,
     FilmBibleEntryBackup,
+    FilmBibleEntryBackupV3,
     ProjectBackup,
     ProjectBackupDocument,
     ProjectBackupV2,
+    ProjectBackupV3,
     ProjectRead,
     ProjectRename,
     ProjectSummary,
     SceneElementBackup,
+    SceneElementBackupV3,
     ShotStatus,
     ShotType,
 )
@@ -169,7 +172,7 @@ def _copy_source(screenplay: Screenplay) -> Path:
 
 def _bible_backup_rows(
     session: Session, project_id: int
-) -> tuple[list[FilmBibleEntryBackup], list[SceneElementBackup]]:
+) -> tuple[list[FilmBibleEntryBackupV3], list[SceneElementBackupV3]]:
     entries = select(FilmBibleEntry).where(
         FilmBibleEntry.project_id == project_id
     ).order_by(FilmBibleEntry.id)
@@ -180,8 +183,8 @@ def _bible_backup_rows(
         .order_by(SceneElement.id)
     )
     return (
-        [FilmBibleEntryBackup.model_validate(row) for row in session.exec(entries)],
-        [SceneElementBackup.model_validate(row) for row in session.exec(links)],
+        [FilmBibleEntryBackupV3.model_validate(row) for row in session.exec(entries)],
+        [SceneElementBackupV3.model_validate(row) for row in session.exec(links)],
     )
 
 
@@ -189,8 +192,8 @@ def _insert_bible_rows(
     session: Session,
     project_id: int,
     scene_ids: dict[int, int],
-    entries: list[FilmBibleEntryBackup],
-    links: list[SceneElementBackup],
+    entries: list[FilmBibleEntryBackup] | list[FilmBibleEntryBackupV3],
+    links: list[SceneElementBackup] | list[SceneElementBackupV3],
 ) -> None:
     entry_ids: dict[int, int] = {}
     for row in entries:
@@ -325,10 +328,20 @@ def export_backup(project_id: int, session: Session) -> bytes:
             ],
         }
         entries, links = _bible_backup_rows(session, project_id)
-        document = (
-            ProjectBackupV2(version=2, bible_entries=entries, scene_elements=links, **rows)
-            if entries else ProjectBackup(version=1, **rows)
-        )
+        document: ProjectBackupDocument
+        if not entries:
+            document = ProjectBackup(version=1, **rows)
+        elif any(row.status == "approved" for row in entries) or any(
+            row.approved_entry_version is not None for row in links
+        ):
+            document = ProjectBackupV3(version=3, bible_entries=entries, scene_elements=links, **rows)
+        else:
+            document = ProjectBackupV2(
+                version=2,
+                bible_entries=[row.model_dump() for row in entries],
+                scene_elements=[row.model_dump(exclude={"approved_entry_version"}) for row in links],
+                **rows,
+            )
         backup = document.model_dump_json().encode()
         if len(backup) > BACKUP_LIMIT:
             raise InvalidDataError("Project backup exceeds 64 MiB.")
@@ -342,9 +355,9 @@ def _backup_id(row: dict, key: str = "id") -> int:
     return value
 
 
-def _validate_bible_references(backup: ProjectBackupV2) -> None:
-    entry_ids = {row.id for row in backup.bible_entries}
-    if len(entry_ids) != len(backup.bible_entries):
+def _validate_bible_references(backup: ProjectBackupV2 | ProjectBackupV3) -> None:
+    entries = {row.id: row for row in backup.bible_entries}
+    if len(entries) != len(backup.bible_entries):
         raise ValueError("Duplicate Film Bible entry reference")
     scenes = {_backup_id(row): row for row in backup.scenes}
     if len(scenes) != len(backup.scenes):
@@ -358,8 +371,14 @@ def _validate_bible_references(backup: ProjectBackupV2) -> None:
         pair = (row.scene_id, row.entry_id)
         if row.id in link_ids or pair in pairs:
             raise ValueError("Duplicate scene element reference")
-        if row.scene_id not in scenes or row.entry_id not in entry_ids:
+        if row.scene_id not in scenes or row.entry_id not in entries:
             raise ValueError("Invalid scene element reference")
+        if (
+            isinstance(row, SceneElementBackupV3)
+            and row.approved_entry_version is not None
+            and row.approved_entry_version > entries[row.entry_id].version
+        ):
+            raise ValueError("Invalid approved Film Bible entry version")
         if _backup_id(scenes[row.scene_id], "screenplay_id") not in screenplay_ids:
             raise ValueError("Invalid screenplay reference")
         link_ids.add(row.id)
@@ -369,7 +388,7 @@ def _validate_bible_references(backup: ProjectBackupV2) -> None:
 def restore_backup(backup: ProjectBackupDocument, session: Session) -> Project:
     paths: list[Path] = []
     try:
-        if isinstance(backup, ProjectBackupV2):
+        if isinstance(backup, (ProjectBackupV2, ProjectBackupV3)):
             _validate_bible_references(backup)
         with session.begin():
             session.connection().exec_driver_sql("BEGIN IMMEDIATE")
@@ -423,7 +442,7 @@ def restore_backup(backup: ProjectBackupDocument, session: Session) -> Project:
                 session.add(ProductionConstraints.model_validate({
                     **row, "id": None, "project_id": copy.id, "scene_id": scene_id,
                 }))
-            if isinstance(backup, ProjectBackupV2):
+            if isinstance(backup, (ProjectBackupV2, ProjectBackupV3)):
                 _insert_bible_rows(
                     session, copy.id, scene_ids, backup.bible_entries, backup.scene_elements
                 )
