@@ -439,6 +439,49 @@ async def test_storyboard_prompt_uses_only_approved_shots_and_is_read_only(clien
     assert client.get(f"/scenes/{scene['id']}/shots").json() == before
 
 
+async def test_approved_context_preview_leaves_shot_plan_prompt_and_export_unchanged(
+    client, monkeypatch,
+):
+    await _mock_shots(monkeypatch)
+    project, upload = _upload(client)
+    scene = _first_scene(client, upload)
+    shot = _generate(client, scene)["shots"][0]
+    assert client.post(f"/shots/{shot['id']}/approve").is_success
+    prompts = []
+
+    async def render(prompt, **kwargs):
+        prompts.append((prompt, kwargs))
+        return '{"prompt":"Wide studio frame"}'
+
+    monkeypatch.setattr(storyboard, "generate", render)
+    project_url = f"/projects/{project['id']}"
+    shots_url = f"/scenes/{scene['id']}/shots"
+    csv_url = f"{project_url}/approved-shots.csv"
+    prompt_url = f"/shots/{shot['id']}/storyboard"
+    before_shots = client.get(shots_url)
+    before_csv = client.get(csv_url)
+    before_prompt = client.post(prompt_url)
+    assert before_shots.is_success and before_csv.is_success and before_prompt.is_success
+
+    entries_url = f"{project_url}/bible/entries"
+    note = "Use a cyan practical behind the counter."
+    entry = client.post(entries_url, json={
+        "category": "visual_style", "name": "Practical lighting", "description": note,
+    }).json()
+    entry_url = f"{entries_url}/{entry['id']}"
+    approved = client.post(f"{entry_url}/approve", json={"expected_version": entry["version"]})
+    assert approved.is_success
+    context = client.get(f"{project_url}/scenes/{scene['id']}/breakdown/context")
+    assert context.is_success, context.text
+    assert note in context.text
+    assert client.get(entry_url).json() == approved.json()
+    assert client.get(shots_url).json() == before_shots.json()
+    assert client.get(csv_url).content == before_csv.content
+    assert client.post(prompt_url).json() == before_prompt.json()
+    assert len(prompts) == 2 and prompts[0] == prompts[1]
+    assert note not in prompts[1][0]
+
+
 @pytest.mark.parametrize("corrected", [False, True])
 async def test_storyboard_prompt_uses_resolved_scene_and_time(client, monkeypatch, corrected):
     await _mock_shots(monkeypatch)

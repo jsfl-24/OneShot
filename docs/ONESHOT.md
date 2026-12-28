@@ -50,6 +50,11 @@ LiteRT. The review list shows source excerpts and marks inferred
 requirements. A director can edit a suggestion, dismiss it, or save a
 draft scene use. If the source changes before saving, rerun suggestions.
 
+**What this scene will use** previews approved Film Bible context for the
+selected scene and explains exclusions. Compare scenes in the current
+screenplay to review differences in confirmed notes, evidence or quantities.
+The preview is read-only, and generation continues to use its existing inputs.
+
 Project copies and restores assign fresh IDs to entries and scenes.
 Backups use version 1 for empty catalogues, version 2 for draft catalogues,
 and version 3 when the catalogue contains approvals. Restore accepts all

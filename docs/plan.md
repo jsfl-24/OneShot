@@ -2,11 +2,9 @@
 
 ## Next session
 
-**Breakdown and Film Bible support manual editing, approval, revision
-carry and optional local suggestions.** The next milestone previews
-approved context for downstream work. Review what to include and how to
-explain excluded or stale facts.
-[Approved context milestone](BREAKDOWN.md#b5--approved-context-preview-and-handoff)
+**Breakdown and Film Bible include a read-only approved context preview.**
+Review the [Breakdown walkthrough](BREAKDOWN.md#walkthrough-for-review)
+with the director before starting the project asset manager.
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.

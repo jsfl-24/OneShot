@@ -1,0 +1,135 @@
+"""Assemble a read-only snapshot of the approved facts for one or two scenes."""
+
+from sqlmodel import Session, select
+
+from oneshot.db_models import FilmBibleEntry, Scene, SceneElement
+from oneshot.schemas import (
+    BreakdownContext,
+    BreakdownContextLocation,
+    BreakdownExclusion,
+    BreakdownExclusionReason,
+    BreakdownFact,
+    BreakdownSceneContext,
+)
+from oneshot.services.bible_service import _get_project, _get_scene, _link_read, _scene_links
+from oneshot.services.errors import InvalidDataError, NotFoundError
+from oneshot.services.locations import _key as _location_key
+from oneshot.services.locations import location_identity
+
+_GUIDANCE = ("visual_style", "cinematography")
+_FACT_LIMIT = 40
+_EXCLUSION_LIMIT = 40
+_FACT_BYTES = 12_000
+
+
+def _fact(entry: FilmBibleEntry, link: SceneElement | None) -> BreakdownFact:
+    return BreakdownFact(
+        entry_id=entry.id, entry_version=entry.version, category=entry.category,
+        name=entry.name, description=entry.description,
+        link_id=link.id if link else None, link_version=link.version if link else None,
+        quantity=link.quantity if link else None, notes=link.notes if link else None,
+        evidence=link.evidence if link else None,
+    )
+
+
+def _scene_exclusion(
+    entry: FilmBibleEntry, link: SceneElement, scene: Scene, location_key: str,
+) -> BreakdownExclusionReason | None:
+    if _link_read(link, scene, entry)["needs_review"]:
+        return "needs_review"
+    if entry.status != "approved":
+        return "entry_draft"
+    if link.status != "approved":
+        return "link_draft"
+    if entry.category == "location" and location_key and not any(
+        _location_key(name) == location_key for name in [entry.name, *entry.aliases]
+    ):
+        return "location_conflict"
+    return None
+
+
+def _scene_context(
+    session: Session, scene: Scene, guidance: list[FilmBibleEntry],
+) -> BreakdownSceneContext:
+    setting, name = location_identity(scene)
+    location_key = _location_key(name)
+    resolved = setting in ("INT", "EXT") and bool(location_key)
+    included: list[BreakdownFact] = []
+    excluded: list[BreakdownExclusion] = []
+    confirmed_guidance = set()
+    linked_ids = set()
+    remaining_bytes = _FACT_BYTES
+    truncated = False
+
+    def record(
+        entry: FilmBibleEntry, link: SceneElement | None, reason: BreakdownExclusionReason | None,
+    ) -> None:
+        nonlocal remaining_bytes, truncated
+        if reason is None:
+            fact = _fact(entry, link)
+            size = len(fact.model_dump_json().encode()) + 1
+            if len(included) < _FACT_LIMIT and size <= remaining_bytes:
+                included.append(fact)
+                remaining_bytes -= size
+                return
+            reason = "context_limit"
+            truncated = True
+        if len(excluded) == _EXCLUSION_LIMIT:
+            truncated = True
+            return
+        excluded.append(BreakdownExclusion(
+            entry_id=entry.id, link_id=link.id if link else None,
+            category=entry.category, name=entry.name, reason=reason,
+        ))
+
+    for link, entry in _scene_links(session, scene):
+        linked_ids.add(entry.id)
+        reason = _scene_exclusion(entry, link, scene, location_key if resolved else "")
+        if reason is None and entry.category in _GUIDANCE:
+            confirmed_guidance.add(entry.category)
+        record(entry, link, reason)
+
+    for entry in guidance:
+        # An approved default can still apply when its use in this scene awaits review.
+        if entry.category in confirmed_guidance:
+            if entry.id not in linked_ids:
+                record(entry, None, "scene_override")
+        elif entry.status == "approved":
+            record(entry, None, None)
+        elif entry.id not in linked_ids:
+            record(entry, None, "entry_draft")
+
+    return BreakdownSceneContext(
+        scene_id=scene.id, screenplay_id=scene.screenplay_id, scene_number=scene.scene_number,
+        heading=scene.heading,
+        location=BreakdownContextLocation(
+            name=name if resolved else None, setting=setting if resolved else None,
+            time_of_day=scene.time_of_day,
+        ),
+        facts=included, excluded=excluded, truncated=truncated,
+    )
+
+
+def preview_context(
+    session: Session, project_id: int, scene_id: int, compare_scene_id: int | None = None,
+) -> BreakdownContext:
+    with session.begin():
+        session.connection().exec_driver_sql("BEGIN")
+        _get_project(session, project_id)
+        scene = _get_scene(session, project_id, scene_id)
+        comparison = None
+        if compare_scene_id is not None:
+            if compare_scene_id == scene_id:
+                raise InvalidDataError("Choose a different scene to compare.")
+            comparison = _get_scene(session, project_id, compare_scene_id)
+            if comparison.screenplay_id != scene.screenplay_id:
+                raise NotFoundError("Comparison scene not found in the selected screenplay.")
+        guidance = session.exec(
+            select(FilmBibleEntry)
+            .where(FilmBibleEntry.project_id == project_id, FilmBibleEntry.category.in_(_GUIDANCE))
+            .order_by(FilmBibleEntry.category, FilmBibleEntry.id)
+        ).all()
+        return BreakdownContext(
+            scene=_scene_context(session, scene, guidance),
+            comparison=_scene_context(session, comparison, guidance) if comparison else None,
+        )

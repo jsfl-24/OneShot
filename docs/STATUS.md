@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Optional local Breakdown suggestions implemented**
+> Current phase: **Read-only approved context preview implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,24 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Approved context preview and handoff
+
+- Breakdown previews approved facts for the selected scene with links to
+  their Film Bible sources. It explains draft, stale, contradictory and
+  overridden facts and shows when the preview reaches its size limit.
+- Compare scenes within a screenplay to inspect confirmed quantities,
+  notes, evidence and resolved locations. Missing information stays unknown.
+- Disposable backend tests covered eligibility, stale entry and source
+  approvals, comparison, ownership and preview limits. The shot plan,
+  storyboard prompt input and approved-shot CSV matched before and after
+  preview. The prompt test mocked the model.
+- Passed 373 backend tests, 62 Vue tests, Vue type checking, the
+  production build and Ruff. Pytest reported two dependency warnings.
+  Chromium checked exclusions and scene differences at 390 px using
+  synthetic HTTP fixtures. The temporary server was stopped.
+- Review the [Breakdown walkthrough](BREAKDOWN.md#walkthrough-for-review)
+  before starting the project asset manager.
 
 ## Optional local Breakdown suggestions
 

@@ -11,6 +11,7 @@ from oneshot.api.errors import http_error
 from oneshot.schemas import (
     BibleCategory,
     BibleSuggestions,
+    BreakdownContext,
     FilmBibleApprove,
     FilmBibleEntryCreate,
     FilmBibleEntryDetail,
@@ -21,7 +22,7 @@ from oneshot.schemas import (
     SceneElementRead,
     SceneElementUpdate,
 )
-from oneshot.services import bible_service, bible_suggestions
+from oneshot.services import bible_context, bible_service, bible_suggestions
 from oneshot.services.errors import ConflictError, InvalidDataError, NotFoundError
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["film bible"])
@@ -100,6 +101,17 @@ def approve_entry(
 def list_links(project_id: Identifier, scene_id: Identifier, session: DbSession):
     with _translate_errors():
         return bible_service.list_links(session, project_id, scene_id)
+
+
+@router.get("/scenes/{scene_id}/breakdown/context", response_model=BreakdownContext)
+def context_preview(
+    project_id: Identifier,
+    scene_id: Identifier,
+    session: DbSession,
+    compare_scene_id: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
+):
+    with _translate_errors():
+        return bible_context.preview_context(session, project_id, scene_id, compare_scene_id)
 
 
 @router.post("/scenes/{scene_id}/breakdown/suggestions", response_model=BibleSuggestions)

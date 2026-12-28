@@ -194,6 +194,55 @@ class BibleSuggestions(BaseModel):
     candidates: list[BibleSuggestion]
 
 
+class BreakdownFact(BaseModel):
+    entry_id: PositiveInteger
+    entry_version: PositiveInteger
+    category: BibleCategory
+    name: str
+    description: str | None
+    link_id: PositiveInteger | None
+    link_version: PositiveInteger | None
+    quantity: PositiveInteger | None
+    notes: str | None
+    evidence: str | None
+
+
+BreakdownExclusionReason = Literal[
+    "entry_draft", "link_draft", "needs_review", "location_conflict", "scene_override",
+    "context_limit",
+]
+
+
+class BreakdownExclusion(BaseModel):
+    entry_id: PositiveInteger
+    link_id: PositiveInteger | None
+    category: BibleCategory
+    name: str
+    reason: BreakdownExclusionReason
+
+
+class BreakdownContextLocation(BaseModel):
+    name: str | None
+    setting: Literal["INT", "EXT"] | None
+    time_of_day: str | None
+
+
+class BreakdownSceneContext(BaseModel):
+    scene_id: PositiveInteger
+    screenplay_id: PositiveInteger
+    scene_number: int
+    heading: str
+    location: BreakdownContextLocation
+    facts: list[BreakdownFact]
+    excluded: list[BreakdownExclusion]
+    truncated: bool
+
+
+class BreakdownContext(BaseModel):
+    scene: BreakdownSceneContext
+    comparison: BreakdownSceneContext | None
+
+
 class SceneElementUpdate(BaseModel, extra="forbid"):
     expected_version: PositiveInteger
     quantity: PositiveInteger | None = None

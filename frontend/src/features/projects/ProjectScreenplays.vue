@@ -4,6 +4,7 @@ import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from '
 import { requestDraftLeaveKey } from '../../app/draftAutosave'
 import { useWorkspace } from '../../app/workspace'
 import FilmBible from './FilmBible.vue'
+import BreakdownContextPreview from './BreakdownContextPreview.vue'
 import SceneBreakdownLinks from './SceneBreakdownLinks.vue'
 import SceneShots from './SceneShots.vue'
 import SceneStoryboard from './SceneStoryboard.vue'
@@ -58,6 +59,7 @@ const sceneList = ref<HTMLOListElement>()
 const reorderingSceneId = ref<number>()
 const reorderError = ref('')
 const selectedScene = computed(() => scenes.value.find((scene) => scene.id === sceneId.value))
+const contextRevision = ref(0)
 defineExpose({ sceneNumber: computed(() => selectedScene.value?.scene_number) })
 const scenePosition = (id: number) => orderedScenes.value.findIndex((scene) => scene.id === id)
 const orderedScenes = computed(() => [...scenes.value].sort((a, b) =>
@@ -538,9 +540,13 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
           </dl>
           <h4>Screenplay source</h4>
           <p class="scene-text">{{ selectedScene.raw_text || 'No source text for this scene.' }}</p>
+          <BreakdownContextPreview
+            v-if="!bibleVisible" :key="`context:${selectedScene.id}`" :project-id="projectId" :scene-id="selectedScene.id"
+            :scenes="orderedScenes" :revision="contextRevision" @open-bible="openBibleEntry"
+          />
           <SceneBreakdownLinks
             v-if="!bibleVisible" :key="selectedScene.id" :project-id="projectId" :scene="selectedScene"
-            @open-bible="openBibleEntry"
+            @open-bible="openBibleEntry" @changed="contextRevision++"
           />
         </div>
         <SceneStoryboard

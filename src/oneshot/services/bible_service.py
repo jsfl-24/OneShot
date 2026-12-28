@@ -279,18 +279,22 @@ def delete_entry(session: Session, project_id: int, entry_id: int, expected_vers
         session.delete(entry)
 
 
-def list_links(session: Session, project_id: int, scene_id: int) -> list[dict]:
-    _get_project(session, project_id)
-    scene = _get_scene(session, project_id, scene_id)
+def _scene_links(session: Session, scene: Scene) -> list[tuple[SceneElement, FilmBibleEntry]]:
     rows = session.exec(
         select(SceneElement, FilmBibleEntry)
         .outerjoin(FilmBibleEntry, FilmBibleEntry.id == SceneElement.entry_id)
-        .where(SceneElement.scene_id == scene_id)
+        .where(SceneElement.scene_id == scene.id)
         .order_by(SceneElement.id)
     ).all()
-    if any(entry is None or entry.project_id != project_id for _, entry in rows):
+    if any(entry is None or entry.project_id != scene.project_id for _, entry in rows):
         raise ConflictError("This scene has invalid Film Bible links.")
-    return [_link_read(link, scene, entry) for link, entry in rows]
+    return [(link, entry) for link, entry in rows]
+
+
+def list_links(session: Session, project_id: int, scene_id: int) -> list[dict]:
+    _get_project(session, project_id)
+    scene = _get_scene(session, project_id, scene_id)
+    return [_link_read(link, scene, entry) for link, entry in _scene_links(session, scene)]
 
 
 def attach_entry(

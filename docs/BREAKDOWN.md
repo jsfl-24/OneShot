@@ -1,7 +1,6 @@
 # Breakdown workspace and Film Bible
 
-The workspace, persistence, manual editing, and local suggestions
-milestones (B1–B4) are implemented.
+The Breakdown workspace and Film Bible milestones (B1–B5) are implemented.
 [Suite roadmap](plan.md#suite-roadmap)
 
 ## What a director should be able to do
@@ -112,13 +111,13 @@ previews and populated targets without overwriting either side.
   only in that scene. Do not carry temporary facts forward automatically.
   Surface contradictory evidence for review. Production restrictions and
   approved shot framing remain authoritative.
-- A future context reader returns only approved project guidance and
+- The context preview returns only approved project guidance and
   approved, current links with approved entries for the requested scene.
   Include IDs and versions, order deterministically and bound prompt size.
   Never include another revision's scene notes. Never infer that a missing
   link proves an element is absent.
-- First deliver a read-only context preview. Changing generation prompts
-  requires separate approval and regression checks for single, batch, SSE,
+- The context preview is read-only. Changing generation prompts requires
+  separate approval and regression checks for single, batch, SSE,
   replacement and storyboard paths. Preserve mandatory cinematic retrieval,
   validation and stale-context checks. Keep screenplay facts out of the
   shared cinematic knowledge collection. Bible edits never rewrite shots.
@@ -285,10 +284,15 @@ versions alongside the full backend and Vue suites and a browser walkthrough.
 
 ### B5 — Approved context preview and handoff
 
-- Implement the bounded reader above and show **What this scene will use**
-  with links to source records. Separate excluded or stale facts and explain
-  how to review them. Expose cross-scene differences for inspection without
-  assigning automatic continuity errors.
+- Open **What this scene will use** in Breakdown to inspect current
+  approved facts and their Film Bible sources. The preview explains
+  excluded draft, stale, contradictory, and overridden facts. It uses
+  the resolved scene location when checking location links and treats
+  approved project style and cinematography as defaults.
+- Compare two scenes within the same screenplay. Differences in approved
+  notes or quantities are visible together. A missing fact stays unknown.
+  A size warning identifies incomplete previews. Neither comparison nor
+  preview changes the shot plan or sends context to inference.
 - **Exit check** — verify the key moves from hand to pocket, unknown wardrobe
   stays unknown, conflicting and draft facts are excluded, a changed source
   prompts review, and an unrelated revision contributes no scene facts.
@@ -297,8 +301,8 @@ versions alongside the full backend and Vue suites and a browser walkthrough.
 
 ## API surface
 
-B1 uses existing reads. Editing, carry and suggestions routes are
-available. The context route is planned. Scope these routes under
+B1 uses existing reads. Editing, carry, suggestions and context routes
+are available. Scope these routes under
 `/projects/{project_id}`. Keep existing scene and shot response shapes stable.
 
 | Operation | Relative path | Contract |
@@ -311,7 +315,7 @@ available. The context route is planned. Scope these routes under
 | POST | `/scenes/{scene_id}/breakdown/{link_id}/confirm` | Confirm a use against the reviewed link, entry and evidence versions. |
 | POST | `/breakdown/carry-preview`, `/breakdown/carry` | Validate scene pairs, preview conflicts, then copy selected links as drafts against the snapshot. |
 | POST | `/scenes/{scene_id}/breakdown/suggestions` | Return transient candidates, evidence and source version. |
-| GET | `/scenes/{scene_id}/breakdown/context` | Preview approved facts and reasons for exclusions. |
+| GET | `/scenes/{scene_id}/breakdown/context` | Preview approved facts and reasons for exclusions. Optionally compare a scene in the same screenplay with `compare_scene_id`. |
 
 Return 404 for missing or foreign ownership, 409 for stale or conflicting
 writes, 422 for invalid input and 502 for an invalid or unavailable model
@@ -330,6 +334,6 @@ with disposable fixtures. Stop temporary servers and record results,
 skips and migration targets in [STATUS.md](STATUS.md).
 
 Review the two-view workflow and provisional index with the director.
-Before B5, review which approved facts the context preview should include. Defer asset
-storage, image generation, scheduling, timeline editing and automatic
-downstream regeneration to their respective roadmap decisions.
+Review the approved context walkthrough before starting asset management.
+Asset storage, image generation, scheduling, timeline editing and
+automatic downstream regeneration follow their own roadmap milestones.

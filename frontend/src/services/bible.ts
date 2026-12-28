@@ -68,6 +68,42 @@ export interface BibleEntryDetail extends BibleEntry {
   usage: SceneElement[]
 }
 
+interface ContextSource {
+  entry_id: number
+  link_id: number | null
+  category: BibleCategory
+  name: string
+}
+
+export interface ContextFact extends ContextSource {
+  entry_version: number
+  link_version: number | null
+  description: string | null
+  quantity: number | null
+  notes: string | null
+  evidence: string | null
+}
+
+export interface ExcludedContextFact extends ContextSource {
+  reason: 'entry_draft' | 'link_draft' | 'needs_review' | 'location_conflict' | 'scene_override' | 'context_limit'
+}
+
+export interface ApprovedSceneContext {
+  scene_id: number
+  screenplay_id: number
+  scene_number: number
+  heading: string
+  location: { name: string | null; setting: 'INT' | 'EXT' | null; time_of_day: string | null }
+  facts: ContextFact[]
+  excluded: ExcludedContextFact[]
+  truncated: boolean
+}
+
+interface ApprovedContext {
+  scene: ApprovedSceneContext
+  comparison: ApprovedSceneContext | null
+}
+
 export class BibleRequestError extends Error {
   constructor(readonly status: number, message: string, readonly code?: string) {
     super(message)
@@ -112,6 +148,12 @@ export const deleteBibleEntry = (project: number, entry: BibleEntry) =>
 
 export const listSceneElements = (project: number, scene: number, signal?: AbortSignal) =>
   request<SceneElement[]>(project, links(scene), { signal })
+
+export const getApprovedContext = (
+  project: number, scene: number, comparison: number | null, signal: AbortSignal,
+) => request<ApprovedContext>(
+  project, `${links(scene)}/context${comparison === null ? '' : `?compare_scene_id=${comparison}`}`, { signal },
+)
 
 export const suggestSceneElements = (project: number, scene: number, signal: AbortSignal) =>
   request<SceneSuggestions>(project, `${links(scene)}/suggestions`, { method: 'POST', signal })

@@ -9,7 +9,7 @@ import type { Scene } from '../../services/screenplays'
 import BibleEditor from './BibleEditor.vue'
 
 const props = defineProps<{ projectId: number; scene: Scene }>()
-const emit = defineEmits<{ openBible: [entryId: number] }>()
+const emit = defineEmits<{ openBible: [entryId: number]; changed: [] }>()
 const leave = inject(requestDraftLeaveKey, async () => true)
 const lifetime = new AbortController()
 const entries = shallowRef<BibleEntry[]>([])
@@ -166,6 +166,7 @@ function saved() {
   if (reviewedSuggestion.value) dismissSuggestion(reviewedSuggestion.value.candidate)
   void closeEditor()
   query.value = ''
+  emit('changed')
   void load()
 }
 
@@ -177,6 +178,7 @@ async function act(kind: 'unlink' | 'confirm', link: SceneElement) {
   try {
     if (kind === 'confirm') await confirmSceneElement(props.projectId, link, entry)
     else await unlinkSceneElement(props.projectId, link)
+    emit('changed')
   } catch (failure) {
     actionError.value = failure instanceof Error ? failure.message : 'Couldn’t update this scene link.'
   } finally {
