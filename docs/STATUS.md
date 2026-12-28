@@ -1,7 +1,8 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Phase 8.1 workflow cleanup 6 of 8 complete**
+> Current phase: **Breakdown and Film Bible planning**
+> Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
 See the [roadmap](plan.md) for upcoming work and the [product guide](ONESHOT.md)
@@ -9,6 +10,16 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Suite roadmap — planning handoff
+
+- The [suite roadmap](plan.md#suite-roadmap) sets the new delivery order.
+  Review the [two-scene walkthrough](BREAKDOWN.md#walkthrough-for-review)
+  before approving B1, a read-only Breakdown and Film Bible index.
+- The five-workspace build remains the implementation baseline. B2 proposes
+  persistence and backup changes for separate review.
+- Verified 42 local references including heading anchors. Whitespace checks passed.
+  Application tests and live services are outside this documentation pass.
 
 ## Project navigation — Storyboard and Export
 

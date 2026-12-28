@@ -2,6 +2,110 @@
 
 ## Next session
 
+**Start with [Breakdown and the Film Bible](BREAKDOWN.md).** Review the
+proposed workflow using the two-scene example, then approve the first
+read-only milestone separately. No implementation, schema or API changes
+are approved by this plan. The [suite roadmap](#suite-roadmap) sets the
+priority over the earlier phase checklists below.
+
+UI cleanup is paused after step 6 of 8. Keep image generation and model
+selection with the storyboard collaborator. Preserve the current five
+workspaces until the Breakdown milestone adds the sixth.
+
+## Suite roadmap
+
+Give a director one local project from the first script to a shooting plan
+and a playable cut. Keep the Vue and TypeScript client, FastAPI services,
+SQLite, local LiteRT and cinematic retrieval. Introduce native integration
+through the planned Tauri shell. Validate each increment with a filmmaker
+before expanding its scope.
+
+### Workspace order
+
+| Destination | What the filmmaker can do in the target suite |
+| --- | --- |
+| Projects | Create, organize, duplicate, archive and restore films. Start from templates, name snapshots and return to earlier versions. |
+| Screenplay | Import PDF, DOCX and text, write with screenplay formatting, autocomplete characters and dialogue cues, number scenes, reorder index cards, estimate runtime, compare revisions and exchange Fountain and FDX. |
+| Breakdown | Review production elements against the script and maintain the project's Film Bible. See every scene that uses a character, location or prop. |
+| Shot Planning | Design coverage, compare alternatives, block cameras and actors, validate production limits and approve shots. |
+| Storyboard | Review frames, references and variations, draw annotations and approve the intended composition. |
+| Animatic | Play the planned film, refine timing against dialogue and sound, and export a preview. |
+| Production | Group work into shoot days, allocate people and equipment, estimate cost and track completion. |
+| Export | Deliver production documents, editorial interchange and a portable project with assets. |
+
+This is the destination order. Add each workspace when its first complete
+workflow is ready. Share the project, asset references, scene selection,
+history, recovery and commands across the single window. Keep the Film
+Bible inside Breakdown so it also works before a script is uploaded.
+
+### Delivery order
+
+The stages below are product priorities. Each needs its own approved scope
+and acceptance checks. Stages 2–9 are future work.
+
+1. **Breakdown and Film Bible.** Start with existing scene information,
+   then add director-owned records, scene links and optional local extraction.
+   Prove a correction survives reanalysis, revision review and backup restore.
+   [Detailed implementation plan](BREAKDOWN.md)
+2. **Project asset manager.** Import and organize local images, references,
+   audio and documents. Link one asset to many entries, shots or frames.
+   Support previews, missing-file relinking and safe removal. Prove a copied
+   project opens independently. Add project templates and named restore
+   points as versioned project data and assets become portable.
+3. **Continuity and change review.** Track which approved facts, script
+   revision, shot and frame each downstream result used. Preview affected
+   work after an edit. Flag conflicting wardrobe, props, character presence
+   and locations for director review. Keep approvals and manual edits safe
+   during selective refresh. Expand Screenplay here with the editor, cards,
+   runtime and interchange listed above, using revision comparison to
+   protect existing plans. Verify unrelated scenes stay current.
+4. **Professional shot planning.** Provide spreadsheet and card views,
+   multi-select and bulk edits, draft drag ordering, alternate plans, camera
+   and lens presets, lighting notes, references, annotations and favourites.
+   Total shot and scene durations. Review coverage gaps, uncovered dialogue,
+   missing openers, repetition, dependencies and unavailable equipment.
+   Verify switching alternatives preserves approved references and undo.
+5. **Animatic.** Build a timeline from approved shots in playback order.
+   Start with timed placeholders for missing frames, a playhead, scrub,
+   markers, per-scene and total runtime. Then add trim and reorder, dialogue,
+   temporary voice, sound and imported music tracks, simple transitions,
+   camera moves and MP4 output. Keep cut timing separate from source shot
+   edits. Check playback and rendered duration against the same fixture.
+6. **2D blocking in Shot Planning.** Position actors, props and cameras on
+   a floor plan. Show framing, movement paths, sight lines and potential
+   180-degree crossings. Save setups per alternative and verify that moving
+   a camera only changes the selected setup.
+7. **Production.** Use reviewed breakdowns to schedule by location, cast
+   availability, equipment and day/night needs. Estimate setup times and
+   budgets, produce call sheets and printable checklists, and record takes
+   or completion. Reschedule a day without changing script or playback order.
+8. **Professional delivery.** Extend approved-shot CSV and PDF with XLSX,
+   storyboard sheets, production books, structured JSON and a portable
+   OneShot archive. Add OpenTimelineIO and FCPXML for editorial handoff.
+   Verify supported fields, frame rates, media paths and round trips with
+   sample files. Report unsupported features before export.
+9. **Release and polish.** Resume settings and diagnostics cleanup, finish
+   accessibility, startup, visual design and workspace layouts. Verify
+   [Windows delivery](#83-windows-desktop-delivery), offline startup, updates,
+   recovery, performance and clean shutdown on a fresh machine.
+
+**Storyboard in parallel.** The collaborator owns image generation and model
+selection. After asset linking, the workspace can add character and location
+reference sheets, manual frame imports, grid and filmstrip views, composition
+and aspect-ratio guides, drawing, annotations, variants, approval history
+and continuity review. Preserve shot links across frame versions. A director
+can build an animatic with manual images or placeholders.
+
+**Shared engineering work.** Extend draft recovery and undo as each editor
+lands. Add cancellable background jobs with progress, retry and safe resume
+before batch extraction or rendering. Exercise large projects as lists and
+assets grow, using measured needs for caching, lazy loading and virtualization.
+Support customizable shortcuts, resizable panels and saved layouts. Keep
+project data and inference local. Test data upgrades, failed operations,
+backup portability and keyboard access at each milestone.
+
+## Current baseline and earlier phase plans
+
 **Shot Planning follow-up.** The required wide opener takes priority over
 close-up guidance. Establishing-shot review and approval are labeled in the
 opening panel. Recheck the workflow when testing newly analyzed scenes.
@@ -22,7 +126,7 @@ Screenplay, Shot Planning, Storyboard, and Export. Storyboard shares scene
 selection with the editing workspaces and generates prompts for approved shots.
 The existing preview remains directly under Shots. Export downloads
 project-wide approved-shot CSV and PDF files in playback order.
-Settings and diagnostics follow.
+Settings and diagnostics resume during release preparation.
 Final visual polish and Windows packaging stay deferred.
 
 **Phase 8.1 — working desktop skeleton.** The [development launcher](../README.md)
@@ -33,7 +137,7 @@ generate and review shot lists. Vue supports scene overrides, location
 correction, shot edits, draft ordering, approval and protected regeneration.
 The production constraints inspector
 is available from the project header and blocked scenes. The persistent workspace
-shares scene selection between Screenplay and Shot Planning and preserves the
+shares scene selection across Screenplay, Shot Planning and Storyboard and preserves the
 open project when visiting the library. Milestone 3 adds manual local recovery
 for editable forms. Milestone 4 adds autosave and a preference in App
 settings. Milestone 5 adds Project Settings for project details and access
@@ -56,8 +160,7 @@ icon labels. Startup animation and the broader accessibility pass remain open.
 Keep Tauri integration and Windows packaging for the final release milestone.
 The startup loader remains open.
 The director verified the Vue workflow and approved retirement of the HTML
-harness. Phase 7 image generation and broader export design remain deferred.
-Verify each increment before moving on. Stop after 8.1 for a walkthrough.
+harness. The following skeleton checklist records the original scope.
 
 ### Proposed structure
 
@@ -95,7 +198,7 @@ Use one Vue codebase for browser development and the desktop window.
 4. [ ] **Workspace.** Open on Screenplay with a scene navigator, central
    reading area, inspector and collapsible shot strip. Switch to Shot Planning.
    Use clearly marked sample scenes and shots in demo mode only. Show honest
-   empty states for unfinished live views. Keep storyboard and export deferred.
+   empty states for unfinished live views. Storyboard and Export shipped later.
 5. [x] **Commands.** File opens project creation, the library, and app settings.
    Edit saves recovery drafts. View switches workspaces. Help lists shortcuts
    and shows the version. The menus share commands with Ctrl+K search.
@@ -119,8 +222,7 @@ Use one Vue codebase for browser development and the desktop window.
   separate from project constraints. Do not simulate security in the skeleton.
 - **Final polish** covers the original logo, welcome demo video and optional
   movie-dialogue Easter eggs with cleared wording. See [visual direction](../DESIGN.md).
-- **8.3** packages local services. Storyboard and export remain separate future
-  decisions. The remaining sections are reference material for later milestones.
+- **8.3** packages local services. Use the suite roadmap for delivery order.
 
 ---
 
@@ -381,7 +483,9 @@ See [design decisions](ONESHOT.md) and [verification results](STATUS.md).
 
 ## Phase 7: Storyboard Generation
 
-**Status:** Deferred by the director. Revisit scope before implementation.
+**Status:** Approved-shot preview and prompt generation are available.
+The collaborator owns image generation and model selection. Review these
+earlier storage proposals before any further implementation.
 
 ### Goals
 
@@ -397,15 +501,14 @@ Generate storyboard prompts from approved shots and optionally generate images. 
 
 ### Export follow-up (Phase 7+)
 
-Deferred alongside storyboard design.
-
-- [ ] Replace the JSON stub with an export of approved shots in playback order for the selected project. Test exclusion of drafts and other projects.
+- [x] Export project approvals in playback order as CSV and PDF. Test exclusion of drafts and other projects.
+- [ ] Scope structured JSON and editorial interchange in the delivery milestone.
 
 ## Phase 8: Vue + FastAPI + Tauri desktop app
 
 **Status:** The Vue browser workflow is implemented and the HTML harness is retired.
 
-See [Next session](#next-session) for the 8.1 skeleton and directory layout.
+See the [current baseline](#current-baseline-and-earlier-phase-plans) for the 8.1 skeleton and directory layout.
 
 ### 8.2 Director workflow
 
