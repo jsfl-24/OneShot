@@ -40,6 +40,12 @@ setting, time of day and unreviewed character mentions. Its Film Bible
 index searches saved character mentions and resolved locations across
 screenplays and opens the exact source scene. The index is read-only.
 
+The backend stores project-owned Film Bible entries and links them to
+individual scenes. Scene notes and quantities belong to the link. Project
+copies and restores assign new IDs to both entries and scenes. Backups
+include the saved catalogue in version 2 when it contains entries.
+The app can restore version 1 and 2 backups.
+
 Use the File, Edit, View, and Help menus for project navigation, draft saving,
 and workspace commands. **Ctrl+K** searches those commands. **Ctrl+S** saves
 recovery drafts. On macOS, use Command in place of Ctrl. Help lists the

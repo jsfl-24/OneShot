@@ -62,6 +62,50 @@ class Scene(SQLModel, table=True):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
+class FilmBibleEntry(SQLModel, table=True):
+    __tablename__ = "film_bible_entries"
+    __table_args__ = (
+        Index("ix_film_bible_entries_project_category", "project_id", "category"),
+        Index("uq_film_bible_entries_project_creation_key", "project_id", "creation_key", unique=True),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="projects.id")
+    category: str
+    name: str
+    aliases: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    description: str | None = None
+    status: str = "draft"
+    version: int = 1
+    creation_key: str | None = None
+    creation_payload: str | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class SceneElement(SQLModel, table=True):
+    __tablename__ = "scene_elements"
+    __table_args__ = (
+        Index("uq_scene_elements_scene_entry", "scene_id", "entry_id", unique=True),
+        Index("ix_scene_elements_entry_id", "entry_id"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    scene_id: int = Field(foreign_key="scenes.id")
+    entry_id: int = Field(foreign_key="film_bible_entries.id")
+    quantity: int | None = None
+    notes: str | None = None
+    source_kind: str = "manual"
+    evidence: str | None = None
+    source_snapshot: str | None = None
+    status: str = "draft"
+    version: int = 1
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
 class Shot(SQLModel, table=True):
     __tablename__ = "shots"
     __table_args__ = (Index("ix_shots_scene_position", "scene_id", "position", "id"),)

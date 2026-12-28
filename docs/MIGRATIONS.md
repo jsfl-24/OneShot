@@ -21,6 +21,14 @@ Revision `06e1ffb38d80` adds nullable `projects.archived_at`. Existing projects
 start active with a NULL timestamp. Archiving records a timestamp and restoring
 clears it. A downgrade loses those timestamps.
 
+Revision `6309163b05f6` adds nullable `scenes.director_order`.
+Original scene numbers stay in place.
+
+Revision `8efa4d2d7420` adds Film Bible entries and scene elements. Existing
+projects start with an empty saved catalogue. The migration adds tables and
+indexes without changing existing rows. Downgrading drops Film Bible entries
+and their links.
+
 Upgrade before starting the new backend against an existing database.
 
 ## Data safeguards
@@ -32,8 +40,9 @@ duplicates separately for project defaults and scene overrides. Joined ownership
 checks now return 404 for missing or mismatched parents.
 
 Uploaded files need a separate backup. Project deletion checks conflicting
-references and shared paths under a short write lock, then removes constraints,
-shots, scenes, screenplays and the project in that order. File removal after
+references and shared paths under a short write lock. It removes scene elements
+before Film Bible entries and scenes, and constraints and shots before their
+parent rows. File removal after
 commit is best effort. Ingestion creates files exclusively and commits the
 screenplay and scenes together. Crashes or filesystem errors can still leave
 orphan files. Verify references across projects before removing any file.
@@ -49,7 +58,7 @@ consistent SQLite backup before changing existing data. Verify the backup with
 `PRAGMA integrity_check` and record row counts, shot IDs, scene ordering and
 approval states for comparison. Rehearse on a disposable copy first.
 
-Run `uv run alembic heads` and expect only `06e1ffb38d80`. For an existing file,
+Run `uv run alembic heads` and expect only `8efa4d2d7420`. For an existing file,
 run `uv run alembic current`. Stop on errors, unexpected revisions or mismatches.
 The first historical revision assumes tables exist. Never replay it on an
 empty database. Startup creates missing tables but cannot upgrade existing ones.
@@ -71,17 +80,20 @@ empty database. Startup creates missing tables but cannot upgrade existing ones.
 - **IMP-02 baseline.** Verify `uv run python tests/verify_migration_schema.py oneshot.db 6eebad2226be`
   before running `uv run alembic upgrade head`. Verify every project starts with
   `archived_at IS NULL`.
+- **Archive or director order baseline.** Run the schema verifier with the
+  reported revision, either `06e1ffb38d80` or `6309163b05f6`, before running
+  `uv run alembic upgrade head`.
 - **Fresh installation only.** Confirm the target is new and empty. Run
   `uv run python -c "import oneshot.db_models; from oneshot.db import init_db; init_db()"`.
-  Run `uv run python tests/verify_migration_schema.py oneshot.db 06e1ffb38d80`.
+  Run `uv run python tests/verify_migration_schema.py oneshot.db 8efa4d2d7420`.
   Only after a match record the exact revision with
-  `uv run alembic stamp 06e1ffb38d80`.
+  `uv run alembic stamp 8efa4d2d7420`.
 - **Already at this revision.** Proceed directly to verification.
 
 ## Verify and recover
 
-Run `uv run alembic current`, confirm `06e1ffb38d80`, then run
-`uv run python tests/verify_migration_schema.py oneshot.db 06e1ffb38d80`
+Run `uv run alembic current`, confirm `8efa4d2d7420`, then run
+`uv run python tests/verify_migration_schema.py oneshot.db 8efa4d2d7420`
 and `uv run alembic check`. Compare all recorded counts, shot IDs, ordering
 and statuses. Confirm pre-M6.6 markers start NULL and existing edit markers are preserved.
 

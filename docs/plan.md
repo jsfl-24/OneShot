@@ -2,10 +2,10 @@
 
 ## Next session
 
-**The read-only Breakdown workspace and Film Bible index are implemented.**
-Review the two-scene walkthrough and the proposed persistence, ownership,
-and backup contracts before approving the next milestone.
-[Breakdown and the Film Bible](BREAKDOWN.md)
+**Breakdown and Film Bible have a read-only workspace and a persistence
+backend.** The next milestone adds manual editing, linking, approval and
+revision review. Review that workflow before implementing it.
+[Manual editing milestone](BREAKDOWN.md#b3--manual-breakdown-and-film-bible-editing)
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.

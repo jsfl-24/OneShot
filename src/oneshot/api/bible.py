@@ -1,0 +1,113 @@
+"""Project Film Bible catalogue and per-scene links."""
+
+from contextlib import contextmanager
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Path, Query, Response
+
+from oneshot.api.deps import DbSession
+from oneshot.api.errors import http_error
+from oneshot.schemas import (
+    BibleCategory,
+    FilmBibleEntryCreate,
+    FilmBibleEntryDetail,
+    FilmBibleEntryRead,
+    FilmBibleEntryUpdate,
+    SceneElementAttach,
+    SceneElementRead,
+    SceneElementUpdate,
+)
+from oneshot.services import bible_service
+from oneshot.services.errors import ConflictError, InvalidDataError, NotFoundError
+
+router = APIRouter(prefix="/projects/{project_id}", tags=["film bible"])
+
+Version = Annotated[int, Query(ge=1, le=2**63 - 1)]
+Identifier = Annotated[int, Path(ge=1, le=2**63 - 1)]
+
+
+@contextmanager
+def _translate_errors():
+    try:
+        yield
+    except bible_service.EntryInUseError as exc:
+        raise HTTPException(
+            status_code=409, detail={"message": str(exc), "scene_ids": exc.scene_ids}
+        ) from exc
+    except InvalidDataError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (ConflictError, NotFoundError) as exc:
+        raise http_error(exc) from exc
+
+
+@router.get("/bible/entries", response_model=list[FilmBibleEntryRead])
+def list_entries(
+    project_id: Identifier,
+    session: DbSession,
+    category: BibleCategory | None = None,
+    query: Annotated[str | None, Query(max_length=200)] = None,
+):
+    with _translate_errors():
+        return bible_service.list_entries(session, project_id, category, query)
+
+
+@router.post("/bible/entries", response_model=FilmBibleEntryDetail, status_code=201)
+def create_entry(project_id: Identifier, payload: FilmBibleEntryCreate, session: DbSession):
+    with _translate_errors():
+        return bible_service.create_entry(session, project_id, payload)
+
+
+@router.get("/bible/entries/{entry_id}", response_model=FilmBibleEntryDetail)
+def get_entry(project_id: Identifier, entry_id: Identifier, session: DbSession):
+    with _translate_errors():
+        return bible_service.get_entry(session, project_id, entry_id)
+
+
+@router.patch("/bible/entries/{entry_id}", response_model=FilmBibleEntryDetail)
+def update_entry(
+    project_id: Identifier, entry_id: Identifier, payload: FilmBibleEntryUpdate, session: DbSession
+):
+    with _translate_errors():
+        return bible_service.update_entry(session, project_id, entry_id, payload)
+
+
+@router.delete("/bible/entries/{entry_id}", status_code=204, response_class=Response)
+def delete_entry(
+    project_id: Identifier, entry_id: Identifier, expected_version: Version, session: DbSession
+):
+    with _translate_errors():
+        bible_service.delete_entry(session, project_id, entry_id, expected_version)
+
+
+@router.get("/scenes/{scene_id}/breakdown", response_model=list[SceneElementRead])
+def list_links(project_id: Identifier, scene_id: Identifier, session: DbSession):
+    with _translate_errors():
+        return bible_service.list_links(session, project_id, scene_id)
+
+
+@router.post("/scenes/{scene_id}/breakdown", response_model=SceneElementRead, status_code=201)
+def attach_entry(
+    project_id: Identifier, scene_id: Identifier, payload: SceneElementAttach, session: DbSession
+):
+    with _translate_errors():
+        return bible_service.attach_entry(session, project_id, scene_id, payload)
+
+
+@router.patch("/scenes/{scene_id}/breakdown/{link_id}", response_model=SceneElementRead)
+def update_link(
+    project_id: Identifier, scene_id: Identifier, link_id: Identifier,
+    payload: SceneElementUpdate, session: DbSession,
+):
+    with _translate_errors():
+        return bible_service.update_link(session, project_id, scene_id, link_id, payload)
+
+
+@router.delete(
+    "/scenes/{scene_id}/breakdown/{link_id}", status_code=204, response_class=Response
+)
+def delete_link(
+    project_id: Identifier, scene_id: Identifier, link_id: Identifier,
+    expected_version: Version, session: DbSession,
+):
+    with _translate_errors():
+        bible_service.delete_link(session, project_id, scene_id, link_id, expected_version)

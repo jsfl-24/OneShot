@@ -24,7 +24,7 @@ def test_scene_order_migration_preserves_existing_scene_numbers(tmp_path, monkey
 
     monkeypatch.setattr(settings, "DATABASE_URL", f"sqlite:///{database}")
     config = Config("alembic.ini")
-    command.upgrade(config, "head")
+    command.upgrade(config, "6309163b05f6")
 
     engine = create_engine(f"sqlite:///{database}")
     with engine.connect() as connection:

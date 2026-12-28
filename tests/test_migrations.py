@@ -15,6 +15,7 @@ from oneshot import (
 )
 from oneshot.config import settings
 from tests.verify_migration_schema import (
+    BIBLE,
     CURRENT,
     IMP01,
     IMP02,
@@ -91,18 +92,55 @@ def test_archive_upgrade_starts_active_and_preserves_stored_archive_time(populat
     path, config, _ = populated
     command.upgrade(config, IMP02)
     verify(path, IMP02)
-    command.upgrade(config, "head")
+    command.upgrade(config, ORDER)
     verify(path, ORDER)
-    command.check(config)
     with closing(sqlite3.connect(path)) as conn:
         assert conn.execute("SELECT id, archived_at FROM projects").fetchall() == [(1, None)]
         conn.execute("UPDATE projects SET archived_at='2026-12-23 08:00:00' WHERE id=1")
         conn.commit()
-    command.upgrade(config, "head")
+    command.upgrade(config, ORDER)
     with closing(sqlite3.connect(path)) as conn:
         assert conn.execute("SELECT archived_at FROM projects WHERE id=1").fetchone() == (
             "2026-12-23 08:00:00",
         )
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+
+
+def test_film_bible_upgrade_is_additive_and_uses_unique_scene_links(populated):
+    path, config, original = populated
+    command.upgrade(config, ORDER)
+    verify(path, ORDER)
+    with closing(sqlite3.connect(path)) as conn:
+        before = {
+            table: conn.execute(f"SELECT * FROM {table} ORDER BY id").fetchall()
+            for table in original
+        }
+    command.upgrade(config, "head")
+    verify(path, BIBLE)
+    command.check(config)
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone() == (BIBLE,)
+        for table, rows in before.items():
+            assert conn.execute(f"SELECT * FROM {table} ORDER BY id").fetchall() == rows
+        assert conn.execute("SELECT count(*) FROM film_bible_entries").fetchone() == (0,)
+        assert conn.execute("SELECT count(*) FROM scene_elements").fetchone() == (0,)
+        conn.execute("""
+            INSERT INTO film_bible_entries
+                (id, project_id, category, name, aliases, status, version, created_at, updated_at)
+            VALUES (1, 1, 'prop', 'Key', '[]', 'draft', 1, '2026-01-01', '2026-01-01')
+        """)
+        insert_link = """
+            INSERT INTO scene_elements
+                (scene_id, entry_id, source_kind, status, version, created_at, updated_at)
+            VALUES (1, 1, 'manual', 'draft', 1, '2026-01-01', '2026-01-01')
+        """
+        conn.execute(insert_link)
+        with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+            conn.execute(insert_link)
+        conn.execute("DELETE FROM scene_elements WHERE id=1")
+        assert conn.execute(insert_link).lastrowid == 2
+        conn.commit()
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
 
@@ -201,8 +239,8 @@ def test_fresh_install_matches_migrated_schema(target, monkeypatch):
         db.init_db()
     finally:
         engine.dispose()
-    verify(path, ORDER)
-    command.stamp(config, ORDER)
+    verify(path, BIBLE)
+    command.stamp(config, BIBLE)
     command.check(config)
 
 

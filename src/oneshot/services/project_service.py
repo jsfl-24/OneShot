@@ -11,14 +11,26 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from oneshot.config import settings
-from oneshot.db_models import ProductionConstraints, Project, Scene, Screenplay, Shot
+from oneshot.db_models import (
+    FilmBibleEntry,
+    ProductionConstraints,
+    Project,
+    Scene,
+    SceneElement,
+    Screenplay,
+    Shot,
+)
 from oneshot.schemas import (
     CameraAngle,
     CameraMovement,
+    FilmBibleEntryBackup,
     ProjectBackup,
+    ProjectBackupDocument,
+    ProjectBackupV2,
     ProjectRead,
     ProjectRename,
     ProjectSummary,
+    SceneElementBackup,
     ShotStatus,
     ShotType,
 )
@@ -155,6 +167,46 @@ def _copy_source(screenplay: Screenplay) -> Path:
         raise ConflictError(f"Could not copy the upload for screenplay {screenplay.id}.") from exc
 
 
+def _bible_backup_rows(
+    session: Session, project_id: int
+) -> tuple[list[FilmBibleEntryBackup], list[SceneElementBackup]]:
+    entries = select(FilmBibleEntry).where(
+        FilmBibleEntry.project_id == project_id
+    ).order_by(FilmBibleEntry.id)
+    links = (
+        select(SceneElement)
+        .join(FilmBibleEntry, FilmBibleEntry.id == SceneElement.entry_id)
+        .where(FilmBibleEntry.project_id == project_id)
+        .order_by(SceneElement.id)
+    )
+    return (
+        [FilmBibleEntryBackup.model_validate(row) for row in session.exec(entries)],
+        [SceneElementBackup.model_validate(row) for row in session.exec(links)],
+    )
+
+
+def _insert_bible_rows(
+    session: Session,
+    project_id: int,
+    scene_ids: dict[int, int],
+    entries: list[FilmBibleEntryBackup],
+    links: list[SceneElementBackup],
+) -> None:
+    entry_ids: dict[int, int] = {}
+    for row in entries:
+        entry = FilmBibleEntry(project_id=project_id, **row.model_dump(exclude={"id"}))
+        session.add(entry)
+        session.flush()
+        entry_ids[row.id] = entry.id
+
+    for row in links:
+        session.add(SceneElement(
+            scene_id=scene_ids[row.scene_id],
+            entry_id=entry_ids[row.entry_id],
+            **row.model_dump(exclude={"id", "scene_id", "entry_id"}),
+        ))
+
+
 def _copy_project_rows(
     session: Session, source_id: int, copy_id: int, copied_files: list[Path]
 ) -> None:
@@ -200,6 +252,8 @@ def _copy_project_rows(
             project_id=copy_id,
             scene_id=scene_ids[row.scene_id] if row.scene_id is not None else None,
         ))
+
+    _insert_bible_rows(session, copy_id, scene_ids, *_bible_backup_rows(session, source_id))
 
 
 def duplicate_project(project_id: int, session: Session) -> Project:
@@ -258,17 +312,24 @@ def export_backup(project_id: int, session: Session) -> bytes:
         constraints = select(ProductionConstraints).where(
             ProductionConstraints.project_id == project_id
         )
-        backup = ProjectBackup(
-            version=1,
-            project={"name": project.name, "description": project.description},
-            screenplays=scripts,
-            scenes=[row.model_dump(mode="json", exclude={"project_id"}) for row in session.exec(scenes)],
-            shots=[row.model_dump(mode="json", exclude={"id"}) for row in session.exec(shots)],
-            constraints=[
+        rows = {
+            "project": {"name": project.name, "description": project.description},
+            "screenplays": scripts,
+            "scenes": [
+                row.model_dump(mode="json", exclude={"project_id"}) for row in session.exec(scenes)
+            ],
+            "shots": [row.model_dump(mode="json", exclude={"id"}) for row in session.exec(shots)],
+            "constraints": [
                 row.model_dump(mode="json", exclude={"id", "project_id"})
                 for row in session.exec(constraints)
             ],
-        ).model_dump_json().encode()
+        }
+        entries, links = _bible_backup_rows(session, project_id)
+        document = (
+            ProjectBackupV2(version=2, bible_entries=entries, scene_elements=links, **rows)
+            if entries else ProjectBackup(version=1, **rows)
+        )
+        backup = document.model_dump_json().encode()
         if len(backup) > BACKUP_LIMIT:
             raise InvalidDataError("Project backup exceeds 64 MiB.")
         return backup
@@ -281,9 +342,35 @@ def _backup_id(row: dict, key: str = "id") -> int:
     return value
 
 
-def restore_backup(backup: ProjectBackup, session: Session) -> Project:
+def _validate_bible_references(backup: ProjectBackupV2) -> None:
+    entry_ids = {row.id for row in backup.bible_entries}
+    if len(entry_ids) != len(backup.bible_entries):
+        raise ValueError("Duplicate Film Bible entry reference")
+    scenes = {_backup_id(row): row for row in backup.scenes}
+    if len(scenes) != len(backup.scenes):
+        raise ValueError("Duplicate scene reference")
+    screenplay_ids = {_backup_id(row) for row in backup.screenplays}
+    if len(screenplay_ids) != len(backup.screenplays):
+        raise ValueError("Duplicate screenplay reference")
+    link_ids: set[int] = set()
+    pairs: set[tuple[int, int]] = set()
+    for row in backup.scene_elements:
+        pair = (row.scene_id, row.entry_id)
+        if row.id in link_ids or pair in pairs:
+            raise ValueError("Duplicate scene element reference")
+        if row.scene_id not in scenes or row.entry_id not in entry_ids:
+            raise ValueError("Invalid scene element reference")
+        if _backup_id(scenes[row.scene_id], "screenplay_id") not in screenplay_ids:
+            raise ValueError("Invalid screenplay reference")
+        link_ids.add(row.id)
+        pairs.add(pair)
+
+
+def restore_backup(backup: ProjectBackupDocument, session: Session) -> Project:
     paths: list[Path] = []
     try:
+        if isinstance(backup, ProjectBackupV2):
+            _validate_bible_references(backup)
         with session.begin():
             session.connection().exec_driver_sql("BEGIN IMMEDIATE")
             copy = Project(
@@ -336,6 +423,10 @@ def restore_backup(backup: ProjectBackup, session: Session) -> Project:
                 session.add(ProductionConstraints.model_validate({
                     **row, "id": None, "project_id": copy.id, "scene_id": scene_id,
                 }))
+            if isinstance(backup, ProjectBackupV2):
+                _insert_bible_rows(
+                    session, copy.id, scene_ids, backup.bible_entries, backup.scene_elements
+                )
     except Exception as exc:
         for path in paths:
             try:
@@ -379,6 +470,27 @@ def _check_ownership(session: Session, project_id: int) -> None:
             f"Project {project_id}: conflicting (constraint, scene) IDs {constraints}"
         )
 
+    links = session.exec(
+        select(SceneElement.id, SceneElement.scene_id, SceneElement.entry_id)
+        .outerjoin(Scene, Scene.id == SceneElement.scene_id)
+        .outerjoin(Screenplay, Screenplay.id == Scene.screenplay_id)
+        .outerjoin(FilmBibleEntry, FilmBibleEntry.id == SceneElement.entry_id)
+        .where(
+            or_(
+                Scene.project_id == project_id,
+                Screenplay.project_id == project_id,
+                FilmBibleEntry.project_id == project_id,
+            ),
+            or_(
+                Scene.project_id.is_distinct_from(project_id),
+                Screenplay.project_id.is_distinct_from(project_id),
+                FilmBibleEntry.project_id.is_distinct_from(project_id),
+            ),
+        )
+    ).all()
+    if links:
+        raise ConflictError(f"Project {project_id}: conflicting (link, scene, entry) IDs {links}")
+
 
 def _sources(session: Session, project_id: int) -> set[Path]:
     """Compare normalized paths without loading screenplay contents or following uploads."""
@@ -418,6 +530,8 @@ def delete_project(project_id: int, session: Session) -> bool:
 
         scene_ids = select(Scene.id).where(Scene.project_id == project_id)
         for model, condition in (
+            (SceneElement, SceneElement.scene_id.in_(scene_ids)),
+            (FilmBibleEntry, FilmBibleEntry.project_id == project_id),
             (ProductionConstraints, ProductionConstraints.project_id == project_id),
             (Shot, Shot.scene_id.in_(scene_ids)),
             (Scene, Scene.project_id == project_id),

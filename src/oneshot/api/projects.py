@@ -2,17 +2,24 @@
 
 from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import Response
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from sqlmodel import select
 
 from oneshot.api.deps import DbSession
 from oneshot.api.errors import http_error
 from oneshot.db_models import Project
-from oneshot.schemas import ProjectBackup, ProjectCreate, ProjectRead, ProjectRename, ProjectSummary
+from oneshot.schemas import (
+    ProjectBackupDocument,
+    ProjectCreate,
+    ProjectRead,
+    ProjectRename,
+    ProjectSummary,
+)
 from oneshot.services import export_service, project_service
 from oneshot.services.errors import ConflictError, InvalidDataError, NotFoundError
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+BACKUP_ADAPTER = TypeAdapter(ProjectBackupDocument)
 
 
 @router.post("", response_model=ProjectRead)
@@ -40,7 +47,7 @@ def restore_backup(file: UploadFile, session: DbSession):
     if len(data) > project_service.BACKUP_LIMIT:
         raise HTTPException(status_code=413, detail="Project backup exceeds 64 MiB.")
     try:
-        backup = ProjectBackup.model_validate_json(data)
+        backup = BACKUP_ADAPTER.validate_json(data)
         return project_service.restore_backup(backup, session)
     except ValidationError as exc:
         raise HTTPException(status_code=400, detail="Invalid or unsupported OneShot backup.") from exc

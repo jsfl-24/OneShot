@@ -1,8 +1,16 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    StrictBool,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 
 class ServiceDiagnostic(BaseModel):
@@ -58,15 +66,6 @@ class ProjectCreate(BaseModel):
     description: str | None = None
 
 
-class ProjectBackup(BaseModel):
-    version: Literal[1]
-    project: ProjectCreate
-    screenplays: list[dict]
-    scenes: list[dict]
-    shots: list[dict]
-    constraints: list[dict]
-
-
 class ProjectRead(BaseModel):
     id: int
     name: str
@@ -92,6 +91,171 @@ class ProjectSummary(ProjectRead):
     analyzed_scene_count: int
     shot_count: int
     scenes_with_shots: int
+
+
+# --- Film Bible and scene breakdown ---
+
+BibleCategory = Literal[
+    "character", "location", "prop", "wardrobe", "vehicle", "lighting", "background",
+    "special_requirement", "visual_style", "cinematography",
+]
+BibleSourceKind = Literal["manual", "screenplay", "analysis"]
+PositiveInteger = Annotated[int, Field(strict=True, ge=1, le=2**63 - 1)]
+BibleName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+BibleNote = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
+BibleEvidence = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)
+]
+BibleRetryKey = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)
+]
+
+
+def _unique_bible_aliases(aliases: list[BibleName]) -> list[BibleName]:
+    if len({alias.casefold() for alias in aliases}) != len(aliases):
+        raise ValueError("Aliases must be distinct.")
+    return aliases
+
+
+BibleAliases = Annotated[list[BibleName], Field(max_length=32), AfterValidator(_unique_bible_aliases)]
+
+
+def _utc_bible_timestamp(timestamp: datetime) -> datetime:
+    if timestamp.tzinfo is None:
+        return timestamp.replace(tzinfo=UTC)
+    return timestamp.astimezone(UTC)
+
+
+BibleTimestamp = Annotated[datetime, AfterValidator(_utc_bible_timestamp)]
+
+
+class FilmBibleEntryFields(BaseModel, extra="forbid"):
+    category: BibleCategory
+    name: BibleName
+    aliases: BibleAliases = Field(default_factory=list)
+    description: BibleNote | None = None
+
+
+class SceneElementFields(BaseModel, extra="forbid"):
+    quantity: PositiveInteger | None = None
+    notes: BibleNote | None = None
+    source_kind: BibleSourceKind = "manual"
+    evidence: BibleEvidence | None = None
+
+
+class SceneElementCreateForScene(SceneElementFields):
+    scene_id: PositiveInteger
+
+
+class FilmBibleEntryCreate(FilmBibleEntryFields):
+    first_link: SceneElementCreateForScene | None = None
+    retry_key: BibleRetryKey | None = None
+
+    @model_validator(mode="after")
+    def require_link_retry_key(self):
+        if self.first_link is not None and self.retry_key is None:
+            raise ValueError("Provide a retry key when creating an entry with a scene link.")
+        return self
+
+
+class FilmBibleEntryUpdate(BaseModel, extra="forbid"):
+    expected_version: PositiveInteger
+    category: BibleCategory | None = None
+    name: BibleName | None = None
+    aliases: BibleAliases | None = None
+    description: BibleNote | None = None
+
+    @field_validator("category", "name", "aliases", mode="before")
+    @classmethod
+    def reject_null_content(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("This field cannot be null.")
+        return value
+
+
+class SceneElementAttach(SceneElementFields):
+    entry_id: PositiveInteger
+
+
+class SceneElementUpdate(BaseModel, extra="forbid"):
+    expected_version: PositiveInteger
+    quantity: PositiveInteger | None = None
+    notes: BibleNote | None = None
+    source_kind: BibleSourceKind | None = None
+    evidence: BibleEvidence | None = None
+
+    @field_validator("source_kind", mode="before")
+    @classmethod
+    def reject_null_source(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("Source kind cannot be null.")
+        return value
+
+
+class FilmBibleEntryBackup(FilmBibleEntryFields, from_attributes=True):
+    id: PositiveInteger
+    status: Literal["draft"]
+    version: PositiveInteger
+    created_at: BibleTimestamp
+    updated_at: BibleTimestamp
+
+
+class SceneElementBackup(SceneElementFields, from_attributes=True):
+    id: PositiveInteger
+    scene_id: PositiveInteger
+    entry_id: PositiveInteger
+    source_snapshot: Annotated[str, StringConstraints(min_length=1, max_length=128)] | None
+    status: Literal["draft"]
+    version: PositiveInteger
+    created_at: BibleTimestamp
+    updated_at: BibleTimestamp
+
+
+class FilmBibleEntryRead(FilmBibleEntryBackup):
+    project_id: PositiveInteger
+
+
+class SceneElementRead(SceneElementBackup):
+    pass
+
+
+class FilmBibleEntryDetail(FilmBibleEntryRead):
+    usage: list[SceneElementRead]
+
+
+class _ProjectBackupFields(BaseModel):
+    project: ProjectCreate
+    screenplays: list[dict]
+    scenes: list[dict]
+    shots: list[dict]
+    constraints: list[dict]
+
+    @model_validator(mode="before")
+    @classmethod
+    def require_integer_backup_version(cls, value: object) -> object:
+        if isinstance(value, dict) and "version" in value and type(value["version"]) is not int:
+            raise ValueError("Backup version must be an integer.")
+        return value
+
+
+class ProjectBackup(_ProjectBackupFields):
+    version: Literal[1]
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_mislabeled_catalogue(cls, value: object) -> object:
+        if isinstance(value, dict) and {"bible_entries", "scene_elements"}.intersection(value):
+            raise ValueError("Film Bible records require a version 2 backup.")
+        return value
+
+
+class ProjectBackupV2(_ProjectBackupFields):
+    version: Literal[2]
+    bible_entries: list[FilmBibleEntryBackup]
+    scene_elements: list[SceneElementBackup]
+
+
+ProjectBackupDocument = Annotated[ProjectBackup | ProjectBackupV2, Field(discriminator="version")]
 
 
 # --- Screenplay ---

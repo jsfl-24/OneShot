@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Read-only Breakdown and Film Bible implemented**
+> Current phase: **Film Bible persistence and backups implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,24 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Film Bible persistence, ownership and backups
+
+- Added the Film Bible catalogue and scene links. Project-scoped APIs
+  enforce ownership, prevent duplicate links, and reject stale edits.
+  Deleting a linked entry reports the affected scenes.
+- Archive preserves entries. Duplication and restore remap both entry
+  and scene IDs. Empty catalogues retain version 1 backups. Version 2
+  includes saved entries and links and validates references before restore.
+- Verified Alembic `6309163b05f6` → `8efa4d2d7420` on a populated
+  disposable SQLite database. Compared the original rows and checked the
+  schema, integrity and foreign keys. Existing project databases were
+  outside the migration test.
+- Passed 340 backend tests, Ruff and documentation checks. Pytest reported
+  two dependency deprecation warnings. Live LiteRT and Qdrant were outside
+  verification.
+- B3 adds manual editing, approval and revision carry through the workspace.
+  [Implementation plan](BREAKDOWN.md#b3--manual-breakdown-and-film-bible-editing)
 
 ## Breakdown and Film Bible — read-only milestone
 
