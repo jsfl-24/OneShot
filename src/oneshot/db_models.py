@@ -165,6 +165,7 @@ class Shot(SQLModel, table=True):
     visual_description: str
     continuity_notes: str | None = None
     director_notes: str | None = None
+    lighting_notes: str | None = None
     status: str = Field(default="draft")
     # NULL preserves unknown pre-migration history. AI drafts explicitly start False.
     manually_edited: bool | None = None

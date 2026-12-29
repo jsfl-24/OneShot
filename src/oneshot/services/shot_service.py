@@ -349,6 +349,7 @@ def to_schema(shot: Shot, scene_number: int, saved: dict | None = None) -> ShotS
         visual_description=shot.visual_description,
         continuity_notes=shot.continuity_notes,
         director_notes=shot.director_notes,
+        lighting_notes=shot.lighting_notes,
         status=ShotStatus(shot.status),
         ref=shot_ref(scene_number, shot.shot_number),
         constraint_warnings=_limit_violations(shot, saved or {}),
@@ -776,7 +777,7 @@ def update_shot(
 
 def _apply_shot_changes(shot: Shot, changes: dict, saved: dict, *, validate_unchanged: bool = False) -> bool:
     changes = {key: value for key, value in changes.items() if getattr(shot, key) != value}
-    nullable = {"dialogue", "director_notes", "continuity_notes"}
+    nullable = {"dialogue", "director_notes", "continuity_notes", "lighting_notes"}
     for key, value in changes.items():
         if value is None and key not in nullable:
             raise InvalidDataError(f"{key} cannot be null")
@@ -786,15 +787,13 @@ def _apply_shot_changes(shot: Shot, changes: dict, saved: dict, *, validate_unch
     for key, value in changes.items():
         setattr(shot, key, value)
 
-    structural = _structural_errors(shot)
-    if structural:
-        raise InvalidDataError(f"Shot {shot.id} is invalid: {'; '.join(structural)}")
-
-    conflict = _limit_violations(shot, saved)
-    if conflict:
-        raise ConflictError(
-            f"Shot {shot.id} violates production constraints: {'; '.join(conflict)}"
-        )
+    if changes.keys() != {"lighting_notes"}:
+        if structural := _structural_errors(shot):
+            raise InvalidDataError(f"Shot {shot.id} is invalid: {'; '.join(structural)}")
+        if conflict := _limit_violations(shot, saved):
+            raise ConflictError(
+                f"Shot {shot.id} violates production constraints: {'; '.join(conflict)}"
+            )
 
     if not changes:
         return False

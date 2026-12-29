@@ -42,6 +42,10 @@ Existing shots, approvals and playback positions stay intact. Downgrade
 requires an empty alternate plan table. Preserve the SQLite database to
 back up saved alternates.
 
+Revision `ba23760e7069` adds a nullable lighting note to main-plan shots.
+Existing shots start with an empty note. Downgrade stops while main or
+alternate plans contain saved lighting notes.
+
 Upgrade before starting the new backend against an existing database.
 
 ## Data safeguards
@@ -71,7 +75,7 @@ consistent SQLite backup before changing existing data. Verify the backup with
 `PRAGMA integrity_check` and record row counts, shot IDs, scene ordering and
 approval states for comparison. Rehearse on a disposable copy first.
 
-Run `uv run alembic heads` and expect only `2e51828659cc`. For an existing file,
+Run `uv run alembic heads` and expect only `ba23760e7069`. For an existing file,
 run `uv run alembic current`. Stop on errors, unexpected revisions or mismatches.
 The first historical revision assumes tables exist. Never replay it on an
 empty database. Startup creates missing tables but cannot upgrade existing ones.
@@ -98,17 +102,19 @@ empty database. Startup creates missing tables but cannot upgrade existing ones.
   `8efa4d2d7420`, or `c3ed0eea9a1b`, before running `uv run alembic upgrade head`.
 - **Project assets baseline.** Verify the reported `8418ab2792b2` revision
   with the schema verifier, then run `uv run alembic upgrade head`.
+- **Alternate plans baseline.** Verify the reported `2e51828659cc` revision
+  with the schema verifier, then run `uv run alembic upgrade head`.
 - **Fresh installation only.** Confirm the target is new and empty. Run
   `uv run python -c "import oneshot.db_models; from oneshot.db import init_db; init_db()"`.
-  Run `uv run python tests/verify_migration_schema.py oneshot.db 2e51828659cc`.
+  Run `uv run python tests/verify_migration_schema.py oneshot.db ba23760e7069`.
   Only after a match record the exact revision with
-  `uv run alembic stamp 2e51828659cc`.
+  `uv run alembic stamp ba23760e7069`.
 - **Already at this revision.** Proceed directly to verification.
 
 ## Verify and recover
 
-Run `uv run alembic current`, confirm `2e51828659cc`, then run
-`uv run python tests/verify_migration_schema.py oneshot.db 2e51828659cc`
+Run `uv run alembic current`, confirm `ba23760e7069`, then run
+`uv run python tests/verify_migration_schema.py oneshot.db ba23760e7069`
 and `uv run alembic check`. Compare all recorded counts, shot IDs, ordering
 and statuses. Confirm pre-M6.6 markers start NULL and existing edit markers are preserved.
 

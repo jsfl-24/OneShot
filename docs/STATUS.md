@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Camera and lens presets implemented**
+> Current phase: **Shot Planning lighting notes implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,15 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Lighting notes
+
+- The shot table saves multiline lighting notes for drafts in the main
+  plan or the selected alternate. Clear the cell to remove its note.
+  Approved notes are visible and read-only.
+- Two focused API tests, two Vue tests, and two migration checks passed
+  on disposable data. Vue type checking and targeted Ruff also passed.
+  Migration `ba23760e7069` was tested without changing project data.
 
 ## Camera and lens presets
 

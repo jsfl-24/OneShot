@@ -2,7 +2,7 @@
 
 ## Next session
 
-**Camera and lens presets are available in Shot Planning.** Review the
+**Lighting notes are available in Shot Planning.** Review the
 [shot table workflow](ONESHOT.md#shot-table) before selecting the next
 Professional Shot Planning feature.
 
@@ -59,8 +59,8 @@ and acceptance checks.
    Historical generation inputs, selective refresh, and the expanded
    Screenplay editor are follow-up work.
 4. **Professional shot planning.** The editable shot table, bulk draft
-   edits, draft drag ordering, named alternate plans and camera and lens
-   presets are implemented. Follow with lighting notes, references,
+   edits, draft drag ordering, named alternate plans, camera and lens
+   presets and lighting notes are implemented. Follow with references,
    annotations and favourites.
    Total shot and scene durations. Review coverage gaps, uncovered dialogue,
    missing openers, repetition, dependencies and unavailable equipment.

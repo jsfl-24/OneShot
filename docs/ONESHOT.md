@@ -97,6 +97,11 @@ and apply it. Presets set framing, angle, movement and lens in the
 selected plan. If any selected draft conflicts with production
 constraints, OneShot shows the reason and saves none of the changes.
 
+Use the **Lighting notes** column to record lighting direction for a
+draft. Leave the cell to save, or clear the text and leave the cell to
+remove the note. Notes belong to the selected plan. Approved notes are
+visible and read-only in the table.
+
 ### Alternate shot plans
 
 In Shot Planning, open **Alternate plans** and choose **New alternate**

@@ -690,6 +690,7 @@ class Shot(BaseModel):
     visual_description: str
     continuity_notes: str | None = None
     director_notes: str | None = None
+    lighting_notes: str | None = None
     status: ShotStatus = ShotStatus.DRAFT
     ref: str = ""  # "Scene 01 - Shot 01"; filled by the service
     constraint_warnings: list[str] = Field(default_factory=list)
@@ -791,15 +792,27 @@ class ShotPresetRead(BaseModel):
     label: str
 
 
+class ShotDraftUpdate(ShotUpdate):
+    lighting_notes: str | None = None
+
+    @field_validator("lighting_notes")
+    @classmethod
+    def normalize_lighting_notes(cls, value: str | None) -> str | None:
+        return (value or "").strip() or None
+
+
 class ShotDraftEditRequest(BaseModel):
     shot_ids: list[int] = Field(min_length=1)
-    changes: ShotUpdate | None = None
+    changes: ShotDraftUpdate | None = None
     preset: str | None = None
 
     @field_validator("changes", mode="before")
     @classmethod
     def validate_change(cls, value):
-        fields = {"shot_type", "camera_angle", "lens", "camera_movement", "duration", "action", "visual_description"}
+        fields = {
+            "shot_type", "camera_angle", "lens", "camera_movement", "duration", "action",
+            "visual_description", "lighting_notes",
+        }
         if not isinstance(value, dict) or len(value) != 1 or value.keys() - fields:
             raise ValueError("Choose exactly one editable shot table field.")
         return value

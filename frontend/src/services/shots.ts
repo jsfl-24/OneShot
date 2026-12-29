@@ -22,11 +22,14 @@ export interface Shot extends ShotFields {
   ref: string
   status: string
   constraint_warnings: string[]
+  lighting_notes?: string | null
 }
 
 export type ShotTableField = 'shot_type' | 'camera_angle' | 'lens' | 'camera_movement' | 'duration' | 'action' | 'visual_description'
 
-export type DraftEdit = { changes: Partial<Record<ShotTableField, string | number>> } | { preset: string }
+export type DraftEdit = {
+  changes: Partial<Record<ShotTableField, string | number> & { lighting_notes: string | null }>
+} | { preset: string }
 
 export interface CameraPreset {
   key: string

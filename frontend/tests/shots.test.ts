@@ -24,6 +24,51 @@ const shot = {
   constraint_warnings: [],
 }
 
+test.each(['main', 'alternate'] as const)('saves, edits and clears lighting notes in the %s plan', async (plan) => {
+  const approved = { ...shot, id: 2, ref: 'Locked', status: 'approved', lighting_notes: 'Warm practical.' }
+  const draft = { ...shot, id: plan === 'main' ? 1 : -1, lighting_notes: null }
+  const base = '/api/shots/scenes/2'
+  const patch = plan === 'main' ? `${base}/drafts` : `${base}/plans/4/drafts`
+  const request = vi.fn(async (url: string, options: RequestInit) => {
+    if (url === '/api/scenes/2/shots') return Response.json([approved, shot])
+    if (url === `${base}/plans`) return Response.json([{ id: 4, name: 'Coverage' }])
+    if (url === `${base}/plans/4`) return Response.json([approved, draft])
+    if (url === patch && options.method === 'PATCH') {
+      const { changes } = JSON.parse(String(options.body))
+      return Response.json([approved, { ...draft, ...changes }])
+    }
+    throw new Error(`Unexpected request ${url}`)
+  })
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
+  try {
+    await flushPromises()
+    const button = wrapper.findAll('button').find((item) => item.text() === (plan === 'main' ? 'Show table' : 'Alternate plans'))
+    await button!.trigger('click')
+    if (plan === 'alternate') {
+      await flushPromises()
+      await wrapper.get('.shot-plans select').setValue('4')
+    }
+    await flushPromises()
+    const note = wrapper.get<HTMLTextAreaElement>(`[aria-label="Lighting notes for ${shot.ref}"]`)
+    for (const value of ['Warm lamp as key.\nCool fill from window.', 'Lift the shadows with bounce.', '']) {
+      await note.setValue(value)
+      await flushPromises()
+      expect(note.element.value).toBe(value)
+    }
+    expect(wrapper.get('.lighting-note').text()).toBe('Warm practical.')
+    expect(wrapper.find('[aria-label="Lighting notes for Locked"]').exists()).toBe(false)
+    expect(request.mock.calls.filter(([, options]) => options.method === 'PATCH')).toEqual(
+      ['Warm lamp as key.\nCool fill from window.', 'Lift the shadows with bounce.', null]
+        .map((value) => [patch, expect.objectContaining({
+          body: JSON.stringify({ shot_ids: [draft.id], changes: { lighting_notes: value } }),
+        })]),
+    )
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test.each(['main', 'alternate'] as const)('applies camera presets through the %s plan', async (plan) => {
   const approved = { ...shot, id: 2, ref: 'Locked', status: 'approved' }
   const draft = { ...shot, id: plan === 'main' ? 1 : -1 }

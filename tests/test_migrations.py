@@ -22,6 +22,7 @@ from tests.verify_migration_schema import (
     IMP01,
     IMP02,
     IMP04,
+    LIGHTING,
     M66,
     ORDER,
     PLANS,
@@ -212,7 +213,7 @@ def test_alternate_plan_upgrade_preserves_existing_shots(populated):
         conn.execute("UPDATE shots SET manually_edited=1 WHERE status='draft'")
         conn.commit()
         before = conn.execute("SELECT * FROM shots ORDER BY position").fetchall()
-    command.upgrade(config, "head")
+    command.upgrade(config, PLANS)
     verify(path, PLANS)
     with closing(sqlite3.connect(path)) as conn:
         assert conn.execute("SELECT * FROM shots ORDER BY position").fetchall() == before
@@ -222,6 +223,26 @@ def test_alternate_plan_upgrade_preserves_existing_shots(populated):
         conn.commit()
     with pytest.raises(RuntimeError, match="remove the alternate plans"):
         command.downgrade(config, ASSETS)
+
+
+def test_lighting_notes_upgrade_preserves_shots(populated):
+    path, config, _ = populated
+    command.upgrade(config, PLANS)
+    with closing(sqlite3.connect(path)) as conn:
+        before = conn.execute("SELECT * FROM shots ORDER BY position").fetchall()
+        conn.execute("INSERT INTO alternate_shot_plans (scene_id, name, drafts) VALUES (1, 'Coverage', '[]')")
+        conn.commit()
+    command.upgrade(config, "head")
+    verify(path, LIGHTING)
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute("SELECT * FROM shots ORDER BY position").fetchall() == [(*row, None) for row in before]
+        assert conn.execute("SELECT drafts FROM alternate_shot_plans").fetchone() == ("[]",)
+        assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        conn.execute("UPDATE alternate_shot_plans SET drafts = ?", ('[{"lighting_notes":"Warm lamp"}]',))
+        conn.commit()
+    with pytest.raises(RuntimeError, match="clear saved lighting notes"):
+        command.downgrade(config, PLANS)
 
 
 def test_confirmation_preserves_legacy_settings_without_consent(populated):
@@ -318,8 +339,8 @@ def test_fresh_install_matches_migrated_schema(target, monkeypatch):
         db.init_db()
     finally:
         engine.dispose()
-    verify(path, PLANS)
-    command.stamp(config, PLANS)
+    verify(path, LIGHTING)
+    command.stamp(config, LIGHTING)
     command.check(config)
 
 

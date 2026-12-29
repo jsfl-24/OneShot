@@ -287,6 +287,43 @@ async def test_draft_table_bulk_edit_rolls_back_when_later_shot_fails_validation
 
 
 @pytest.mark.parametrize("alternate", [False, True], ids=["main", "alternate"])
+async def test_lighting_notes_save_edit_and_clear_only_in_selected_plan(client, monkeypatch, alternate):
+    await _mock_shots(monkeypatch)
+    _, upload = _upload(client)
+    scene = _first_scene(client, upload)
+    scene_id = scene["id"]
+    shots = _generate(client, scene)["shots"]
+    assert client.post(f"/shots/{shots[0]['id']}/approve").status_code == 200
+    main_url = f"/scenes/{scene_id}/shots"
+    main_before = client.get(main_url).json()
+    route = f"/shots/scenes/{scene_id}"
+    plan = client.post(route + "/plans", json={"name": "Night lighting"}).json()
+    alternate_url = f"{route}/plans/{plan['id']}"
+    alternate_before = client.get(alternate_url).json()
+    read_url, patch_url = (alternate_url, alternate_url) if alternate else (main_url, route)
+    before = alternate_before if alternate else main_before
+    approved, draft, untouched = before
+
+    rejected = client.patch(patch_url + "/drafts", json={
+        "shot_ids": [approved["id"]], "changes": {"lighting_notes": "Warm key"},
+    })
+    assert rejected.status_code == 409
+    assert client.get(read_url).json() == before
+    for note in ("Warm table lamp as key.\nCool window fill.", "Dim the table lamp.", None):
+        edited = client.patch(patch_url + "/drafts", json={
+            "shot_ids": [draft["id"]], "changes": {"lighting_notes": note},
+        })
+        assert edited.status_code == 200
+        assert edited.json() == client.get(read_url).json() == [
+            approved, {**draft, "lighting_notes": note}, untouched,
+        ]
+        if alternate:
+            assert client.get(main_url).json() == main_before
+        else:
+            assert client.get(alternate_url).json() == alternate_before
+
+
+@pytest.mark.parametrize("alternate", [False, True], ids=["main", "alternate"])
 async def test_camera_preset_applies_atomically_with_constraints(client, monkeypatch, alternate):
     await _mock_shots(monkeypatch)
     project, upload = _upload(client)
