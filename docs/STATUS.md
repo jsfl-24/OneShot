@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Professional Shot Planning draft table implemented**
+> Current phase: **Alternate shot plans implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,18 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Alternate shot plans
+
+- Copy a scene’s main drafts into a named alternate, switch plans in
+  Shot Planning, and edit or reorder each alternate independently.
+  The same approved shots appear in their existing playback positions.
+- Migration `2e51828659cc` passed on disposable SQLite data with existing
+  shots. Three migration checks, one focused API test, one focused Vue
+  test, Vue type checking and targeted Ruff passed. No test server was
+  started. Existing project databases were left untouched.
+- Alternates are saved in the local database. Portable project backups
+  and project duplication still carry the main plan only.
 
 ## Professional Shot Planning draft table
 

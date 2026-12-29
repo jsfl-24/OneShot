@@ -16,13 +16,15 @@ from oneshot.schemas import (
     ShotDraftEditRequest,
     ShotGenerateRequest,
     ShotListResponse,
+    ShotPlanName,
+    ShotPlanRead,
     ShotReorderRequest,
     ShotUndoRequest,
     ShotUpdate,
     StoryboardPrompt,
     StoryboardPromptText,
 )
-from oneshot.services import shot_service, storyboard_service
+from oneshot.services import shot_plans, shot_service, storyboard_service
 from oneshot.services.errors import (
     ConflictError,
     InvalidDataError,
@@ -70,6 +72,62 @@ def edit_drafts(scene_id: int, payload: ShotDraftEditRequest, session: DbSession
     try:
         return shot_service.edit_drafts(scene_id, payload.shot_ids, payload.changes, session)
     except (NotFoundError, ConflictError, InvalidDataError) as exc:
+        raise http_error(exc)
+
+
+@router.get("/scenes/{scene_id}/plans", response_model=list[ShotPlanRead])
+def list_plans(scene_id: int, session: DbSession):
+    try:
+        return shot_plans.list_plans(scene_id, session)
+    except NotFoundError as exc:
+        raise http_error(exc)
+
+
+@router.post("/scenes/{scene_id}/plans", response_model=ShotPlanRead, status_code=201)
+def create_plan(scene_id: int, payload: ShotPlanName, session: DbSession):
+    try:
+        return shot_plans.create_plan(scene_id, payload.name, session)
+    except (NotFoundError, ConflictError) as exc:
+        raise http_error(exc)
+
+
+@router.get("/scenes/{scene_id}/plans/{plan_id}", response_model=list[Shot])
+def get_plan_shots(scene_id: int, plan_id: int, session: DbSession):
+    try:
+        return shot_plans.get_shots(scene_id, plan_id, session)
+    except NotFoundError as exc:
+        raise http_error(exc)
+
+
+@router.patch("/scenes/{scene_id}/plans/{plan_id}", response_model=ShotPlanRead)
+def rename_plan(scene_id: int, plan_id: int, payload: ShotPlanName, session: DbSession):
+    try:
+        return shot_plans.rename_plan(scene_id, plan_id, payload.name, session)
+    except NotFoundError as exc:
+        raise http_error(exc)
+
+
+@router.delete("/scenes/{scene_id}/plans/{plan_id}", status_code=204)
+def delete_plan(scene_id: int, plan_id: int, session: DbSession):
+    try:
+        shot_plans.delete_plan(scene_id, plan_id, session)
+    except NotFoundError as exc:
+        raise http_error(exc)
+
+
+@router.patch("/scenes/{scene_id}/plans/{plan_id}/drafts", response_model=list[Shot])
+def edit_plan_drafts(scene_id: int, plan_id: int, payload: ShotDraftEditRequest, session: DbSession):
+    try:
+        return shot_plans.edit_drafts(scene_id, plan_id, payload, session)
+    except (NotFoundError, ConflictError, InvalidDataError) as exc:
+        raise http_error(exc)
+
+
+@router.put("/scenes/{scene_id}/plans/{plan_id}/reorder", response_model=list[Shot])
+def reorder_plan_drafts(scene_id: int, plan_id: int, payload: ShotReorderRequest, session: DbSession):
+    try:
+        return shot_plans.reorder_drafts(scene_id, plan_id, payload.shot_ids, session)
+    except (NotFoundError, InvalidDataError) as exc:
         raise http_error(exc)
 
 

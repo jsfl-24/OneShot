@@ -12,7 +12,7 @@ import pytest
 from oneshot.ai import shot_generator, storyboard, storyboard_image
 from oneshot.config import settings
 from oneshot.db import get_session
-from oneshot.db_models import Scene, Shot
+from oneshot.db_models import AlternateShotPlan, Scene, Shot
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SHOTS = json.loads((FIXTURES / "sample_shots.json").read_text(encoding="utf-8"))
@@ -284,6 +284,63 @@ async def test_draft_table_bulk_edit_rolls_back_when_later_shot_fails_validation
     assert response.status_code == 400
     assert "action must not be empty" in response.json()["detail"]
     assert client.get(shots_url).json() == before
+
+
+async def test_alternate_plans_isolate_draft_edits_and_order(client, monkeypatch):
+    await _mock_shots(monkeypatch)
+    project, upload = _upload(client)
+    scene = _first_scene(client, upload)
+    scene_id = scene["id"]
+    main_url = f"/scenes/{scene_id}/shots"
+    base = f"/shots/scenes/{scene_id}/plans"
+    assert client.post(base, json={"name": "No drafts yet"}).status_code == 409
+    shots = _generate(client, scene)["shots"]
+    assert client.post(f"/shots/{shots[0]['id']}/approve").status_code == 200
+    main = client.get(main_url).json()
+    first = client.post(base, json={"name": "Handheld coverage"})
+    second = client.post(base, json={"name": "Locked coverage"})
+    assert first.status_code == second.status_code == 201
+    first, second = first.json(), second.json()
+    assert client.get(base).json() == [first, second]
+    alternate = f"{base}/{first['id']}"
+    other = f"{base}/{second['id']}"
+    before = client.get(alternate).json()
+    assert before[0] == main[0]
+    assert client.get(other).json() == before
+    assert [shot["id"] for shot in before[1:]] == [-shot["id"] for shot in main[1:]]
+    draft_ids = [shot["id"] for shot in before[1:]]
+
+    blocked = client.patch(alternate + "/drafts", json={
+        "shot_ids": [*draft_ids, main[0]["id"]], "changes": {"duration": 21},
+    })
+    assert blocked.status_code == 409
+    assert client.put(alternate + "/reorder", json={"shot_ids": [draft_ids[0], main[0]["id"]]}).status_code == 400
+    assert client.get(alternate).json() == before
+    edit = client.patch(alternate + "/drafts", json={"shot_ids": draft_ids, "changes": {"duration": 21}})
+    assert edit.status_code == 200
+    assert edit.json() == [before[0], *[{**shot, "duration": 21} for shot in before[1:]]]
+    reorder = client.put(alternate + "/reorder", json={"shot_ids": draft_ids[::-1]})
+    assert reorder.status_code == 200
+    assert reorder.json()[0] == main[0]
+    assert [shot["id"] for shot in reorder.json()[1:]] == draft_ids[::-1]
+    assert client.get(alternate).json() == reorder.json()
+    assert client.get(other).json() == before
+    assert client.get(main_url).json() == main
+
+    # The alternate preserves its snapshot even when main approves that slot.
+    assert client.post(f"/shots/{main[1]['id']}/approve").status_code == 200
+    approved = [shot for shot in client.get(main_url).json() if shot["status"] == "approved"]
+    updated = client.get(alternate).json()
+    assert [shot for shot in updated if shot["status"] == "approved"] == approved
+    assert len({shot["position"] for shot in updated}) == len(updated)
+
+    assert client.patch(alternate, json={"name": " Pickups "}).json() == {**first, "name": "Pickups"}
+    assert client.delete(alternate).status_code == 204
+    assert client.get(base).json() == [second]
+    assert client.get(alternate).status_code == 404
+    assert client.delete(f"/projects/{project['id']}").status_code == 200
+    with contextmanager(client.app.dependency_overrides[get_session])() as session:
+        assert session.get(AlternateShotPlan, second["id"]) is None
 
 
 async def test_patch_shot_updates_editable_fields(client, monkeypatch):

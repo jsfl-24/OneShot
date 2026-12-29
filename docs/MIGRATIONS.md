@@ -37,6 +37,11 @@ Revision `8418ab2792b2` adds project assets and asset links. Existing
 projects start with an empty asset library. Downgrade stops if asset
 records exist. Back up the managed files along with the database.
 
+Revision `2e51828659cc` adds alternate shot plans in a separate table.
+Existing shots, approvals and playback positions stay intact. Downgrade
+requires an empty alternate plan table. Preserve the SQLite database to
+back up saved alternates.
+
 Upgrade before starting the new backend against an existing database.
 
 ## Data safeguards
@@ -49,7 +54,7 @@ checks now return 404 for missing or mismatched parents.
 
 Uploaded files need a separate backup. Project deletion checks conflicting
 references and shared paths under a short write lock. It removes scene elements
-before Film Bible entries and scenes, and constraints and shots before their
+before Film Bible entries and scenes, and constraints, alternate plans and shots before their
 parent rows. File removal after
 commit is best effort. Ingestion creates files exclusively and commits the
 screenplay and scenes together. Crashes or filesystem errors can still leave
@@ -66,7 +71,7 @@ consistent SQLite backup before changing existing data. Verify the backup with
 `PRAGMA integrity_check` and record row counts, shot IDs, scene ordering and
 approval states for comparison. Rehearse on a disposable copy first.
 
-Run `uv run alembic heads` and expect only `8418ab2792b2`. For an existing file,
+Run `uv run alembic heads` and expect only `2e51828659cc`. For an existing file,
 run `uv run alembic current`. Stop on errors, unexpected revisions or mismatches.
 The first historical revision assumes tables exist. Never replay it on an
 empty database. Startup creates missing tables but cannot upgrade existing ones.
@@ -91,17 +96,19 @@ empty database. Startup creates missing tables but cannot upgrade existing ones.
 - **Archive, director order or Film Bible baseline.** Run the schema
   verifier with the reported revision, `06e1ffb38d80`, `6309163b05f6`,
   `8efa4d2d7420`, or `c3ed0eea9a1b`, before running `uv run alembic upgrade head`.
+- **Project assets baseline.** Verify the reported `8418ab2792b2` revision
+  with the schema verifier, then run `uv run alembic upgrade head`.
 - **Fresh installation only.** Confirm the target is new and empty. Run
   `uv run python -c "import oneshot.db_models; from oneshot.db import init_db; init_db()"`.
-  Run `uv run python tests/verify_migration_schema.py oneshot.db 8418ab2792b2`.
+  Run `uv run python tests/verify_migration_schema.py oneshot.db 2e51828659cc`.
   Only after a match record the exact revision with
-  `uv run alembic stamp 8418ab2792b2`.
+  `uv run alembic stamp 2e51828659cc`.
 - **Already at this revision.** Proceed directly to verification.
 
 ## Verify and recover
 
-Run `uv run alembic current`, confirm `8418ab2792b2`, then run
-`uv run python tests/verify_migration_schema.py oneshot.db 8418ab2792b2`
+Run `uv run alembic current`, confirm `2e51828659cc`, then run
+`uv run python tests/verify_migration_schema.py oneshot.db 2e51828659cc`
 and `uv run alembic check`. Compare all recorded counts, shot IDs, ordering
 and statuses. Confirm pre-M6.6 markers start NULL and existing edit markers are preserved.
 

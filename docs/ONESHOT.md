@@ -91,6 +91,20 @@ then apply. Drag a draft handle onto another draft or use the arrow
 buttons to change playback order. Approved rows are read-only in the
 table and keep their playback positions.
 
+### Alternate shot plans
+
+In Shot Planning, open **Alternate plans** and choose **New alternate**
+to name a copy of the main plan’s drafts. Use the plan selector to
+return to the main plan or open another alternate. Inline edits, bulk
+edits and reordering save to the selected alternate. Rename it or
+delete it from the same controls.
+
+All plans show the current approved shots in their existing playback
+order. Approvals are managed in the main plan. Storyboard and Export
+use the approved shots from that plan. Alternates are stored in the
+local SQLite database. Portable project backups and project duplicates
+currently contain the main plan only.
+
 ### Continuity and change review
 
 Open **What this scene will use** in Breakdown. Compare an explicitly

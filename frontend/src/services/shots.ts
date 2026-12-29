@@ -36,6 +36,11 @@ export interface ShotList {
   warnings: string[]
 }
 
+export interface AlternateShotPlan {
+  id: number
+  name: string
+}
+
 async function request(path: string, options: RequestInit): Promise<Response> {
   const response = await fetch(`/api${path}`, options)
   if (!response.ok) {
@@ -56,6 +61,35 @@ function mutation(method: string, body: object, signal: AbortSignal): RequestIni
 
 export function listShots(sceneId: number, signal: AbortSignal) {
   return json<Shot[]>(`/scenes/${sceneId}/shots`, { signal })
+}
+
+export function listShotPlans(sceneId: number, signal: AbortSignal) {
+  return json<AlternateShotPlan[]>(`/shots/scenes/${sceneId}/plans`, { signal })
+}
+
+export function saveShotPlan(sceneId: number, planId: number | undefined, name: string, signal: AbortSignal) {
+  const base = `/shots/scenes/${sceneId}/plans`
+  return json<AlternateShotPlan>(planId === undefined ? base : `${base}/${planId}`,
+    mutation(planId === undefined ? 'POST' : 'PATCH', { name }, signal))
+}
+
+export function listPlanShots(sceneId: number, planId: number, signal: AbortSignal) {
+  return json<Shot[]>(`/shots/scenes/${sceneId}/plans/${planId}`, { signal })
+}
+
+export function updatePlanDrafts(
+  sceneId: number, planId: number, shotIds: number[], field: ShotTableField, value: string | number, signal: AbortSignal,
+) {
+  return json<Shot[]>(`/shots/scenes/${sceneId}/plans/${planId}/drafts`,
+    mutation('PATCH', { shot_ids: shotIds, changes: { [field]: value } }, signal))
+}
+
+export function reorderPlanDrafts(sceneId: number, planId: number, shotIds: number[], signal: AbortSignal) {
+  return json<Shot[]>(`/shots/scenes/${sceneId}/plans/${planId}/reorder`, mutation('PUT', { shot_ids: shotIds }, signal))
+}
+
+export async function deleteShotPlan(sceneId: number, planId: number, signal: AbortSignal) {
+  await request(`/shots/scenes/${sceneId}/plans/${planId}`, { method: 'DELETE', signal })
 }
 
 export function generateShots(sceneId: number, signal: AbortSignal) {

@@ -2,8 +2,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   approveShot, createShot, deleteDraft, duplicateShot, generateShots, listShots, reorderDrafts, splitDraft, updateShot,
-  undoShotChange, updateDrafts,
-  type Shot, type ShotFields, type ShotList, type ShotTableField,
+  deleteShotPlan, listPlanShots, listShotPlans, reorderPlanDrafts, saveShotPlan, undoShotChange, updateDrafts, updatePlanDrafts,
+  type AlternateShotPlan, type Shot, type ShotFields, type ShotList, type ShotTableField,
 } from '../../services/shots'
 import { shotCanEstablish } from '../../services/scene-opening'
 import ShotEditor from './ShotEditor.vue'
@@ -39,6 +39,13 @@ const shots = ref<Shot[]>([])
 const undo = ref<{ before: Shot[]; expected: Shot[] }>()
 const shotFilter = ref<'all' | 'draft' | 'approved'>('all')
 const showTable = ref(false)
+const plans = ref<AlternateShotPlan[]>()
+const planId = ref<number>()
+const planShots = ref<Shot[]>([])
+const planLoadFailed = ref(false)
+const planAction = ref<'create' | 'rename' | 'delete'>()
+const planName = ref('')
+const activePlan = computed(() => plans.value?.find((plan) => plan.id === planId.value))
 const warnings = ref<string[]>([])
 const loading = ref(true)
 const loadFailed = ref(false)
@@ -57,7 +64,8 @@ const error = ref('')
 const busy = computed(() => generating.value || mutating.value || regenerating.value || reviewingOpening.value)
 const interactionBusy = computed(() => busy.value || loading.value || editorOpen.value || deleting.value !== undefined)
 const controlsLocked = computed(() => interactionBusy.value || props.batchBusy || loadFailed.value)
-const drafts = computed(() => shots.value.filter((shot) => shot.status !== 'approved'))
+const tableShots = computed(() => planId.value === undefined ? shots.value : planShots.value)
+const drafts = computed(() => tableShots.value.filter((shot) => shot.status !== 'approved'))
 const visibleShots = computed(() => shots.value.filter((shot) =>
   shotFilter.value === 'all'
     || (shotFilter.value === 'approved' ? shot.status === 'approved' : shot.status !== 'approved')))
@@ -120,6 +128,18 @@ async function load() {
     const saved = await listShots(props.sceneId, lifetime.signal)
     if (lifetime.signal.aborted) return
     shots.value = saved
+    if (planId.value !== undefined) {
+      try {
+        planShots.value = await listPlanShots(props.sceneId, planId.value, lifetime.signal)
+        if (planLoadFailed.value) error.value = ''
+        planLoadFailed.value = false
+      } catch {
+        if (!lifetime.signal.aborted) {
+          planLoadFailed.value = true
+          error.value = 'Couldn’t refresh the alternate plan.'
+        }
+      }
+    }
   } catch {
     if (!lifetime.signal.aborted) loadFailed.value = true
   } finally {
@@ -298,14 +318,19 @@ function move(shot: Shot, delta: number) {
 }
 
 function moveDraft(id: number, targetId: number) {
-  if (controlsLocked.value || id === targetId) return
+  if (controlsLocked.value || planLoadFailed.value || id === targetId) return
   const ids = drafts.value.map((draft) => draft.id)
   const from = ids.indexOf(id)
   const to = ids.indexOf(targetId)
   if (from < 0 || to < 0) return
   ids.splice(from, 1)
   ids.splice(to, 0, id)
+  const selected = planId.value
   return act(async () => {
+    if (selected !== undefined) {
+      planShots.value = await reorderPlanDrafts(props.sceneId, selected, ids, lifetime.signal)
+      return
+    }
     const ordered = await reorderDrafts(id, ids, lifetime.signal)
     if (lifetime.signal.aborted) return
     shots.value = ordered
@@ -315,12 +340,72 @@ function moveDraft(id: number, targetId: number) {
 }
 
 function editTable(ids: number[], field: ShotTableField, value: string | number) {
-  if (controlsLocked.value) return
+  if (controlsLocked.value || planLoadFailed.value) return
+  const selected = planId.value
   return act(async () => {
+    if (selected !== undefined) {
+      planShots.value = await updatePlanDrafts(props.sceneId, selected, ids, field, value, lifetime.signal)
+      return
+    }
     shots.value = await updateDrafts(props.sceneId, ids, field, value, lifetime.signal)
     warnings.value = []
     shotChange.value++
   }, ids.length === 1 ? 'Draft shot saved.' : `${ids.length} draft shots saved.`)
+}
+
+function openPlans() {
+  if (controlsLocked.value) return
+  return act(async () => {
+    plans.value = await listShotPlans(props.sceneId, lifetime.signal)
+  }, '')
+}
+
+async function showPlan(id: number | undefined) {
+  if (id !== undefined) planShots.value = await listPlanShots(props.sceneId, id, lifetime.signal)
+  planId.value = id
+  planLoadFailed.value = false
+  planAction.value = undefined
+}
+
+function selectPlan(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const selected = select.value ? Number(select.value) : undefined
+  select.value = planId.value === undefined ? '' : String(planId.value)
+  if (controlsLocked.value || selected === planId.value) return
+  return act(() => showPlan(selected), '')
+}
+
+function namePlan(action: 'create' | 'rename') {
+  planAction.value = action
+  planName.value = action === 'rename' ? activePlan.value?.name ?? '' : ''
+}
+
+function savePlan() {
+  const action = planAction.value
+  const name = planName.value.trim()
+  if (controlsLocked.value || !name || (action !== 'create' && action !== 'rename')) return
+  const selected = action === 'rename' ? planId.value : undefined
+  return act(async () => {
+    const saved = await saveShotPlan(props.sceneId, selected, name, lifetime.signal)
+    if (selected === undefined) {
+      plans.value = [...(plans.value ?? []), saved]
+      planAction.value = undefined
+      await showPlan(saved.id)
+    } else {
+      plans.value = plans.value?.map((plan) => plan.id === saved.id ? saved : plan)
+      planAction.value = undefined
+    }
+  }, action === 'create' ? 'Alternate plan created.' : 'Alternate plan renamed.')
+}
+
+function deletePlan() {
+  const selected = planId.value
+  if (controlsLocked.value || selected === undefined || planAction.value !== 'delete') return
+  return act(async () => {
+    await deleteShotPlan(props.sceneId, selected, lifetime.signal)
+    plans.value = plans.value?.filter((plan) => plan.id !== selected)
+    await showPlan(undefined)
+  }, 'Alternate plan deleted.')
 }
 
 async function confirmDelete(shot: Shot) {
@@ -359,7 +444,11 @@ watch([() => props.constraintRevision, busy, loading, editorOpen], () => {
   void load()
 })
 watch(interactionBusy, (value) => emit('busy-state', value), { immediate: true })
-watch(() => props.batchResult, (result) => { if (result) applyGeneration(result) }, { immediate: true })
+watch(() => props.batchResult, (result) => {
+  if (!result) return
+  applyGeneration(result)
+  if (planId.value !== undefined) void load()
+}, { immediate: true })
 
 onMounted(load)
 </script>
@@ -374,7 +463,37 @@ onMounted(load)
       <p v-else-if="!storyboardShots.length">Approve a shot to see it here.</p>
       <StoryboardFrames v-else :shots="storyboardShots" allow-image />
     </details>
-    <section v-if="!loading && !loadFailed" class="shot-coverage" :aria-labelledby="`coverage-heading-${sceneId}`">
+    <div v-if="!loading && !loadFailed" class="shot-plans">
+      <button v-if="!plans" type="button" class="shot-action" :disabled="controlsLocked" @click="openPlans">Alternate plans</button>
+      <template v-else>
+        <label>Shot plan
+          <select :value="planId ?? ''" :disabled="controlsLocked" @change="selectPlan">
+            <option value="">Main plan</option>
+            <option v-for="plan in plans" :key="plan.id" :value="plan.id">{{ plan.name }}</option>
+          </select>
+        </label>
+        <button type="button" class="shot-action" :disabled="controlsLocked || !shots.some((shot) => shot.status !== 'approved')"
+          @click="namePlan('create')">New alternate</button>
+        <span v-if="!shots.some((shot) => shot.status !== 'approved')">Add a draft to the main plan to create an alternate.</span>
+        <template v-if="activePlan">
+          <button type="button" class="shot-action" :disabled="controlsLocked" @click="namePlan('rename')">Rename</button>
+          <button type="button" class="shot-action" :disabled="controlsLocked" @click="planAction = 'delete'">Delete alternate</button>
+        </template>
+      </template>
+    </div>
+    <form v-if="planAction === 'create' || planAction === 'rename'" class="shot-plans" @submit.prevent="savePlan">
+      <label>Plan name <input v-model="planName" :disabled="controlsLocked" required maxlength="100"></label>
+      <button type="submit" :disabled="controlsLocked || !planName.trim()">
+        {{ planAction === 'create' ? 'Copy main drafts' : 'Save name' }}
+      </button>
+      <button type="button" class="shot-action" :disabled="controlsLocked" @click="planAction = undefined">Cancel</button>
+    </form>
+    <div v-if="planAction === 'delete' && activePlan" class="delete-confirm">
+      <p>Delete alternate plan “{{ activePlan.name }}” and its drafts?</p>
+      <button type="button" class="shot-action" :disabled="controlsLocked" @click="planAction = undefined">Cancel</button>
+      <button type="button" :disabled="controlsLocked" @click="deletePlan">Delete plan permanently</button>
+    </div>
+    <section v-if="!activePlan && !loading && !loadFailed" class="shot-coverage" :aria-labelledby="`coverage-heading-${sceneId}`">
       <h4 :id="`coverage-heading-${sceneId}`">Coverage</h4>
       <ul v-if="coverageGaps.length">
         <li v-for="gap in coverageGaps" :key="gap">{{ gap }}</li>
@@ -387,7 +506,7 @@ onMounted(load)
       <button type="button" @click="load">Retry</button>
     </div>
     <p v-else-if="generating" role="status">Generating shots…</p>
-    <template v-else>
+    <template v-else-if="!activePlan">
       <p v-if="locationUnresolved">Set the scene location and choose Interior or Exterior before generating shots.</p>
       <div v-if="!constraintsReady" class="constraint-blocker">
         <p>Confirm project defaults before generating shots.</p>
@@ -402,7 +521,7 @@ onMounted(load)
       </div>
       <button v-else-if="!shots.length && !locationUnresolved" type="button" :disabled="controlsLocked" @click="generate">Generate shots</button>
     </template>
-    <div v-if="shots.length && !loadFailed" class="shot-tools">
+    <div v-if="!activePlan && shots.length && !loadFailed" class="shot-tools">
       <SceneOpeningReview
         v-if="requiresEstablishing && !locationUnresolved && opener"
         :revision="shotChange"
@@ -421,20 +540,22 @@ onMounted(load)
         @refresh="load"
       />
     </div>
-    <button v-if="!loading && !loadFailed" type="button" class="shot-action" :disabled="controlsLocked" @click="openEditor(undefined, $event)">Add shot</button>
-    <button v-if="undo" type="button" class="shot-action" :disabled="controlsLocked" @click="undoLastChange">Undo last change</button>
+    <button v-if="!activePlan && !loading && !loadFailed" type="button" class="shot-action" :disabled="controlsLocked" @click="openEditor(undefined, $event)">Add shot</button>
+    <button v-if="!activePlan && undo" type="button" class="shot-action" :disabled="controlsLocked" @click="undoLastChange">Undo last change</button>
     <p v-if="mutating" role="status">Saving shot changes…</p>
     <p v-else-if="status" role="status">{{ status }}</p>
     <p v-if="error" role="alert">{{ error }} <button type="button" class="shot-action" :disabled="busy || editorOpen" @click="load">Refresh shots</button></p>
-    <div v-if="warnings.length" role="status">
+    <div v-if="!activePlan && warnings.length" role="status">
       <p>Generation warnings</p>
       <ul><li v-for="(warning, index) in warnings" :key="index">{{ warning }}</li></ul>
     </div>
-    <button v-if="shots.length && !loadFailed" type="button" class="shot-action" :disabled="controlsLocked"
+    <button v-if="!activePlan && shots.length && !loadFailed" type="button" class="shot-action" :disabled="controlsLocked"
       @click="showTable = !showTable">{{ showTable ? 'Show cards' : 'Show table' }}</button>
-    <ShotTable v-if="showTable && shots.length && !loadFailed" :shots="shots" :locked="controlsLocked"
+    <p v-if="activePlan && !drafts.length && !loadFailed && !planLoadFailed">No drafts in this alternate plan.</p>
+    <ShotTable v-if="(activePlan || showTable) && tableShots.length && !loadFailed && !planLoadFailed" :key="planId ?? 'main'"
+      :shots="tableShots" :locked="controlsLocked"
       @edit="editTable" @move="moveDraft" />
-    <div v-if="!showTable && shots.length > 1" class="shot-filter">
+    <div v-if="!activePlan && !showTable && shots.length > 1" class="shot-filter">
       <label for="shot-filter">Show</label>
       <select id="shot-filter" v-model="shotFilter" :disabled="busy || editorOpen || deleting !== undefined">
         <option value="all">All shots</option>
@@ -443,8 +564,8 @@ onMounted(load)
       </select>
       <span>{{ visibleShots.length }} of {{ shots.length }}</span>
     </div>
-    <p v-if="!showTable && shots.length && !visibleShots.length" role="status">No {{ shotFilter }} shots in this scene.</p>
-    <ul v-if="!showTable && visibleShots.length" class="shot-list">
+    <p v-if="!activePlan && !showTable && shots.length && !visibleShots.length" role="status">No {{ shotFilter }} shots in this scene.</p>
+    <ul v-if="!activePlan && !showTable && visibleShots.length" class="shot-list">
       <li v-for="shot in visibleShots" :key="shot.id">
         <h4>{{ shot.ref }} <span>{{ shot.status }}</span></h4>
         <p>{{ shot.shot_type }} · {{ shot.camera_angle }} · {{ shot.lens }} · {{ shot.camera_movement }} · {{ shot.duration }} s</p>
@@ -480,7 +601,7 @@ onMounted(load)
         </div>
       </li>
     </ul>
-    <div v-if="missingShotDrafts.length">
+    <div v-if="!activePlan && missingShotDrafts.length">
       <details v-for="draft in missingShotDrafts" :key="draft.key">
         <summary>{{ draft.key === recoveryKey(`opening:${sceneId}`) ? 'Recovered opening draft' : 'Recovered edit for an unavailable shot' }}</summary>
         <dl>
@@ -508,6 +629,11 @@ onMounted(load)
 .shot-list h4, .shot-list p { margin-block: 0 8px; }
 .shot-list h4 span { font-weight: 400; margin-inline-start: 8px; }
 .shot-tools { margin-block: 12px; }
+.shot-plans { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block: var(--space-3); }
+.shot-plans :is(select, input) {
+  font: inherit; color: var(--text); background: var(--shell-surface);
+  padding: 5px 8px; border: 1px solid var(--shell-line); border-radius: 8px;
+}
 .constraint-blocker { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-3); }
 .constraint-blocker p { margin: 0; }
 .shots > button + .shot-action { margin-inline-start: var(--space-2); }

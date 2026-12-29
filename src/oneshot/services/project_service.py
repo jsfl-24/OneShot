@@ -12,6 +12,7 @@ from sqlmodel import Session, select
 
 from oneshot.config import settings
 from oneshot.db_models import (
+    AlternateShotPlan,
     AssetLink,
     FilmBibleEntry,
     ProductionConstraints,
@@ -719,6 +720,7 @@ def delete_project(project_id: int, session: Session) -> bool:
             (AssetLink, AssetLink.asset_id.in_(asset_ids)),
             (ProjectAsset, ProjectAsset.project_id == project_id),
             (SceneElement, SceneElement.scene_id.in_(scene_ids)),
+            (AlternateShotPlan, AlternateShotPlan.scene_id.in_(scene_ids)),
             (FilmBibleEntry, FilmBibleEntry.project_id == project_id),
             (ProductionConstraints, ProductionConstraints.project_id == project_id),
             (Shot, Shot.scene_id.in_(scene_ids)),

@@ -24,6 +24,7 @@ from tests.verify_migration_schema import (
     IMP04,
     M66,
     ORDER,
+    PLANS,
     PRIOR,
     SCHEMA,
     verify,
@@ -186,7 +187,7 @@ def test_asset_upgrade_preserves_rows_and_protects_saved_assets_on_downgrade(pop
             table: conn.execute(f"SELECT * FROM {table} ORDER BY id").fetchall()
             for table in original
         }
-    command.upgrade(config, "head")
+    command.upgrade(config, ASSETS)
     verify(path, ASSETS)
     with closing(sqlite3.connect(path)) as conn:
         for table, rows in before.items():
@@ -202,6 +203,25 @@ def test_asset_upgrade_preserves_rows_and_protects_saved_assets_on_downgrade(pop
     with pytest.raises(RuntimeError, match="Restore a pre-asset backup"):
         command.downgrade(config, APPROVALS)
     verify(path, ASSETS)
+
+
+def test_alternate_plan_upgrade_preserves_existing_shots(populated):
+    path, config, _ = populated
+    command.upgrade(config, ASSETS)
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute("UPDATE shots SET manually_edited=1 WHERE status='draft'")
+        conn.commit()
+        before = conn.execute("SELECT * FROM shots ORDER BY position").fetchall()
+    command.upgrade(config, "head")
+    verify(path, PLANS)
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute("SELECT * FROM shots ORDER BY position").fetchall() == before
+        assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        conn.execute("INSERT INTO alternate_shot_plans (scene_id, name, drafts) VALUES (1, 'Coverage', '[]')")
+        conn.commit()
+    with pytest.raises(RuntimeError, match="remove the alternate plans"):
+        command.downgrade(config, ASSETS)
 
 
 def test_confirmation_preserves_legacy_settings_without_consent(populated):
@@ -298,8 +318,8 @@ def test_fresh_install_matches_migrated_schema(target, monkeypatch):
         db.init_db()
     finally:
         engine.dispose()
-    verify(path, ASSETS)
-    command.stamp(config, ASSETS)
+    verify(path, PLANS)
+    command.stamp(config, PLANS)
     command.check(config)
 
 

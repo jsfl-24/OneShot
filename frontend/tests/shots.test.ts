@@ -24,6 +24,64 @@ const shot = {
   constraint_warnings: [],
 }
 
+test('switches to a saved alternate and keeps its edited drafts separate from the main plan', async () => {
+  const approved = { ...shot, id: 2, ref: 'Approved opener', status: 'approved' }
+  const second = { ...shot, id: 3, ref: 'Second draft' }
+  const alternate = [{ ...shot, id: -1 }, { ...second, id: -3 }]
+  const plans = '/api/shots/scenes/2/plans'
+  const request = vi.fn(async (url: string, options: RequestInit) => {
+    if (url === '/api/scenes/2/shots') return Response.json([approved, shot, second])
+    if (url === plans) return Response.json([{ id: 4, name: 'Handheld' }])
+    if (url === `${plans}/4`) return Response.json([approved, ...alternate])
+    if (url === `${plans}/4/drafts` && options.method === 'PATCH') {
+      expect(JSON.parse(options.body as string)).toEqual({ shot_ids: [-1, -3], changes: { lens: '85mm' } })
+      for (const draft of alternate) draft.lens = '85mm'
+      return Response.json([approved, ...alternate])
+    }
+    if (url === `${plans}/4/reorder` && options.method === 'PUT') {
+      expect(JSON.parse(options.body as string)).toEqual({ shot_ids: [-3, -1] })
+      alternate.reverse()
+      return Response.json([approved, ...alternate])
+    }
+    throw new Error(`Unexpected request ${url}`)
+  })
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
+  try {
+    const button = (name: string) => wrapper.findAll('button').find((item) => item.text() === name)
+    await flushPromises()
+    await button('Alternate plans')!.trigger('click')
+    await flushPromises()
+    const select = wrapper.get('.shot-plans select')
+    await select.setValue('4')
+    await flushPromises()
+    expect(button('Add shot')).toBeUndefined()
+    expect(wrapper.findAll('tbody tr')[0].find('input, select, button, [draggable]').exists()).toBe(false)
+    await wrapper.get(`[aria-label="Select ${shot.ref}"]`).setValue(true)
+    await wrapper.get('[aria-label="Select Second draft"]').setValue(true)
+    await wrapper.get('.bulk-edit input').setValue('85mm')
+    await wrapper.get('.bulk-edit').trigger('submit')
+    await flushPromises()
+    await wrapper.get('[aria-label="Move Second draft earlier"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('tbody th').map((item) => item.text())).toEqual([
+      'Approved opener approved', 'Second draft draft', `${shot.ref} draft`,
+    ])
+    await select.setValue('')
+    await flushPromises()
+    expect(wrapper.get('.shot-list').text()).not.toContain('85mm')
+    expect(button('Add shot')).toBeDefined()
+    await select.setValue('4')
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('[aria-label="Lens for Second draft"]').element.value).toBe('85mm')
+    expect(request.mock.calls.filter(([, options]) => !!options.method).map(([url]) => url)).toEqual([
+      `${plans}/4/drafts`, `${plans}/4/reorder`,
+    ])
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('edits and bulk edits table drafts and reorders them around an approved row', async () => {
   const approved = { ...shot, id: 2, status: 'approved', ref: 'Locked' }
   const other = { ...shot, id: 3, ref: 'Other draft' }

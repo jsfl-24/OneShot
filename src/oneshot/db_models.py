@@ -135,6 +135,16 @@ class SceneElement(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
+class AlternateShotPlan(SQLModel, table=True):
+    __tablename__ = "alternate_shot_plans"
+    __table_args__ = ({"sqlite_autoincrement": True},)
+
+    id: int | None = Field(default=None, primary_key=True)
+    scene_id: int = Field(foreign_key="scenes.id", index=True)
+    name: str
+    drafts: list[dict] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+
+
 class Shot(SQLModel, table=True):
     __tablename__ = "shots"
     __table_args__ = (Index("ix_shots_scene_position", "scene_id", "position", "id"),)
