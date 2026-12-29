@@ -286,6 +286,63 @@ async def test_draft_table_bulk_edit_rolls_back_when_later_shot_fails_validation
     assert client.get(shots_url).json() == before
 
 
+@pytest.mark.parametrize("alternate", [False, True], ids=["main", "alternate"])
+async def test_camera_preset_applies_atomically_with_constraints(client, monkeypatch, alternate):
+    await _mock_shots(monkeypatch)
+    project, upload = _upload(client)
+    scene = _first_scene(client, upload)
+    scene_id = scene["id"]
+    main_url = f"/scenes/{scene_id}/shots"
+    route = f"/shots/scenes/{scene_id}"
+    shots = _generate(client, scene)["shots"]
+    assert client.post(f"/shots/{shots[0]['id']}/approve").status_code == 200
+    with contextmanager(client.app.dependency_overrides[get_session])() as session:
+        session.get(Shot, shots[2]["id"]).visual_description = "A high angle shot reveals the room."
+        session.commit()
+
+    main_before = client.get(main_url).json()
+    read_url = main_url
+    if alternate:
+        plan = client.post(route + "/plans", json={"name": "Coverage"}).json()
+        route += f"/plans/{plan['id']}"
+        read_url = route
+    before = client.get(read_url).json()
+    approved, first, last = before
+
+    catalog = client.get("/shots/presets").json()
+    preset = next(item["key"] for item in catalog if item["label"] == "Wide · 24 mm · Static")
+    payload = {"shot_ids": [first["id"], last["id"]], "preset": preset}
+    edit_url = route + "/drafts"
+
+    rejected = client.patch(edit_url, json=payload)
+    assert rejected.status_code == 409
+    assert "available lenses" in rejected.json()["detail"]
+    assert client.get(read_url).json() == before
+    constraints = f"/projects/{project['id']}/constraints"
+    assert client.put(constraints, json={"available_lenses": ["24mm", "50mm"]}).status_code == 200
+    before = client.get(read_url).json()
+    rejected = client.patch(edit_url, json=payload)
+    assert rejected.status_code == 409
+    assert "high angle" in rejected.json()["detail"]
+    assert client.get(read_url).json() == before
+
+    assert client.put(constraints, json={"high_angle_possible": True}).status_code == 200
+    before = client.get(read_url).json()
+    approved = before[0]
+    assert client.patch(edit_url, json={**payload, "shot_ids": [first["id"], approved["id"]]}).status_code == 409
+    assert client.patch(edit_url, json={**payload, "changes": {"lens": "50mm"}}).status_code == 422
+    assert client.get(read_url).json() == before
+    edited = client.patch(edit_url, json=payload)
+    assert edited.status_code == 200
+    camera = {"shot_type": "Wide", "camera_angle": "Eye Level", "lens": "24mm", "camera_movement": "Static"}
+    assert edited.json() == [approved, *[{**draft, **camera} for draft in before[1:]]]
+    assert client.get(read_url).json() == edited.json()
+    if alternate:
+        canonical = client.get(main_url).json()
+        # Constraint warnings may change because constraints were updated.
+        assert [shot["lens"] for shot in canonical] == [shot["lens"] for shot in main_before]
+
+
 async def test_alternate_plans_isolate_draft_edits_and_order(client, monkeypatch):
     await _mock_shots(monkeypatch)
     project, upload = _upload(client)

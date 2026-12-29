@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Alternate shot plans implemented**
+> Current phase: **Camera and lens presets implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,15 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Camera and lens presets
+
+- Apply a built-in preset to selected drafts in the main plan or an
+  alternate. A preset changes framing, camera angle, movement and lens
+  together. Production constraints apply to every selected draft before
+  saving. Approved shots and playback positions are protected.
+- Two focused disposable API tests and two Vue tests passed, along with
+  targeted Ruff and Vue type checking. No test server was started.
 
 ## Alternate shot plans
 

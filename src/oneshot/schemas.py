@@ -767,9 +767,34 @@ class ShotUpdate(BaseModel):
     status: ShotStatus | None = None
 
 
+SHOT_PRESETS = {
+    "wide-24-static": (
+        "Wide · 24 mm · Static",
+        ShotUpdate(shot_type=ShotType.WIDE, camera_angle=CameraAngle.EYE_LEVEL,
+                   camera_movement=CameraMovement.STATIC, lens="24mm"),
+    ),
+    "medium-35-handheld": (
+        "Medium · 35 mm · Handheld",
+        ShotUpdate(shot_type=ShotType.MEDIUM, camera_angle=CameraAngle.EYE_LEVEL,
+                   camera_movement=CameraMovement.HANDHELD, lens="35mm"),
+    ),
+    "close-up-85-static": (
+        "Close-Up · 85 mm · Static",
+        ShotUpdate(shot_type=ShotType.CLOSE_UP, camera_angle=CameraAngle.EYE_LEVEL,
+                   camera_movement=CameraMovement.STATIC, lens="85mm"),
+    ),
+}
+
+
+class ShotPresetRead(BaseModel):
+    key: str
+    label: str
+
+
 class ShotDraftEditRequest(BaseModel):
     shot_ids: list[int] = Field(min_length=1)
-    changes: ShotUpdate
+    changes: ShotUpdate | None = None
+    preset: str | None = None
 
     @field_validator("changes", mode="before")
     @classmethod
@@ -778,6 +803,19 @@ class ShotDraftEditRequest(BaseModel):
         if not isinstance(value, dict) or len(value) != 1 or value.keys() - fields:
             raise ValueError("Choose exactly one editable shot table field.")
         return value
+
+    @model_validator(mode="after")
+    def validate_edit(self):
+        if (self.changes is None) == (self.preset is None):
+            raise ValueError("Choose a single field change or a camera preset.")
+        if self.preset is not None and self.preset not in SHOT_PRESETS:
+            raise ValueError("Choose a known camera preset.")
+        return self
+
+    def shot_changes(self) -> dict:
+        update = SHOT_PRESETS[self.preset][1] if self.preset is not None else self.changes
+        assert update is not None
+        return update.model_dump(exclude_unset=True)
 
 
 class ShotPlanName(BaseModel):

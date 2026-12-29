@@ -9,6 +9,7 @@ from fastapi.responses import Response
 from oneshot.api.deps import DbSession
 from oneshot.api.errors import http_error
 from oneshot.schemas import (
+    SHOT_PRESETS,
     AIShotData,
     ReplacementPreview,
     ReplacementPreviewRequest,
@@ -18,6 +19,7 @@ from oneshot.schemas import (
     ShotListResponse,
     ShotPlanName,
     ShotPlanRead,
+    ShotPresetRead,
     ShotReorderRequest,
     ShotUndoRequest,
     ShotUpdate,
@@ -32,6 +34,11 @@ from oneshot.services.errors import (
 )
 
 router = APIRouter(prefix="/shots", tags=["shots"])
+
+
+@router.get("/presets", response_model=list[ShotPresetRead])
+def list_presets():
+    return [ShotPresetRead(key=key, label=label) for key, (label, _) in SHOT_PRESETS.items()]
 
 
 @router.post("/{shot_id}/storyboard/image", response_class=Response)
@@ -70,7 +77,7 @@ def create_manual_shot(scene_id: int, payload: AIShotData, session: DbSession):
 @router.patch("/scenes/{scene_id}/drafts", response_model=list[Shot])
 def edit_drafts(scene_id: int, payload: ShotDraftEditRequest, session: DbSession):
     try:
-        return shot_service.edit_drafts(scene_id, payload.shot_ids, payload.changes, session)
+        return shot_service.edit_drafts(scene_id, payload, session)
     except (NotFoundError, ConflictError, InvalidDataError) as exc:
         raise http_error(exc)
 

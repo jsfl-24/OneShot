@@ -2,8 +2,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   approveShot, createShot, deleteDraft, duplicateShot, generateShots, listShots, reorderDrafts, splitDraft, updateShot,
-  deleteShotPlan, listPlanShots, listShotPlans, reorderPlanDrafts, saveShotPlan, undoShotChange, updateDrafts, updatePlanDrafts,
-  type AlternateShotPlan, type Shot, type ShotFields, type ShotList, type ShotTableField,
+  deleteShotPlan, listPlanShots, listShotPlans, reorderPlanDrafts, saveShotPlan, undoShotChange, updateDrafts,
+  type AlternateShotPlan, type DraftEdit, type Shot, type ShotFields, type ShotList,
 } from '../../services/shots'
 import { shotCanEstablish } from '../../services/scene-opening'
 import ShotEditor from './ShotEditor.vue'
@@ -339,15 +339,16 @@ function moveDraft(id: number, targetId: number) {
   }, 'Draft shot order saved.')
 }
 
-function editTable(ids: number[], field: ShotTableField, value: string | number) {
+function editTable(ids: number[], edit: DraftEdit) {
   if (controlsLocked.value || planLoadFailed.value) return
   const selected = planId.value
   return act(async () => {
+    const updated = await updateDrafts(props.sceneId, selected, ids, edit, lifetime.signal)
     if (selected !== undefined) {
-      planShots.value = await updatePlanDrafts(props.sceneId, selected, ids, field, value, lifetime.signal)
+      planShots.value = updated
       return
     }
-    shots.value = await updateDrafts(props.sceneId, ids, field, value, lifetime.signal)
+    shots.value = updated
     warnings.value = []
     shotChange.value++
   }, ids.length === 1 ? 'Draft shot saved.' : `${ids.length} draft shots saved.`)

@@ -24,6 +24,7 @@ from oneshot.schemas import (
     CameraMovement,
     ConstraintsRead,
     ProductionConstraints,
+    ShotDraftEditRequest,
     ShotListResponse,
     ShotStatus,
     ShotType,
@@ -773,13 +774,13 @@ def update_shot(
     return to_schema(shot, scene.scene_number, saved)
 
 
-def _apply_shot_changes(shot: Shot, changes: dict, saved: dict) -> bool:
+def _apply_shot_changes(shot: Shot, changes: dict, saved: dict, *, validate_unchanged: bool = False) -> bool:
     changes = {key: value for key, value in changes.items() if getattr(shot, key) != value}
     nullable = {"dialogue", "director_notes", "continuity_notes"}
     for key, value in changes.items():
         if value is None and key not in nullable:
             raise InvalidDataError(f"{key} cannot be null")
-    if not changes:
+    if not changes and not validate_unchanged:
         return False
 
     for key, value in changes.items():
@@ -795,29 +796,31 @@ def _apply_shot_changes(shot: Shot, changes: dict, saved: dict) -> bool:
             f"Shot {shot.id} violates production constraints: {'; '.join(conflict)}"
         )
 
+    if not changes:
+        return False
     shot.manually_edited = True
     shot.status = "draft"
     shot.updated_at = datetime.now(UTC)
     return True
 
 
-def edit_drafts(scene_id: int, shot_ids: list[int], data: ShotUpdate, session: Session) -> list[ShotSchema]:
+def edit_drafts(scene_id: int, payload: ShotDraftEditRequest, session: Session) -> list[ShotSchema]:
     try:
         session.connection().exec_driver_sql("BEGIN IMMEDIATE")
         scene = session.get(Scene, scene_id)
         if scene is None:
             raise NotFoundError(f"Scene {scene_id} not found")
         shots = list_shots(scene_id, session)
-        selected = set(shot_ids)
+        selected = set(payload.shot_ids)
         targets = [shot for shot in shots if shot.id in selected]
-        if len(shot_ids) != len(targets):
+        if len(payload.shot_ids) != len(targets):
             raise InvalidDataError("Select distinct shots from the current scene.")
         if any(shot.status == "approved" for shot in targets):
             raise ConflictError("Approved shots cannot be edited in the shot table.")
-        changes = data.model_dump(exclude_unset=True)
+        changes = payload.shot_changes()
         saved = effective_constraints(session, scene.project_id, scene.id)
         for shot in targets:
-            _apply_shot_changes(shot, changes, saved)
+            _apply_shot_changes(shot, changes, saved, validate_unchanged=payload.preset is not None)
         result = [to_schema(shot, scene.scene_number, saved) for shot in shots]
         session.commit()
         return result

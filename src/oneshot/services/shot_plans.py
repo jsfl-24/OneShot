@@ -108,9 +108,9 @@ def edit_drafts(scene_id: int, plan_id: int, payload: ShotDraftEditRequest, sess
         if len(targets) != len(payload.shot_ids):
             raise ConflictError("Select distinct drafts from this plan. Approved shots are shared and read-only.")
         limits = _limits(scene, session)
-        changes = payload.changes.model_dump(exclude_unset=True)
+        changes = payload.shot_changes()
         for draft in targets:
-            shot_service._apply_shot_changes(draft, changes, limits)
+            shot_service._apply_shot_changes(draft, changes, limits, validate_unchanged=payload.preset is not None)
         _save(plan, drafts, scene)
         return _combined(drafts, scene, session, limits)
 

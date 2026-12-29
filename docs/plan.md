@@ -2,9 +2,9 @@
 
 ## Next session
 
-**Alternate shot plans are available in Shot Planning.** Review
-[the alternate draft workflow](ONESHOT.md#alternate-shot-plans) before
-selecting the next Professional Shot Planning feature.
+**Camera and lens presets are available in Shot Planning.** Review the
+[shot table workflow](ONESHOT.md#shot-table) before selecting the next
+Professional Shot Planning feature.
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.
@@ -59,8 +59,8 @@ and acceptance checks.
    Historical generation inputs, selective refresh, and the expanded
    Screenplay editor are follow-up work.
 4. **Professional shot planning.** The editable shot table, bulk draft
-   edits, draft drag ordering and named alternate plans are implemented.
-   Follow with camera and lens presets, lighting notes, references,
+   edits, draft drag ordering, named alternate plans and camera and lens
+   presets are implemented. Follow with lighting notes, references,
    annotations and favourites.
    Total shot and scene durations. Review coverage gaps, uncovered dialogue,
    missing openers, repetition, dependencies and unavailable equipment.

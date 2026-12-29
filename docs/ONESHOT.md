@@ -91,6 +91,12 @@ then apply. Drag a draft handle onto another draft or use the arrow
 buttons to change playback order. Approved rows are read-only in the
 table and keep their playback positions.
 
+To apply a camera and lens preset, select one or more drafts, choose
+**Camera and lens preset** in the **Field** menu, then choose a preset
+and apply it. Presets set framing, angle, movement and lens in the
+selected plan. If any selected draft conflicts with production
+constraints, OneShot shows the reason and saves none of the changes.
+
 ### Alternate shot plans
 
 In Shot Planning, open **Alternate plans** and choose **New alternate**

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import { cameraMovements } from '../../services/constraints'
-import { cameraAngles, shotTypes, type Shot, type ShotTableField } from '../../services/shots'
+import { cameraAngles, listCameraPresets, shotTypes, type CameraPreset, type DraftEdit, type Shot, type ShotTableField } from '../../services/shots'
 
 const props = defineProps<{ shots: Shot[]; locked: boolean }>()
 const emit = defineEmits<{
-  edit: [ids: number[], field: ShotTableField, value: string | number]
+  edit: [ids: number[], edit: DraftEdit]
   move: [id: number, targetId: number]
 }>()
 
@@ -21,14 +21,42 @@ const fields: { key: ShotTableField; label: string; options?: readonly string[] 
 const selected = ref<number[]>([])
 const drafts = computed(() => props.shots.filter((shot) => shot.status !== 'approved'))
 const selectedDrafts = computed(() => drafts.value.filter((shot) => selected.value.includes(shot.id)).map((shot) => shot.id))
-const bulkField = ref<ShotTableField>('lens')
+const bulkField = ref<ShotTableField | 'preset'>('lens')
 const bulkValue = ref('')
 const bulkOptions = computed(() => fields.find((field) => field.key === bulkField.value)?.options)
 const dragged = ref<number>()
+const presetRequest = new AbortController()
+const presets = ref<CameraPreset[]>()
+const loadingPresets = ref(false)
+const presetError = ref(false)
+onUnmounted(() => presetRequest.abort())
 
-function edit(ids: number[], field: ShotTableField, raw: string) {
+async function loadPresets() {
+  if (presets.value || loadingPresets.value) return
+  loadingPresets.value = true
+  presetError.value = false
+  try {
+    presets.value = await listCameraPresets(presetRequest.signal)
+  } catch {
+    if (!presetRequest.signal.aborted) presetError.value = true
+  } finally {
+    loadingPresets.value = false
+  }
+}
+
+function changeBulkField() {
+  bulkValue.value = ''
+  if (bulkField.value === 'preset') void loadPresets()
+}
+
+function edit(ids: number[], field: ShotTableField | 'preset', raw: string) {
   const value = raw.trim()
-  if (!props.locked && ids.length && value) emit('edit', ids, field, field === 'duration' ? Number(value) : value)
+  if (props.locked || !ids.length || !value) return
+  if (field === 'preset') {
+    if (presets.value?.some((preset) => preset.key === value)) emit('edit', ids, { preset: value })
+  } else {
+    emit('edit', ids, { changes: { [field]: field === 'duration' ? Number(value) : value } })
+  }
 }
 
 function editCell(shot: Shot, field: ShotTableField, event: Event) {
@@ -64,17 +92,25 @@ function drop(shot: Shot) {
 <template>
   <form v-if="drafts.length" class="bulk-edit" @submit.prevent="edit(selectedDrafts, bulkField, String(bulkValue))">
     <span>{{ selectedDrafts.length }} drafts selected</span>
-    <label>Field <select v-model="bulkField" :disabled="locked" @change="bulkValue = ''">
+    <label>Field <select v-model="bulkField" :disabled="locked" @change="changeBulkField">
       <option v-for="field in fields" :key="field.key" :value="field.key">{{ field.label }}</option>
+      <option value="preset">Camera and lens preset</option>
     </select></label>
     <label>Value
-      <select v-if="bulkOptions" v-model="bulkValue" :disabled="locked" required>
+      <select v-if="bulkField === 'preset'" v-model="bulkValue" :disabled="locked || !presets" required>
+        <option disabled value="">{{ loadingPresets ? 'Loading presets…' : 'Choose a preset' }}</option>
+        <option v-for="preset in presets" :key="preset.key" :value="preset.key">{{ preset.label }}</option>
+      </select>
+      <select v-else-if="bulkOptions" v-model="bulkValue" :disabled="locked" required>
         <option disabled value="">Choose a value</option>
         <option v-for="option in bulkOptions" :key="option">{{ option }}</option>
       </select>
       <input v-else v-model="bulkValue" :type="bulkField === 'duration' ? 'number' : 'text'"
         min="1" max="120" :disabled="locked" required>
     </label>
+    <span v-if="bulkField === 'preset' && presetError" role="alert">Couldn’t load presets.
+      <button type="button" :disabled="locked" @click="loadPresets">Retry</button>
+    </span>
     <button type="submit" :disabled="locked || !selectedDrafts.length || !String(bulkValue).trim()">Apply to selected</button>
   </form>
   <div class="table-scroll" tabindex="0" role="region" aria-label="Shot table">

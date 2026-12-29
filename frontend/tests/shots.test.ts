@@ -24,6 +24,50 @@ const shot = {
   constraint_warnings: [],
 }
 
+test.each(['main', 'alternate'] as const)('applies camera presets through the %s plan', async (plan) => {
+  const approved = { ...shot, id: 2, ref: 'Locked', status: 'approved' }
+  const draft = { ...shot, id: plan === 'main' ? 1 : -1 }
+  const base = '/api/shots/scenes/2'
+  const patch = plan === 'main' ? `${base}/drafts` : `${base}/plans/4/drafts`
+  const request = vi.fn(async (url: string, options: RequestInit) => {
+    if (url === '/api/scenes/2/shots') return Response.json([approved, shot])
+    if (url === `${base}/plans`) return Response.json([{ id: 4, name: 'Coverage' }])
+    if (url === `${base}/plans/4`) return Response.json([approved, draft])
+    if (url === '/api/shots/presets') return Response.json([{ key: 'wide-24-static', label: 'Wide · 24 mm · Static' }])
+    if (url === patch && options.method === 'PATCH') {
+      expect(JSON.parse(String(options.body))).toEqual({ shot_ids: [draft.id], preset: 'wide-24-static' })
+      return plan === 'main'
+        ? Response.json([approved, { ...draft, lens: '24mm' }])
+        : Response.json({ detail: 'Lens is unavailable for this scene.' }, { status: 409 })
+    }
+    throw new Error(`Unexpected request ${url}`)
+  })
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
+  try {
+    await flushPromises()
+    const button = wrapper.findAll('button').find((item) => item.text() === (plan === 'main' ? 'Show table' : 'Alternate plans'))
+    await button!.trigger('click')
+    if (plan === 'alternate') {
+      await flushPromises()
+      await wrapper.get('.shot-plans select').setValue('4')
+    }
+    await flushPromises()
+    expect(wrapper.find('[aria-label="Select Locked"]').exists()).toBe(false)
+    await wrapper.get(`[aria-label="Select ${shot.ref}"]`).setValue(true)
+    await wrapper.get('.bulk-edit select').setValue('preset')
+    await flushPromises()
+    await wrapper.findAll('.bulk-edit select')[1].setValue('wide-24-static')
+    await wrapper.get('.bulk-edit').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>(`[aria-label="Lens for ${shot.ref}"]`).element.value)
+      .toBe(plan === 'main' ? '24mm' : '35mm')
+    if (plan === 'alternate') expect(wrapper.get('[role="alert"]').text()).toContain('Lens is unavailable')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('switches to a saved alternate and keeps its edited drafts separate from the main plan', async () => {
   const approved = { ...shot, id: 2, ref: 'Approved opener', status: 'approved' }
   const second = { ...shot, id: 3, ref: 'Second draft' }

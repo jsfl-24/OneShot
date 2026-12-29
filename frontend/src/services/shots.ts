@@ -26,9 +26,15 @@ export interface Shot extends ShotFields {
 
 export type ShotTableField = 'shot_type' | 'camera_angle' | 'lens' | 'camera_movement' | 'duration' | 'action' | 'visual_description'
 
-export function updateDrafts(sceneId: number, shotIds: number[], field: ShotTableField, value: string | number, signal: AbortSignal) {
-  return json<Shot[]>(`/shots/scenes/${sceneId}/drafts`,
-    mutation('PATCH', { shot_ids: shotIds, changes: { [field]: value } }, signal))
+export type DraftEdit = { changes: Partial<Record<ShotTableField, string | number>> } | { preset: string }
+
+export interface CameraPreset {
+  key: string
+  label: string
+}
+
+export function listCameraPresets(signal: AbortSignal) {
+  return json<CameraPreset[]>('/shots/presets', { signal })
 }
 
 export interface ShotList {
@@ -77,11 +83,12 @@ export function listPlanShots(sceneId: number, planId: number, signal: AbortSign
   return json<Shot[]>(`/shots/scenes/${sceneId}/plans/${planId}`, { signal })
 }
 
-export function updatePlanDrafts(
-  sceneId: number, planId: number, shotIds: number[], field: ShotTableField, value: string | number, signal: AbortSignal,
+export function updateDrafts(
+  sceneId: number, planId: number | undefined, shotIds: number[], edit: DraftEdit, signal: AbortSignal,
 ) {
-  return json<Shot[]>(`/shots/scenes/${sceneId}/plans/${planId}/drafts`,
-    mutation('PATCH', { shot_ids: shotIds, changes: { [field]: value } }, signal))
+  const base = `/shots/scenes/${sceneId}`
+  const path = planId === undefined ? base : `${base}/plans/${planId}`
+  return json<Shot[]>(`${path}/drafts`, mutation('PATCH', { shot_ids: shotIds, ...edit }, signal))
 }
 
 export function reorderPlanDrafts(sceneId: number, planId: number, shotIds: number[], signal: AbortSignal) {
