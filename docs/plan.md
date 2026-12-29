@@ -2,9 +2,9 @@
 
 ## Next session
 
-**Breakdown and Film Bible include a read-only approved context preview.**
-Review the [Breakdown walkthrough](BREAKDOWN.md#walkthrough-for-review)
-with the director before starting the project asset manager.
+**Project assets are available from the project header.** Review the
+[asset library and backup workflow](ONESHOT.md#project-assets) with the
+director. Templates and named restore points are the next asset follow-up.
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.
@@ -42,7 +42,7 @@ Bible inside Breakdown so it also works before a script is uploaded.
 ### Delivery order
 
 The stages below are product priorities. Each needs its own approved scope
-and acceptance checks. Stages 2–9 are future work.
+and acceptance checks.
 
 1. **Breakdown and Film Bible.** Start with existing scene information,
    then add director-owned records, scene links and optional local extraction.
@@ -51,8 +51,8 @@ and acceptance checks. Stages 2–9 are future work.
 2. **Project asset manager.** Import and organize local images, references,
    audio and documents. Link one asset to many entries, shots or frames.
    Support previews, missing-file relinking and safe removal. Prove a copied
-   project opens independently. Add project templates and named restore
-   points as versioned project data and assets become portable.
+   project opens independently. The asset library and portable backups are
+   implemented. Project templates and named restore points are future work.
 3. **Continuity and change review.** Track which approved facts, script
    revision, shot and frame each downstream result used. Preview affected
    work after an edit. Flag conflicting wardrobe, props, character presence

@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from oneshot.api import (
+    assets,
     bible,
     bible_carry,
     constraints,
@@ -72,6 +73,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="OneShot", version="0.1.0", lifespan=lifespan)
 
 app.include_router(projects.router)
+app.include_router(assets.router)
 app.include_router(bible.router)
 app.include_router(bible_carry.router)
 app.include_router(screenplays.router)

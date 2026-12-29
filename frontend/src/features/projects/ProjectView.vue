@@ -8,6 +8,7 @@ import { projectKey, readLibraryState, writeLibraryState } from '../../app/proje
 import { downloadApprovedShots, getProject, type Project } from '../../services/projects'
 import ProjectScreenplays from './ProjectScreenplays.vue'
 import ProjectConstraints from './ProjectConstraints.vue'
+import ProjectAssetsDialog from './ProjectAssetsDialog.vue'
 import ProjectSettingsDialog from './ProjectSettingsDialog.vue'
 import { recoveryProjectScope } from './useRecoveryDraft'
 
@@ -31,6 +32,8 @@ const inspector = ref<HTMLElement>()
 const shotInspector = ref<HTMLElement>()
 const inspectorButton = ref<HTMLButtonElement>()
 const settingsButton = ref<HTMLButtonElement>()
+const assetsButton = ref<HTMLButtonElement>()
+const assetsDialog = ref<InstanceType<typeof ProjectAssetsDialog>>()
 const settingsDialog = ref<InstanceType<typeof ProjectSettingsDialog>>()
 let inspectorTrigger: HTMLElement | null = null
 let sceneSummary: HTMLElement | null = null
@@ -189,6 +192,8 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
         </div>
         <h1>{{ nameOverride ?? project.name }}</h1>
         <div class="project-header-actions">
+          <button ref="assetsButton" type="button" aria-haspopup="dialog"
+            @click="assetsButton && assetsDialog?.open(assetsButton)">Assets</button>
           <button
             ref="inspectorButton"
             type="button"
@@ -204,6 +209,10 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
           </button>
         </div>
       </header>
+      <ProjectAssetsDialog
+        :key="project.id" ref="assetsDialog" :project-id="project.id"
+        :screenplay-id="workspace.screenplayId" :scene-id="workspace.sceneId"
+      />
       <ProjectSettingsDialog
         :key="project.id"
         ref="settingsDialog"

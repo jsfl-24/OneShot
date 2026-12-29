@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from sqlmodel import Session, select
 
 from oneshot.ai.bible_suggestions import validated_quantity
-from oneshot.db_models import FilmBibleEntry, Project, Scene, SceneElement, Screenplay
+from oneshot.db_models import AssetLink, FilmBibleEntry, Project, Scene, SceneElement, Screenplay
 from oneshot.schemas import (
     FilmBibleEntryCreate,
     FilmBibleEntryUpdate,
@@ -276,6 +276,10 @@ def delete_entry(session: Session, project_id: int, entry_id: int, expected_vers
         links = _entry_usage(session, entry)
         if links:
             raise EntryInUseError([link.scene_id for link, _ in links])
+        if session.exec(select(AssetLink.id).where(
+            AssetLink.target_kind == "bible_entry", AssetLink.target_id == entry_id,
+        ).limit(1)).first() is not None:
+            raise ConflictError("Unlink assets from this Film Bible entry before deleting it.")
         session.delete(entry)
 
 

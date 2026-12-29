@@ -115,6 +115,25 @@ A scene's project ID must agree with its screenplay. Scene constraint reads,
 writes and generation check the full chain. Missing and mismatched parents
 both return 404.
 
+### Project assets
+
+Open **Assets** from the project header to import local images, audio and
+documents. OneShot copies them to the managed `assets` folder under its
+uploads directory. You can rename, search, preview and link an asset to
+Film Bible entries, shots, and approved shots used as storyboard frames.
+Open PDF and TXT locally and download DOCX to view it.
+
+The library shows each use and offers **Relink file** for a missing managed
+copy. Unlink an asset before removing it or deleting an individual target.
+An existing storyboard link follows its shot while approval is under review.
+Project deletion removes owned links before deleting their parent records.
+
+Files are limited to 16 MiB each. Version 4 project backups include asset
+bytes and links within the existing 64 MiB backup cap. Duplication and
+restore copy the files independently and assign fresh asset and target IDs.
+Relink missing files before a copy or backup. Backups without asset data
+continue to use versions 1–3.
+
 Partial unique indexes allow one default per project (`scene_id` is null)
 and one override per project and scene. Resolve duplicate, orphaned or
 conflicting rows explicitly before upgrading. See [migrations](MIGRATIONS.md).

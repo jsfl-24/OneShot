@@ -14,6 +14,7 @@ CURRENT = "06e1ffb38d80"
 ORDER = "6309163b05f6"
 BIBLE = "8efa4d2d7420"
 APPROVALS = "c3ed0eea9a1b"
+ASSETS = "8418ab2792b2"
 SCHEMA = Path(__file__).parent / "fixtures" / f"schema_{PRIOR}.sql"
 
 
@@ -45,13 +46,13 @@ def _signature(db):
 
 
 def verify(path, revision):
-    if revision not in (PRIOR, M66, IMP04, IMP01, IMP02, CURRENT, ORDER, BIBLE, APPROVALS):
+    if revision not in (PRIOR, M66, IMP04, IMP01, IMP02, CURRENT, ORDER, BIBLE, APPROVALS, ASSETS):
         raise ValueError("Unsupported revision")
     with closing(sqlite3.connect(":memory:")) as expected:
         expected.executescript(SCHEMA.read_text(encoding="utf-8"))
         if revision != PRIOR:
             expected.execute("ALTER TABLE shots ADD COLUMN manually_edited BOOLEAN")
-        if revision in (IMP04, IMP01, IMP02, CURRENT, ORDER, BIBLE, APPROVALS):
+        if revision in (IMP04, IMP01, IMP02, CURRENT, ORDER, BIBLE, APPROVALS, ASSETS):
             expected.executescript("""
                 CREATE INDEX ix_scenes_screenplay_order ON scenes
                     (screenplay_id, scene_number, id);
@@ -60,9 +61,9 @@ def verify(path, revision):
                 CREATE UNIQUE INDEX uq_constraints_override ON production_constraints
                     (project_id, scene_id) WHERE scene_id IS NOT NULL;
             """)
-        if revision in (IMP01, IMP02, CURRENT, ORDER, BIBLE, APPROVALS):
+        if revision in (IMP01, IMP02, CURRENT, ORDER, BIBLE, APPROVALS, ASSETS):
             expected.execute("ALTER TABLE production_constraints ADD COLUMN confirmed_at DATETIME")
-        if revision in (IMP02, CURRENT, ORDER, BIBLE, APPROVALS):
+        if revision in (IMP02, CURRENT, ORDER, BIBLE, APPROVALS, ASSETS):
             expected.executescript("""
                 ALTER TABLE scenes ADD COLUMN main_location_override VARCHAR;
                 ALTER TABLE scenes ADD COLUMN setting_override VARCHAR;
@@ -70,11 +71,11 @@ def verify(path, revision):
                 ALTER TABLE shots ADD COLUMN is_establishing BOOLEAN;
                 CREATE INDEX ix_shots_scene_position ON shots (scene_id, position, id);
             """)
-        if revision in (CURRENT, ORDER, BIBLE, APPROVALS):
+        if revision in (CURRENT, ORDER, BIBLE, APPROVALS, ASSETS):
             expected.execute("ALTER TABLE projects ADD COLUMN archived_at DATETIME")
-        if revision in (ORDER, BIBLE, APPROVALS):
+        if revision in (ORDER, BIBLE, APPROVALS, ASSETS):
             expected.execute("ALTER TABLE scenes ADD COLUMN director_order INTEGER")
-        if revision in (BIBLE, APPROVALS):
+        if revision in (BIBLE, APPROVALS, ASSETS):
             expected.executescript("""
                 CREATE TABLE film_bible_entries (
                     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
@@ -112,8 +113,31 @@ def verify(path, revision):
                 CREATE UNIQUE INDEX uq_scene_elements_scene_entry
                     ON scene_elements (scene_id, entry_id);
             """)
-        if revision == APPROVALS:
+        if revision in (APPROVALS, ASSETS):
             expected.execute("ALTER TABLE scene_elements ADD COLUMN approved_entry_version INTEGER")
+        if revision == ASSETS:
+            expected.executescript("""
+                CREATE TABLE project_assets (
+                    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                    project_id INTEGER NOT NULL REFERENCES projects(id),
+                    name VARCHAR NOT NULL,
+                    filename VARCHAR NOT NULL,
+                    media_type VARCHAR NOT NULL,
+                    byte_size INTEGER NOT NULL,
+                    storage_name VARCHAR NOT NULL UNIQUE,
+                    created_at DATETIME NOT NULL
+                );
+                CREATE INDEX ix_project_assets_project_id ON project_assets (project_id);
+                CREATE TABLE asset_links (
+                    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                    asset_id INTEGER NOT NULL REFERENCES project_assets(id),
+                    target_kind VARCHAR NOT NULL,
+                    target_id INTEGER NOT NULL
+                );
+                CREATE UNIQUE INDEX uq_asset_links_asset_target
+                    ON asset_links (asset_id, target_kind, target_id);
+                CREATE INDEX ix_asset_links_target ON asset_links (target_kind, target_id);
+            """)
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as actual:
             if _signature(actual) != _signature(expected):
                 raise ValueError(f"Schema mismatch for {revision}. Stop before stamping.")

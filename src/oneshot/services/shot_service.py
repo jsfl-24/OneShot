@@ -13,10 +13,10 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel import Session, select
 
 from oneshot.ai.shot_generator import generate_shots
+from oneshot.db_models import AssetLink, Project, Scene, Screenplay, Shot
 from oneshot.db_models import (
     ProductionConstraints as ProductionConstraintsModel,
 )
-from oneshot.db_models import Project, Scene, Screenplay, Shot
 from oneshot.rag.retrieval import RetrievalError, retrieve_knowledge
 from oneshot.schemas import (
     AIShotData,
@@ -67,6 +67,15 @@ def list_shots(scene_id: int, session: Session) -> list[Shot]:
         .execution_options(populate_existing=True)
     )
     return list(session.exec(statement).all())
+
+
+def _require_unlinked_shots(session: Session, shot_ids: list[int | None]) -> None:
+    if shot_ids and session.exec(
+        select(AssetLink.target_id)
+        .where(AssetLink.target_kind.in_(("shot", "storyboard")), AssetLink.target_id.in_(shot_ids))
+        .limit(1)
+    ).first() is not None:
+        raise ConflictError("Unlink assets from the affected shots before removing them.")
 
 
 # --- Constraints ---
@@ -466,6 +475,8 @@ def _generation_inputs(
         raise NotFoundError(f"Scene {scene_id} not found")
 
     shots = list_shots(scene_id, session)
+    if expected is not None:
+        _require_unlinked_shots(session, [shot.id for shot in shots if shot.status != "approved"])
     location = location or locations.resolve(session, scene)
     snapshot = replacement.scene_digest(scene, shots, location.version)
     if expected is not None and snapshot != expected:
@@ -856,6 +867,7 @@ def undo_draft_change(
             raise ConflictError("Undo cannot change the relative order of approved shots.")
 
         existing = {shot.id: shot for shot in shots}
+        _require_unlinked_shots(session, [shot.id for shot in shots if shot.id not in previous])
         for record in before:
             shot = existing.get(record.id)
             if record.id in approved:
@@ -947,20 +959,25 @@ def duplicate_shot(shot_id: int, session: Session) -> ShotSchema:
 
 def delete_shot(shot_id: int, session: Session) -> None:
     """Delete a draft shot; approved shots are protected. Renumbers remaining drafts."""
-    shot = get_shot(shot_id, session)
-    if shot is None:
-        raise NotFoundError(f"Shot {shot_id} not found")
-    if shot.status == "approved":
-        raise ConflictError(f"Shot {shot_id} is approved and cannot be deleted")
+    try:
+        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        shot = get_shot(shot_id, session)
+        if shot is None:
+            raise NotFoundError(f"Shot {shot_id} not found")
+        if shot.status == "approved":
+            raise ConflictError(f"Shot {shot_id} is approved and cannot be deleted")
+        _require_unlinked_shots(session, [shot_id])
 
-    scene = _scene_for_shot(shot, session)
-    session.delete(shot)
-    session.flush()
-
-    remaining = list_shots(shot.scene_id, session)
-    _renumber_drafts(remaining, session)
-    _rebuild_scene_continuity(remaining, scene, session)
-    session.commit()
+        scene = _scene_for_shot(shot, session)
+        session.delete(shot)
+        session.flush()
+        remaining = list_shots(shot.scene_id, session)
+        _renumber_drafts(remaining, session)
+        _rebuild_scene_continuity(remaining, scene, session)
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
 
 
 def reorder_shots(shot_id: int, shot_ids: list[int], session: Session) -> list[ShotSchema]:

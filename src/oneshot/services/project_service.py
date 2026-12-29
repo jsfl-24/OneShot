@@ -12,15 +12,19 @@ from sqlmodel import Session, select
 
 from oneshot.config import settings
 from oneshot.db_models import (
+    AssetLink,
     FilmBibleEntry,
     ProductionConstraints,
     Project,
+    ProjectAsset,
     Scene,
     SceneElement,
     Screenplay,
     Shot,
 )
 from oneshot.schemas import (
+    AssetBackup,
+    AssetLinkBackup,
     CameraAngle,
     CameraMovement,
     FilmBibleEntryBackup,
@@ -29,6 +33,7 @@ from oneshot.schemas import (
     ProjectBackupDocument,
     ProjectBackupV2,
     ProjectBackupV3,
+    ProjectBackupV4,
     ProjectRead,
     ProjectRename,
     ProjectSummary,
@@ -36,6 +41,12 @@ from oneshot.schemas import (
     SceneElementBackupV3,
     ShotStatus,
     ShotType,
+)
+from oneshot.services.assets import (
+    asset_path,
+    cleanup_asset_file,
+    read_asset_file,
+    store_asset_file,
 )
 from oneshot.services.errors import ConflictError, InvalidDataError, NotFoundError
 from oneshot.services.screenplay_service import save_source
@@ -194,7 +205,7 @@ def _insert_bible_rows(
     scene_ids: dict[int, int],
     entries: list[FilmBibleEntryBackup] | list[FilmBibleEntryBackupV3],
     links: list[SceneElementBackup] | list[SceneElementBackupV3],
-) -> None:
+) -> dict[int, int]:
     entry_ids: dict[int, int] = {}
     for row in entries:
         entry = FilmBibleEntry(project_id=project_id, **row.model_dump(exclude={"id"}))
@@ -208,10 +219,61 @@ def _insert_bible_rows(
             entry_id=entry_ids[row.entry_id],
             **row.model_dump(exclude={"id", "scene_id", "entry_id"}),
         ))
+    return entry_ids
+
+
+def _project_assets(session: Session, project_id: int):
+    return session.exec(
+        select(ProjectAsset).where(ProjectAsset.project_id == project_id).order_by(ProjectAsset.id)
+    ).all()
+
+
+def _project_asset_links(session: Session, project_id: int):
+    return session.exec(
+        select(AssetLink)
+        .join(ProjectAsset, ProjectAsset.id == AssetLink.asset_id)
+        .where(ProjectAsset.project_id == project_id)
+        .order_by(AssetLink.id)
+    ).all()
+
+
+def _insert_asset(
+    session: Session, project_id: int, asset: ProjectAsset | AssetBackup, data: bytes,
+    staged_files: list[Path],
+) -> int:
+    path, media_type, byte_size = store_asset_file(BytesIO(data), asset.filename)
+    staged_files.append(path)
+    if (media_type, byte_size) != (asset.media_type, asset.byte_size):
+        raise InvalidDataError("Project asset data does not match its metadata.")
+    copy = ProjectAsset(
+        project_id=project_id,
+        name=asset.name,
+        filename=asset.filename,
+        media_type=media_type,
+        byte_size=byte_size,
+        storage_name=path.name,
+        created_at=asset.created_at,
+    )
+    session.add(copy)
+    session.flush()
+    return copy.id
+
+
+def _insert_asset_link(
+    session: Session, link: AssetLink | AssetLinkBackup, asset_ids: dict[int, int],
+    entry_ids: dict[int, int], shot_ids: dict[int, int],
+) -> None:
+    targets = entry_ids if link.target_kind == "bible_entry" else shot_ids
+    session.add(AssetLink(
+        asset_id=asset_ids[link.asset_id],
+        target_kind=link.target_kind,
+        target_id=targets[link.target_id],
+    ))
 
 
 def _copy_project_rows(
-    session: Session, source_id: int, copy_id: int, copied_files: list[Path]
+    session: Session, source_id: int, copy_id: int, copied_files: list[Path],
+    copied_assets: list[Path],
 ) -> None:
     screenplay_ids: dict[int, int] = {}
     for screenplay in session.exec(select(Screenplay).where(Screenplay.project_id == source_id)):
@@ -240,11 +302,11 @@ def _copy_project_rows(
     source_shots = select(Shot).join(Scene, Scene.id == Shot.scene_id).where(
         Scene.project_id == source_id
     )
-    for shot in session.exec(source_shots):
-        session.add(Shot(
-            **shot.model_dump(exclude={"id", "scene_id"}),
-            scene_id=scene_ids[shot.scene_id],
-        ))
+    shots = {
+        shot.id: Shot(**shot.model_dump(exclude={"id", "scene_id"}), scene_id=scene_ids[shot.scene_id])
+        for shot in session.exec(source_shots)
+    }
+    session.add_all(shots.values())
 
     constraints = select(ProductionConstraints).where(
         ProductionConstraints.project_id == source_id
@@ -256,12 +318,23 @@ def _copy_project_rows(
             scene_id=scene_ids[row.scene_id] if row.scene_id is not None else None,
         ))
 
-    _insert_bible_rows(session, copy_id, scene_ids, *_bible_backup_rows(session, source_id))
+    entry_ids = _insert_bible_rows(session, copy_id, scene_ids, *_bible_backup_rows(session, source_id))
+    assets = _project_assets(session, source_id)
+    if assets:
+        session.flush()
+        asset_ids = {
+            asset.id: _insert_asset(session, copy_id, asset, read_asset_file(asset), copied_assets)
+            for asset in assets
+        }
+        shot_ids = {old_id: shot.id for old_id, shot in shots.items()}
+        for link in _project_asset_links(session, source_id):
+            _insert_asset_link(session, link, asset_ids, entry_ids, shot_ids)
 
 
 def duplicate_project(project_id: int, session: Session) -> Project:
     """Copy saved project data and independent uploads, without rerunning inference."""
     copied_files: list[Path] = []
+    copied_assets: list[Path] = []
     try:
         with session.begin():
             session.connection().exec_driver_sql("BEGIN IMMEDIATE")
@@ -272,8 +345,10 @@ def duplicate_project(project_id: int, session: Session) -> Project:
             copy = Project(name=_copy_name(session, source.name), description=source.description)
             session.add(copy)
             session.flush()
-            _copy_project_rows(session, project_id, copy.id, copied_files)
+            _copy_project_rows(session, project_id, copy.id, copied_files, copied_assets)
     except Exception:
+        for path in copied_assets:
+            cleanup_asset_file(path)
         for path in copied_files:
             try:
                 path.unlink(missing_ok=True)
@@ -315,13 +390,17 @@ def export_backup(project_id: int, session: Session) -> bytes:
         constraints = select(ProductionConstraints).where(
             ProductionConstraints.project_id == project_id
         )
+        assets = _project_assets(session, project_id)
         rows = {
             "project": {"name": project.name, "description": project.description},
             "screenplays": scripts,
             "scenes": [
                 row.model_dump(mode="json", exclude={"project_id"}) for row in session.exec(scenes)
             ],
-            "shots": [row.model_dump(mode="json", exclude={"id"}) for row in session.exec(shots)],
+            "shots": [
+                row.model_dump(mode="json", exclude=set() if assets else {"id"})
+                for row in session.exec(shots)
+            ],
             "constraints": [
                 row.model_dump(mode="json", exclude={"id", "project_id"})
                 for row in session.exec(constraints)
@@ -329,7 +408,29 @@ def export_backup(project_id: int, session: Session) -> bytes:
         }
         entries, links = _bible_backup_rows(session, project_id)
         document: ProjectBackupDocument
-        if not entries:
+        if assets:
+            asset_rows = []
+            for asset in assets:
+                remaining -= asset.byte_size
+                if remaining < 0:
+                    raise InvalidDataError("Project backup exceeds 64 MiB.")
+                asset_rows.append(AssetBackup(
+                    id=asset.id, name=asset.name, filename=asset.filename,
+                    media_type=asset.media_type, byte_size=asset.byte_size,
+                    created_at=asset.created_at,
+                    source=base64.b64encode(read_asset_file(asset)).decode("ascii"),
+                ))
+            document = ProjectBackupV4(
+                version=4, bible_entries=entries, scene_elements=links, assets=asset_rows,
+                asset_links=[
+                    AssetLinkBackup(
+                        asset_id=link.asset_id, target_kind=link.target_kind, target_id=link.target_id,
+                    )
+                    for link in _project_asset_links(session, project_id)
+                ],
+                **rows,
+            )
+        elif not entries:
             document = ProjectBackup(version=1, **rows)
         elif any(row.status == "approved" for row in entries) or any(
             row.approved_entry_version is not None for row in links
@@ -355,7 +456,7 @@ def _backup_id(row: dict, key: str = "id") -> int:
     return value
 
 
-def _validate_bible_references(backup: ProjectBackupV2 | ProjectBackupV3) -> None:
+def _validate_bible_references(backup: ProjectBackupV2 | ProjectBackupV3 | ProjectBackupV4) -> None:
     entries = {row.id: row for row in backup.bible_entries}
     if len(entries) != len(backup.bible_entries):
         raise ValueError("Duplicate Film Bible entry reference")
@@ -385,11 +486,29 @@ def _validate_bible_references(backup: ProjectBackupV2 | ProjectBackupV3) -> Non
         pairs.add(pair)
 
 
+def _validate_asset_references(backup: ProjectBackupV4) -> None:
+    assets = {asset.id for asset in backup.assets}
+    shots = {_backup_id(shot) for shot in backup.shots}
+    if len(assets) != len(backup.assets) or len(shots) != len(backup.shots):
+        raise ValueError("Duplicate asset or shot reference.")
+    bible_entries = {entry.id for entry in backup.bible_entries}
+    uses = set()
+    for link in backup.asset_links:
+        use = (link.asset_id, link.target_kind, link.target_id)
+        targets = bible_entries if link.target_kind == "bible_entry" else shots
+        if use in uses or link.asset_id not in assets or link.target_id not in targets:
+            raise ValueError("Invalid asset link reference.")
+        uses.add(use)
+
+
 def restore_backup(backup: ProjectBackupDocument, session: Session) -> Project:
     paths: list[Path] = []
+    asset_paths: list[Path] = []
     try:
-        if isinstance(backup, (ProjectBackupV2, ProjectBackupV3)):
+        if isinstance(backup, (ProjectBackupV2, ProjectBackupV3, ProjectBackupV4)):
             _validate_bible_references(backup)
+        if isinstance(backup, ProjectBackupV4):
+            _validate_asset_references(backup)
         with session.begin():
             session.connection().exec_driver_sql("BEGIN IMMEDIATE")
             copy = Project(
@@ -428,6 +547,7 @@ def restore_backup(backup: ProjectBackupDocument, session: Session) -> Project:
                 session.flush()
                 scene_ids[old_id] = scene.id
 
+            shots: dict[int, Shot] = {}
             for row in backup.shots:
                 shot = Shot.model_validate({
                     **row, "id": None, "scene_id": scene_ids[_backup_id(row, "scene_id")],
@@ -437,16 +557,29 @@ def restore_backup(backup: ProjectBackupDocument, session: Session) -> Project:
                 CameraMovement(shot.camera_movement)
                 ShotStatus(shot.status)
                 session.add(shot)
+                if isinstance(backup, ProjectBackupV4):
+                    shots[_backup_id(row)] = shot
             for row in backup.constraints:
                 scene_id = None if row["scene_id"] is None else scene_ids[_backup_id(row, "scene_id")]
                 session.add(ProductionConstraints.model_validate({
                     **row, "id": None, "project_id": copy.id, "scene_id": scene_id,
                 }))
-            if isinstance(backup, (ProjectBackupV2, ProjectBackupV3)):
-                _insert_bible_rows(
+            if isinstance(backup, (ProjectBackupV2, ProjectBackupV3, ProjectBackupV4)):
+                entry_ids = _insert_bible_rows(
                     session, copy.id, scene_ids, backup.bible_entries, backup.scene_elements
                 )
+            if isinstance(backup, ProjectBackupV4):
+                session.flush()
+                asset_ids = {}
+                for asset in backup.assets:
+                    data = base64.b64decode(asset.source, validate=True)
+                    asset_ids[asset.id] = _insert_asset(session, copy.id, asset, data, asset_paths)
+                shot_ids = {old_id: shot.id for old_id, shot in shots.items()}
+                for link in backup.asset_links:
+                    _insert_asset_link(session, link, asset_ids, entry_ids, shot_ids)
     except Exception as exc:
+        for path in asset_paths:
+            cleanup_asset_file(path)
         for path in paths:
             try:
                 path.unlink(missing_ok=True)
@@ -510,6 +643,32 @@ def _check_ownership(session: Session, project_id: int) -> None:
     if links:
         raise ConflictError(f"Project {project_id}: conflicting (link, scene, entry) IDs {links}")
 
+    target_project = case(
+        (AssetLink.target_kind == "bible_entry", FilmBibleEntry.project_id),
+        (AssetLink.target_kind.in_(("shot", "storyboard")), Scene.project_id),
+    )
+    assets = session.exec(
+        select(AssetLink.id)
+        .outerjoin(ProjectAsset, ProjectAsset.id == AssetLink.asset_id)
+        .outerjoin(
+            FilmBibleEntry,
+            (AssetLink.target_kind == "bible_entry") & (FilmBibleEntry.id == AssetLink.target_id),
+        )
+        .outerjoin(
+            Shot, AssetLink.target_kind.in_(("shot", "storyboard")) & (Shot.id == AssetLink.target_id)
+        )
+        .outerjoin(Scene, Scene.id == Shot.scene_id)
+        .where(
+            or_(ProjectAsset.project_id == project_id, target_project == project_id),
+            or_(
+                ProjectAsset.project_id.is_distinct_from(project_id),
+                target_project.is_distinct_from(project_id),
+            ),
+        )
+    ).all()
+    if assets:
+        raise ConflictError(f"Project {project_id}: conflicting asset link IDs {assets}")
+
 
 def _sources(session: Session, project_id: int) -> set[Path]:
     """Compare normalized paths without loading screenplay contents or following uploads."""
@@ -546,9 +705,19 @@ def delete_project(project_id: int, session: Session) -> bool:
             raise NotFoundError(f"Project {project_id} not found")
         _check_ownership(session, project_id)
         sources = _sources(session, project_id)
+        assets = _project_assets(session, project_id)
+        managed_paths = []
+        for asset in assets:
+            try:
+                managed_paths.append(asset_path(asset.storage_name))
+            except ConflictError:
+                logger.warning("Skipped cleanup for an unsafe project asset path.")
 
         scene_ids = select(Scene.id).where(Scene.project_id == project_id)
+        asset_ids = select(ProjectAsset.id).where(ProjectAsset.project_id == project_id)
         for model, condition in (
+            (AssetLink, AssetLink.asset_id.in_(asset_ids)),
+            (ProjectAsset, ProjectAsset.project_id == project_id),
             (SceneElement, SceneElement.scene_id.in_(scene_ids)),
             (FilmBibleEntry, FilmBibleEntry.project_id == project_id),
             (ProductionConstraints, ProductionConstraints.project_id == project_id),
@@ -570,4 +739,6 @@ def delete_project(project_id: int, session: Session) -> bool:
             path.unlink(missing_ok=True)
         except OSError:
             pass  # Database deletion succeeded. File cleanup is best effort.
+    for path in managed_paths:
+        cleanup_asset_file(path)
     return True

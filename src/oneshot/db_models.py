@@ -20,6 +20,34 @@ class Project(SQLModel, table=True):
     archived_at: datetime | None = None
 
 
+class ProjectAsset(SQLModel, table=True):
+    __tablename__ = "project_assets"
+    __table_args__ = ({"sqlite_autoincrement": True},)
+
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="projects.id", index=True)
+    name: str
+    filename: str
+    media_type: str
+    byte_size: int
+    storage_name: str = Field(unique=True)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class AssetLink(SQLModel, table=True):
+    __tablename__ = "asset_links"
+    __table_args__ = (
+        Index("uq_asset_links_asset_target", "asset_id", "target_kind", "target_id", unique=True),
+        Index("ix_asset_links_target", "target_kind", "target_id"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    asset_id: int = Field(foreign_key="project_assets.id")
+    target_kind: str
+    target_id: int
+
+
 class Screenplay(SQLModel, table=True):
     __tablename__ = "screenplays"
 

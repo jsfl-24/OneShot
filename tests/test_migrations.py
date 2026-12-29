@@ -16,6 +16,7 @@ from oneshot import (
 from oneshot.config import settings
 from tests.verify_migration_schema import (
     APPROVALS,
+    ASSETS,
     BIBLE,
     CURRENT,
     IMP01,
@@ -159,7 +160,7 @@ def test_approval_upgrade_preserves_saved_drafts_and_guards_downgrade(populated)
             VALUES (1, 1, 1, 'Pocket', 'manual', 'draft', 3, '2026-01-01', '2026-01-02');
         """)
         before = conn.execute("SELECT * FROM scene_elements").fetchone()
-    command.upgrade(config, "head")
+    command.upgrade(config, APPROVALS)
     verify(path, APPROVALS)
     with closing(sqlite3.connect(path)) as conn:
         assert conn.execute("SELECT * FROM scene_elements").fetchone() == (*before, None)
@@ -174,6 +175,33 @@ def test_approval_upgrade_preserves_saved_drafts_and_guards_downgrade(populated)
     with pytest.raises(RuntimeError, match="Restore a B2 backup"):
         command.downgrade(config, BIBLE)
     verify(path, APPROVALS)
+
+
+def test_asset_upgrade_preserves_rows_and_protects_saved_assets_on_downgrade(populated):
+    path, config, original = populated
+    command.upgrade(config, APPROVALS)
+    verify(path, APPROVALS)
+    with closing(sqlite3.connect(path)) as conn:
+        before = {
+            table: conn.execute(f"SELECT * FROM {table} ORDER BY id").fetchall()
+            for table in original
+        }
+    command.upgrade(config, "head")
+    verify(path, ASSETS)
+    with closing(sqlite3.connect(path)) as conn:
+        for table, rows in before.items():
+            assert conn.execute(f"SELECT * FROM {table} ORDER BY id").fetchall() == rows
+        assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        conn.execute("""
+            INSERT INTO project_assets
+                (project_id, name, filename, media_type, byte_size, storage_name, created_at)
+            VALUES (1, 'Reference', 'reference.txt', 'text/plain', 1, 'asset.txt', '2026-01-01')
+        """)
+        conn.commit()
+    with pytest.raises(RuntimeError, match="Restore a pre-asset backup"):
+        command.downgrade(config, APPROVALS)
+    verify(path, ASSETS)
 
 
 def test_confirmation_preserves_legacy_settings_without_consent(populated):
@@ -270,8 +298,8 @@ def test_fresh_install_matches_migrated_schema(target, monkeypatch):
         db.init_db()
     finally:
         engine.dispose()
-    verify(path, APPROVALS)
-    command.stamp(config, APPROVALS)
+    verify(path, ASSETS)
+    command.stamp(config, ASSETS)
     command.check(config)
 
 

@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Read-only approved context preview implemented**
+> Current phase: **Project asset library and portable backups implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,28 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Project asset manager
+
+- The project header opens the local asset library. Import, search,
+  preview and rename media, then link a file to Film Bible entries,
+  shots or storyboard frames. Relinking a missing copy preserves its
+  ID and uses. Linked assets and targets require unlinking before
+  individual deletion.
+- Project duplication and backup v4 restore copy the files and remap
+  all three link types to the new project. Version 1–3 backups remain
+  readable. The current upload limit is 16 MiB per asset and the
+  existing backup limit is 64 MiB total.
+- Verified migration `c3ed0eea9a1b` → `8418ab2792b2` on a populated
+  disposable database. Existing rows, schema verification, SQLite
+  integrity and foreign-key checks passed.
+- Disposable fixtures covered imports, links, relinking, independent
+  copies and restore rollback. Passed 387 backend tests, 64 Vue tests,
+  Vue type checking, the production build and Ruff. Pytest reported two
+  dependency deprecation warnings. Chromium checked local preview, shot
+  usage and removal protection at 390 px with synthetic HTTP fixtures.
+  The fixture server stopped.
+- Templates and named restore points follow the asset library.
 
 ## Approved context preview and handoff
 

@@ -355,6 +355,55 @@ class BreakdownCarryPreview(BaseModel):
     scenes: list[CarryScenePreview]
 
 
+# --- Project assets ---
+
+AssetTargetKind = Literal["bible_entry", "shot", "storyboard"]
+AssetMediaType = Literal[
+    "image/png", "image/jpeg", "image/webp", "image/gif",
+    "audio/mpeg", "audio/wav", "audio/ogg", "audio/flac",
+    "application/pdf", "text/plain",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+]
+AssetName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+
+
+class AssetRename(BaseModel, extra="forbid"):
+    name: AssetName
+
+
+class AssetLinkCreate(BaseModel, extra="forbid"):
+    target_kind: AssetTargetKind
+    target_id: PositiveInteger
+
+
+class AssetLinkRead(AssetLinkCreate):
+    id: PositiveInteger
+    label: str
+
+
+class AssetMetadata(BaseModel):
+    id: PositiveInteger
+    name: AssetName
+    filename: AssetName
+    media_type: AssetMediaType
+    byte_size: Annotated[int, Field(strict=True, ge=1, le=16 * 1024 * 1024)]
+
+
+class AssetRead(AssetMetadata):
+    project_id: PositiveInteger
+    missing: bool
+    links: list[AssetLinkRead]
+
+
+class AssetBackup(AssetMetadata, extra="forbid"):
+    created_at: BibleTimestamp
+    source: str
+
+
+class AssetLinkBackup(AssetLinkCreate):
+    asset_id: PositiveInteger
+
+
 class _ProjectBackupFields(BaseModel):
     project: ProjectCreate
     screenplays: list[dict]
@@ -367,6 +416,15 @@ class _ProjectBackupFields(BaseModel):
     def require_integer_backup_version(cls, value: object) -> object:
         if isinstance(value, dict) and "version" in value and type(value["version"]) is not int:
             raise ValueError("Backup version must be an integer.")
+        return value
+
+    @model_validator(mode="before")
+    @classmethod
+    def require_asset_backup_version(cls, value: object) -> object:
+        if isinstance(value, dict) and value.get("version") != 4 and (
+            "assets" in value or "asset_links" in value
+        ):
+            raise ValueError("Project assets require backup version 4.")
         return value
 
 
@@ -393,8 +451,17 @@ class ProjectBackupV3(_ProjectBackupFields):
     scene_elements: list[SceneElementBackupV3]
 
 
+class ProjectBackupV4(_ProjectBackupFields):
+    version: Literal[4]
+    bible_entries: list[FilmBibleEntryBackupV3]
+    scene_elements: list[SceneElementBackupV3]
+    assets: list[AssetBackup]
+    asset_links: list[AssetLinkBackup]
+
+
 ProjectBackupDocument = Annotated[
-    ProjectBackup | ProjectBackupV2 | ProjectBackupV3, Field(discriminator="version")
+    ProjectBackup | ProjectBackupV2 | ProjectBackupV3 | ProjectBackupV4,
+    Field(discriminator="version"),
 ]
 
 
