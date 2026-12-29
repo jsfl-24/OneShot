@@ -191,7 +191,10 @@ def _asset(session: Session, project_id: int, asset_id: int) -> ProjectAsset:
 
 def _target_label(
     session: Session, project_id: int, kind: str, target_id: int, *, new: bool = False,
+    draft_only: bool = False,
 ) -> str:
+    if draft_only and kind != "shot":
+        raise ConflictError("Only draft shot references can be changed in Shot Planning.")
     if kind == "bible_entry":
         entry = session.get(FilmBibleEntry, target_id)
         if entry is not None and entry.project_id == project_id:
@@ -208,6 +211,8 @@ def _target_label(
         ).first()
         if row is not None:
             shot, scene_number = row
+            if draft_only and shot.status == "approved":
+                raise ConflictError("Approved shot references are read-only in Shot Planning.")
             if new and kind == "storyboard" and shot.status != "approved":
                 raise ConflictError("Approve the shot before linking a storyboard reference.")
             return f"Scene {scene_number} · Shot {shot.shot_number}"
@@ -344,7 +349,7 @@ def relink_asset(
 
 
 def link_asset(
-    session: Session, project_id: int, asset_id: int, payload: AssetLinkCreate,
+    session: Session, project_id: int, asset_id: int, payload: AssetLinkCreate, *, draft_only: bool = False,
 ) -> AssetRead:
     with session.begin():
         session.connection().exec_driver_sql("BEGIN IMMEDIATE")
@@ -354,13 +359,18 @@ def link_asset(
             AssetLink.asset_id == asset_id, AssetLink.target_kind == payload.target_kind,
             AssetLink.target_id == payload.target_id,
         )).first()
+        if existing is None or draft_only:
+            _target_label(
+                session, project_id, payload.target_kind, payload.target_id, new=True, draft_only=draft_only,
+            )
         if existing is None:
-            _target_label(session, project_id, payload.target_kind, payload.target_id, new=True)
             session.add(AssetLink(asset_id=asset_id, **payload.model_dump()))
         return _detail(session, asset)
 
 
-def unlink_asset(session: Session, project_id: int, asset_id: int, link_id: int) -> None:
+def unlink_asset(
+    session: Session, project_id: int, asset_id: int, link_id: int, *, draft_only: bool = False,
+) -> None:
     with session.begin():
         session.connection().exec_driver_sql("BEGIN IMMEDIATE")
         _project(session, project_id)
@@ -368,6 +378,8 @@ def unlink_asset(session: Session, project_id: int, asset_id: int, link_id: int)
         link = session.get(AssetLink, link_id)
         if link is None or link.asset_id != asset_id:
             raise NotFoundError("Link not found on this asset.")
+        if draft_only:
+            _target_label(session, project_id, link.target_kind, link.target_id, draft_only=True)
         session.delete(link)
 
 

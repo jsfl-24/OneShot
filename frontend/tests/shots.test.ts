@@ -69,6 +69,69 @@ test.each(['main', 'alternate'] as const)('saves, edits and clears lighting note
   }
 })
 
+test('links, previews, and unlinks shot references from the local project library', async () => {
+  const approved = { ...shot, id: 2, ref: 'Locked', status: 'approved' }
+  const base = '/api/projects/5/assets'
+  const asset = {
+    id: 7, project_id: 5, name: 'Kitchen lamp', filename: 'lamp.png',
+    media_type: 'image/png', byte_size: 24, missing: false,
+    links: [{ id: 8, target_kind: 'shot', target_id: 2, label: 'Locked' }],
+  }
+  const request = vi.fn(async (url: string, options?: RequestInit) => {
+    if (url === '/api/scenes/2/shots') return Response.json([shot, approved])
+    if (url === base) return Response.json([asset])
+    if (url === `${base}/7/links?draft_only=true` && options?.method === 'POST') {
+      expect(JSON.parse(String(options.body))).toEqual({ target_kind: 'shot', target_id: 1 })
+      return Response.json({ ...asset, links: [...asset.links, { id: 9, target_kind: 'shot', target_id: 1 }] })
+    }
+    if (url === `${base}/7/links/9?draft_only=true` && options?.method === 'DELETE') {
+      return new Response(null, { status: 204 })
+    }
+    throw new Error(`Unexpected request ${url}`)
+  })
+  vi.stubGlobal('fetch', request)
+  const prototype = HTMLDialogElement.prototype
+  const original = Object.getOwnPropertyDescriptors(prototype)
+  Object.defineProperties(prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true } },
+    close: { configurable: true, value(this: HTMLDialogElement) {
+      this.open = false
+      this.dispatchEvent(new Event('close'))
+    } },
+  })
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, projectId: 5, constraintsReady: true } })
+  try {
+    await flushPromises()
+    await wrapper.findAll('button').find((item) => item.text() === 'Show table')!.trigger('click')
+    await wrapper.get(`[aria-label="References for ${shot.ref}"]`).trigger('click')
+    await flushPromises()
+    await wrapper.get('.shot-references input[type="search"]').setValue('lamp.png')
+    await wrapper.get('.shot-references select').setValue('7')
+    await wrapper.get('.shot-references form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('.shot-references img').attributes('src')).toBe(`${base}/7/content`)
+    await wrapper.get('[aria-label="Unlink Kitchen lamp"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.shot-references').text()).toContain('No references linked')
+    expect(wrapper.get('.shot-references select').text()).toContain('Kitchen lamp')
+    await wrapper.get('.shot-references header button').trigger('click')
+    await wrapper.get('[aria-label="References for Locked"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('.shot-references li button').trigger('click')
+    expect(wrapper.get('.shot-references img').attributes('src')).toBe(`${base}/7/content`)
+    expect(wrapper.find('.shot-references form, [aria-label="Unlink Kitchen lamp"]').exists()).toBe(false)
+    expect(request.mock.calls.filter(([, options]) => options?.method).map(([url]) => url)).toEqual([
+      `${base}/7/links?draft_only=true`, `${base}/7/links/9?draft_only=true`,
+    ])
+  } finally {
+    wrapper.unmount()
+    for (const method of ['showModal', 'close']) {
+      if (original[method]) Object.defineProperty(prototype, method, original[method])
+      else Reflect.deleteProperty(prototype, method)
+    }
+  }
+})
+
 test.each(['main', 'alternate'] as const)('applies camera presets through the %s plan', async (plan) => {
   const approved = { ...shot, id: 2, ref: 'Locked', status: 'approved' }
   const draft = { ...shot, id: plan === 'main' ? 1 : -1 }

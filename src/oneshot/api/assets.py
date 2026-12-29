@@ -78,17 +78,19 @@ def relink_asset(
 @router.post("/{asset_id}/links", response_model=AssetRead, status_code=201)
 def link_asset(
     project_id: Identifier, asset_id: Identifier, payload: AssetLinkCreate, session: DbSession,
+    draft_only: bool = False,
 ):
     with _translate_errors():
-        return assets.link_asset(session, project_id, asset_id, payload)
+        return assets.link_asset(session, project_id, asset_id, payload, draft_only=draft_only)
 
 
 @router.delete("/{asset_id}/links/{link_id}", status_code=204, response_class=Response)
 def unlink_asset(
     project_id: Identifier, asset_id: Identifier, link_id: Identifier, session: DbSession,
+    draft_only: bool = False,
 ):
     with _translate_errors():
-        assets.unlink_asset(session, project_id, asset_id, link_id)
+        assets.unlink_asset(session, project_id, asset_id, link_id, draft_only=draft_only)
 
 
 @router.delete("/{asset_id}", status_code=204, response_class=Response)

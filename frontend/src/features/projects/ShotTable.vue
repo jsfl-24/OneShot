@@ -128,6 +128,7 @@ function drop(shot: Shot) {
         <th scope="col">Select</th><th scope="col">Shot</th>
         <th v-for="field in fields" :key="field.key" scope="col">{{ field.label }}</th>
         <th scope="col">Lighting notes</th>
+        <th v-if="$slots.references" scope="col">References</th>
         <th scope="col">Draft order</th>
       </tr></thead>
       <tbody>
@@ -152,6 +153,7 @@ function drop(shot: Shot) {
             <textarea v-else :value="shot.lighting_notes ?? ''" :disabled="locked" rows="2"
               :aria-label="'Lighting notes for ' + shot.ref" @change="saveLightingNote(shot, $event)" />
           </td>
+          <td v-if="$slots.references"><slot name="references" :shot="shot" /></td>
           <td class="order-controls">
             <template v-if="shot.status !== 'approved'">
               <span class="drag-handle" :draggable="!locked && drafts.length > 1"

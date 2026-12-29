@@ -116,6 +116,13 @@ use the approved shots from that plan. Alternates are stored in the
 local SQLite database. Portable project backups and project duplicates
 currently contain the main plan only.
 
+### Shot references
+
+Open **References** from a shot card or table row. For a main-plan
+draft, search the project's local assets and link an existing file.
+Choose a linked file to preview or open it. Unlinking removes only
+that shot's reference. Approved-shot references are read-only here.
+
 ### Continuity and change review
 
 Open **What this scene will use** in Breakdown. Compare an explicitly

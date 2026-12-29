@@ -2,10 +2,11 @@
 import { computed, inject, onDeactivated, onScopeDispose, shallowRef, useTemplateRef } from 'vue'
 import { draftAutosaveKey } from '../../app/draftAutosave'
 import {
-  assetContentUrl, assetTargetKinds, importAsset, linkAsset, listAssets, relinkAsset, removeAsset,
+  assetTargetKinds, importAsset, linkAsset, listAssets, relinkAsset, removeAsset,
   renameAsset, unlinkAsset, type Asset, type AssetTargetKind,
 } from '../../services/assets'
 import AssetLinkPicker from './AssetLinkPicker.vue'
+import AssetPreview from './AssetPreview.vue'
 
 const props = defineProps<{ projectId: number; screenplayId?: number; sceneId?: number }>()
 const dialog = useTemplateRef('dialog')
@@ -23,7 +24,6 @@ const status = shallowRef('')
 const busy = shallowRef(false)
 const mode = shallowRef<'link' | 'rename' | 'remove'>()
 const name = shallowRef('')
-const contentError = shallowRef(false)
 let reader: AbortController | undefined
 let opener: HTMLElement | undefined
 
@@ -34,8 +34,6 @@ const visibleAssets = computed(() => {
     && [asset.name, asset.filename].some((value) => value.toLowerCase().includes(query)))
     .sort((left, right) => left.name.localeCompare(right.name) || left.id - right.id)
 })
-const content = computed(() => selected.value && !selected.value.missing
-  ? assetContentUrl(props.projectId, selected.value.id) : undefined)
 const unregister = inject(draftAutosaveKey, undefined)?.register({
   dirty: () => false, save: () => true, discard: () => {}, busy: () => busy.value,
 })
@@ -56,7 +54,6 @@ function kind(asset: Asset) {
 function select(id: number | undefined) {
   selectedId.value = id
   mode.value = undefined
-  contentError.value = false
   actionError.value = ''
 }
 
@@ -230,17 +227,7 @@ function unlink(asset: Asset, linkId: number) {
             <button type="button" :disabled="busy" @click="relinkInput?.click()">Relink file</button>
             <input ref="relinkInput" type="file" aria-label="Relink local file" hidden @change="upload($event, selected)" />
           </div>
-          <div v-else-if="content" class="asset-media">
-            <p v-if="contentError" role="status">Couldn’t preview this file. Download the local copy to open it.</p>
-            <img v-else-if="kind(selected) === 'Image'" :key="content" :src="content" :alt="selected.name" @error="contentError = true" />
-            <audio v-else-if="kind(selected) === 'Audio'" :key="content" :src="content" :aria-label="selected.name"
-              controls preload="metadata" @error="contentError = true" />
-            <div class="asset-actions">
-              <a v-if="kind(selected) === 'Document' && selected.media_type !== 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'"
-                :href="content" target="_blank" rel="noopener noreferrer">Open local document</a>
-              <a :href="content" :download="selected.filename">Download local copy</a>
-            </div>
-          </div>
+          <AssetPreview v-else :key="selected.id" :asset="selected" />
           <div class="asset-actions">
             <button type="button" class="quiet" :disabled="busy" @click="editName(selected)">Rename</button>
             <button type="button" class="quiet" :disabled="busy || !!selected.links.length" @click="mode = 'remove'">Remove asset</button>
@@ -300,8 +287,6 @@ function unlink(asset: Asset, linkId: number) {
 .asset-detail > header p { margin-block: 4px var(--space-3); }
 .asset-actions { margin-block: var(--space-3); }
 .asset-actions p { flex-basis: 100%; margin-block: 0; }
-.asset-media :is(img, audio) { display: block; max-width: 100%; }
-.asset-media img { max-height: 36vh; object-fit: contain; }
 .asset-name { flex: 1 0 100%; }
 .asset-usage { margin-block-start: var(--space-4); }
 .usage-list li { justify-content: space-between; padding-block: var(--space-2); border-block-start: 1px solid var(--shell-line); }

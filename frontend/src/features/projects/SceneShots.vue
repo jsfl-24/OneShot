@@ -8,6 +8,7 @@ import {
 import { shotCanEstablish } from '../../services/scene-opening'
 import ShotEditor from './ShotEditor.vue'
 import ShotTable from './ShotTable.vue'
+import ShotReferences from './ShotReferences.vue'
 import StoryboardFrames from './StoryboardFrames.vue'
 import SceneRegenerate from './SceneRegenerate.vue'
 import SceneOpeningReview from './SceneOpeningReview.vue'
@@ -17,6 +18,7 @@ const recoveryKey = useRecoveryKey()
 
 const props = withDefaults(defineProps<{
   sceneId: number
+  projectId?: number
   active?: boolean
   editorTarget?: HTMLElement
   sceneCharacters?: string[]
@@ -36,6 +38,22 @@ onUnmounted(() => {
 })
 
 const shots = ref<Shot[]>([])
+const referenceId = ref<number>()
+const referenceShot = computed(() => shots.value.find((shot) => shot.id === referenceId.value))
+let referenceOpener: HTMLElement | undefined
+
+function openReferences(shot: Shot, event: MouseEvent) {
+  if (controlsLocked.value || shot.id <= 0) return
+  referenceOpener = event.currentTarget as HTMLElement
+  referenceId.value = shot.id
+}
+
+async function closeReferences() {
+  referenceId.value = undefined
+  await nextTick()
+  if (props.active && referenceOpener?.isConnected) referenceOpener.focus()
+  referenceOpener = undefined
+}
 const undo = ref<{ before: Shot[]; expected: Shot[] }>()
 const shotFilter = ref<'all' | 'draft' | 'approved'>('all')
 const showTable = ref(false)
@@ -429,6 +447,7 @@ function refreshOpening() {
 
 watch(() => props.active, (active) => {
   if (!active && editorOpen.value && !mutating.value) void closeEditor(false)
+  if (!active && referenceId.value !== undefined) void closeReferences()
 })
 
 function closeActions(event: Event) {
@@ -555,7 +574,12 @@ onMounted(load)
     <p v-if="activePlan && !drafts.length && !loadFailed && !planLoadFailed">No drafts in this alternate plan.</p>
     <ShotTable v-if="(activePlan || showTable) && tableShots.length && !loadFailed && !planLoadFailed" :key="planId ?? 'main'"
       :shots="tableShots" :locked="controlsLocked"
-      @edit="editTable" @move="moveDraft" />
+      @edit="editTable" @move="moveDraft">
+      <template v-if="projectId !== undefined && (!activePlan || storyboardShots.length)" #references="{ shot }">
+        <button v-if="shot.id > 0" type="button" class="shot-action" :disabled="controlsLocked"
+          :aria-label="`References for ${shot.ref}`" @click="openReferences(shot, $event)">References</button>
+      </template>
+    </ShotTable>
     <div v-if="!activePlan && !showTable && shots.length > 1" class="shot-filter">
       <label for="shot-filter">Show</label>
       <select id="shot-filter" v-model="shotFilter" :disabled="busy || editorOpen || deleting !== undefined">
@@ -577,6 +601,8 @@ onMounted(load)
         </ul>
         <p v-if="shot.status !== 'approved' && approvalBlock(shot)" class="shot-note">{{ approvalBlock(shot) }}</p>
         <div class="shot-actions">
+          <button v-if="projectId !== undefined" type="button" class="shot-action" :disabled="controlsLocked"
+            :aria-label="`References for ${shot.ref}`" @click="openReferences(shot, $event)">References</button>
           <button type="button" class="shot-action" :disabled="controlsLocked" :aria-label="`Edit ${shot.ref}`" @click="openEditor(shot, $event)">Edit</button>
           <button v-if="shot.status !== 'approved'" type="button" class="shot-action"
             :disabled="controlsLocked || !!approvalBlock(shot)" :aria-label="`${approvalLabel(shot)} ${shot.ref}`" @click="approve(shot)">
@@ -614,6 +640,8 @@ onMounted(load)
         <button type="button" class="quiet" @click="discardMissingDraft(draft.key)">Discard draft</button>
       </details>
     </div>
+    <ShotReferences v-if="projectId !== undefined && referenceShot && active"
+      :project-id="projectId" :shot="referenceShot" @close="closeReferences" />
     <Teleport v-if="editorOpen && active" :to="editorTarget ?? 'body'" :disabled="!editorTarget">
       <ShotEditor :scene-id="sceneId" :shot="editing" :busy="mutating" :error="editError" @dismiss="closeEditor" @save="saveEdit" />
     </Teleport>

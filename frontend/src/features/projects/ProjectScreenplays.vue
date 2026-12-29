@@ -595,6 +595,7 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
           <SceneShots
             v-for="scene in shotScenes"
             :active="tool === 'shots' && scene.id === sceneId"
+            :project-id="projectId"
             :editor-target="editorTarget"
             v-show="scene.id === sceneId"
             :key="scene.id"

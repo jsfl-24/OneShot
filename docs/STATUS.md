@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Shot Planning lighting notes implemented**
+> Current phase: **Shot Planning references implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,15 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Shot references
+
+- Shot Planning opens local asset references from shot cards and the
+  table. Link and unlink existing assets on main-plan drafts. Preview
+  approved references in read-only mode.
+- Two focused API checks and two Vue checks passed with disposable
+  data. Vue type checking and targeted Ruff also passed. No schema
+  change or test server was needed.
 
 ## Lighting notes
 

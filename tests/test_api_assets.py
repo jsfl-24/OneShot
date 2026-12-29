@@ -35,6 +35,26 @@ def _upload(client, path, name="key.png", data=PNG):
     return client.post(path, files={"file": (name, data, "application/octet-stream")})
 
 
+def _draft_shot(client, project):
+    response = client.post(f"/screenplays/projects/{project}/upload", files={
+        "file": ("scene.txt", b"INT. ROOM - DAY\n\nMaya picks up the key.\n", "text/plain"),
+    })
+    assert response.is_success, response.text
+    script_id = response.json()["id"]
+    scene_id = client.get(f"/screenplays/{script_id}/scenes").json()["scenes"][0]["id"]
+    with contextmanager(client.app.dependency_overrides[get_session])() as session:
+        shot = Shot(
+            scene_id=scene_id, shot_number=1, position=1, status="draft", shot_type="Wide",
+            camera_angle="Eye", lens="35mm", camera_movement="Static", duration=4,
+            action="Pick up key", visual_description="Wide view",
+        )
+        session.add(shot)
+        session.flush()
+        shot_id = shot.id
+        session.commit()
+    return shot_id
+
+
 def test_import_preview_rename_and_reject_disguised_or_oversize_uploads(client, monkeypatch):
     project = _project(client)
     path = f"/projects/{project}/assets"
@@ -88,23 +108,8 @@ def test_asset_links_are_project_scoped_and_protect_asset_removal(client):
     }).status_code == 404
     assert client.get(f"/projects/{outside}/assets/{asset['id']}/content").status_code == 404
 
-    response = client.post(f"/screenplays/projects/{project}/upload", files={
-        "file": ("scene.txt", b"INT. ROOM - DAY\n\nMaya picks up the key.\n", "text/plain"),
-    })
-    assert response.is_success, response.text
-    script_id = response.json()["id"]
-    scene_id = client.get(f"/screenplays/{script_id}/scenes").json()["scenes"][0]["id"]
+    shot_id = _draft_shot(client, project)
     session_scope = contextmanager(client.app.dependency_overrides[get_session])
-    with session_scope() as session:
-        shot = Shot(
-            scene_id=scene_id, shot_number=1, position=1, status="draft", shot_type="Wide",
-            camera_angle="Eye", lens="35mm", camera_movement="Static", duration=4,
-            action="Pick up key", visual_description="Wide view",
-        )
-        session.add(shot)
-        session.flush()
-        shot_id = shot.id
-        session.commit()
 
     def link(kind, target):
         return client.post(f"{item}/links", json={"target_kind": kind, "target_id": target})
@@ -131,6 +136,40 @@ def test_asset_links_are_project_scoped_and_protect_asset_removal(client):
     assert client.delete(item).status_code == 204
     assert client.get(path).json() == []
     assert list((settings.UPLOAD_DIR / "assets").iterdir()) == []
+
+
+def test_shot_planning_links_previews_and_unlinks_draft_references(client):
+    project = _project(client)
+    draft = _draft_shot(client, project)
+    approved = _draft_shot(client, project)
+    path = f"/projects/{project}/assets"
+    asset = _upload(client, path).json()
+    item = f"{path}/{asset['id']}"
+    links = f"{item}/links"
+    params = {"draft_only": True}
+
+    def link(shot_id):
+        return client.post(links, params=params, json={
+            "target_kind": "shot", "target_id": shot_id,
+        })
+
+    before_approval = link(approved).json()["links"][0]
+    with contextmanager(client.app.dependency_overrides[get_session])() as session:
+        session.get(Shot, approved).status = "approved"
+        session.commit()
+
+    response = link(draft)
+    assert response.status_code == 201, response.text
+    uses = response.json()["links"]
+    assert [use["target_id"] for use in uses] == [approved, draft]
+    assert client.get(f"{item}/content").content == PNG
+    assert link(approved).status_code == 409
+    assert client.delete(f"{links}/{before_approval['id']}", params=params).status_code == 409
+    assert client.get(item).json()["links"] == uses
+    assert client.delete(f"{links}/{uses[1]['id']}", params=params).status_code == 204
+    assert client.get(item).json()["links"] == [before_approval]
+    assert client.get(f"{item}/content").content == PNG
+    assert client.delete(f"{links}/{before_approval['id']}").status_code == 204
 
 
 @pytest.mark.parametrize("corrupt", [False, True])

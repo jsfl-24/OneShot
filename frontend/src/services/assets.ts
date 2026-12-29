@@ -64,8 +64,9 @@ export const renameAsset = (project: number, asset: number, name: string) =>
 export const removeAsset = (project: number, asset: number) =>
   request<void>(project, `/${asset}`, { method: 'DELETE' })
 
-export const linkAsset = (project: number, asset: number, targetKind: AssetTargetKind, targetId: number) =>
-  request<Asset>(project, `/${asset}/links`, write('POST', { target_kind: targetKind, target_id: targetId }))
+export const linkAsset = (project: number, asset: number, targetKind: AssetTargetKind, targetId: number, draftOnly = false) =>
+  request<Asset>(project, `/${asset}/links${draftOnly ? '?draft_only=true' : ''}`,
+    write('POST', { target_kind: targetKind, target_id: targetId }))
 
-export const unlinkAsset = (project: number, asset: number, link: number) =>
-  request<void>(project, `/${asset}/links/${link}`, { method: 'DELETE' })
+export const unlinkAsset = (project: number, asset: number, link: number, draftOnly = false) =>
+  request<void>(project, `/${asset}/links/${link}${draftOnly ? '?draft_only=true' : ''}`, { method: 'DELETE' })
