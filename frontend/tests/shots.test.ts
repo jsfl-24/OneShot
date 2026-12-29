@@ -24,6 +24,49 @@ const shot = {
   constraint_warnings: [],
 }
 
+test('edits and bulk edits table drafts and reorders them around an approved row', async () => {
+  const approved = { ...shot, id: 2, status: 'approved', ref: 'Locked' }
+  const other = { ...shot, id: 3, ref: 'Other draft' }
+  const edited = { ...shot, lens: '50mm' }
+  const bulk = [{ ...edited, lens: '85mm' }, approved, { ...other, lens: '85mm' }]
+  const reordered = [bulk[2], approved, bulk[0]]
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json([shot, approved, other]))
+    .mockResolvedValueOnce(Response.json([edited, approved, other]))
+    .mockResolvedValueOnce(Response.json(bulk))
+    .mockResolvedValueOnce(Response.json(reordered))
+    .mockResolvedValueOnce(Response.json(bulk))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
+  try {
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Show table')!.trigger('click')
+    expect(wrapper.findAll('tbody tr')[1].find('input, select, button, [draggable]').exists()).toBe(false)
+    await wrapper.get(`[aria-label="Lens for ${shot.ref}"]`).setValue('50mm')
+    await flushPromises()
+    expect(request.mock.calls[1][0]).toBe('/api/shots/scenes/2/drafts')
+    expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({ shot_ids: [1], changes: { lens: '50mm' } })
+    await wrapper.get(`[aria-label="Select ${shot.ref}"]`).setValue(true)
+    await wrapper.get('[aria-label="Select Other draft"]').setValue(true)
+    await wrapper.get('.bulk-edit input').setValue('85mm')
+    await wrapper.get('.bulk-edit').trigger('submit')
+    await flushPromises()
+    expect(JSON.parse(request.mock.calls[2][1].body)).toEqual({ shot_ids: [1, 3], changes: { lens: '85mm' } })
+    await wrapper.findAll('tbody tr')[2].get('[draggable="true"]').trigger('dragstart', {
+      dataTransfer: { setData: vi.fn() },
+    })
+    await wrapper.findAll('tbody tr')[0].trigger('drop')
+    await flushPromises()
+    expect(JSON.parse(request.mock.calls[3][1].body)).toEqual({ shot_ids: [3, 1] })
+    expect(wrapper.findAll('tbody th').map((row) => row.text())).toEqual(['Other draft draft', 'Locked approved', `${shot.ref} draft`])
+    await wrapper.get('[aria-label="Move Other draft later"]').trigger('click')
+    await flushPromises()
+    expect(JSON.parse(request.mock.calls[4][1].body)).toEqual({ shot_ids: [1, 3] })
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('previews approved storyboard frames in playback order without changing the shot plan', async () => {
   const request = vi.fn().mockResolvedValueOnce(Response.json([
     { ...shot, id: 7, ref: 'Shot 07', status: 'approved', visual_description: 'First frame' },

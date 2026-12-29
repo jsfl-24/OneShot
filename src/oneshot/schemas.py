@@ -767,6 +767,19 @@ class ShotUpdate(BaseModel):
     status: ShotStatus | None = None
 
 
+class ShotDraftEditRequest(BaseModel):
+    shot_ids: list[int] = Field(min_length=1)
+    changes: ShotUpdate
+
+    @field_validator("changes", mode="before")
+    @classmethod
+    def validate_change(cls, value):
+        fields = {"shot_type", "camera_angle", "lens", "camera_movement", "duration", "action", "visual_description"}
+        if not isinstance(value, dict) or len(value) != 1 or value.keys() - fields:
+            raise ValueError("Choose exactly one editable shot table field.")
+        return value
+
+
 # --- Storyboard ---
 
 class StoryboardPromptText(BaseModel, extra="forbid"):

@@ -13,6 +13,7 @@ from oneshot.schemas import (
     ReplacementPreview,
     ReplacementPreviewRequest,
     Shot,
+    ShotDraftEditRequest,
     ShotGenerateRequest,
     ShotListResponse,
     ShotReorderRequest,
@@ -60,6 +61,14 @@ def undo_draft_change(scene_id: int, payload: ShotUndoRequest, session: DbSessio
 def create_manual_shot(scene_id: int, payload: AIShotData, session: DbSession):
     try:
         return shot_service.create_manual_shot(scene_id, payload, session)
+    except (NotFoundError, ConflictError, InvalidDataError) as exc:
+        raise http_error(exc)
+
+
+@router.patch("/scenes/{scene_id}/drafts", response_model=list[Shot])
+def edit_drafts(scene_id: int, payload: ShotDraftEditRequest, session: DbSession):
+    try:
+        return shot_service.edit_drafts(scene_id, payload.shot_ids, payload.changes, session)
     except (NotFoundError, ConflictError, InvalidDataError) as exc:
         raise http_error(exc)
 

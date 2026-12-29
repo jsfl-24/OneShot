@@ -760,39 +760,70 @@ def update_shot(
 
     changes = data.model_dump(exclude_unset=True)
     changes.pop("status", None)  # approval is a separate, validated operation
+    scene = _scene_for_shot(shot, session)
+    saved = effective_constraints(session, scene.project_id, scene.id)
+    try:
+        if _apply_shot_changes(shot, changes, saved):
+            session.commit()
+            session.refresh(shot)
+            return to_schema(shot, scene.scene_number)
+    except (InvalidDataError, ConflictError):
+        session.rollback()
+        raise
+    return to_schema(shot, scene.scene_number, saved)
+
+
+def _apply_shot_changes(shot: Shot, changes: dict, saved: dict) -> bool:
     changes = {key: value for key, value in changes.items() if getattr(shot, key) != value}
     nullable = {"dialogue", "director_notes", "continuity_notes"}
     for key, value in changes.items():
         if value is None and key not in nullable:
             raise InvalidDataError(f"{key} cannot be null")
     if not changes:
-        scene = _scene_for_shot(shot, session)
-        saved = effective_constraints(session, scene.project_id, scene.id)
-        return to_schema(shot, scene.scene_number, saved)
+        return False
 
-    scene = _scene_for_shot(shot, session)
     for key, value in changes.items():
         setattr(shot, key, value)
 
     structural = _structural_errors(shot)
     if structural:
-        session.rollback()
-        raise InvalidDataError(f"Shot {shot_id} is invalid: {'; '.join(structural)}")
+        raise InvalidDataError(f"Shot {shot.id} is invalid: {'; '.join(structural)}")
 
-    conflict = _constraint_errors(shot, scene, session)
+    conflict = _limit_violations(shot, saved)
     if conflict:
-        session.rollback()
         raise ConflictError(
-            f"Shot {shot_id} violates production constraints: {'; '.join(conflict)}"
+            f"Shot {shot.id} violates production constraints: {'; '.join(conflict)}"
         )
 
     shot.manually_edited = True
     shot.status = "draft"
     shot.updated_at = datetime.now(UTC)
-    session.add(shot)
-    session.commit()
-    session.refresh(shot)
-    return to_schema(shot, scene.scene_number)
+    return True
+
+
+def edit_drafts(scene_id: int, shot_ids: list[int], data: ShotUpdate, session: Session) -> list[ShotSchema]:
+    try:
+        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        scene = session.get(Scene, scene_id)
+        if scene is None:
+            raise NotFoundError(f"Scene {scene_id} not found")
+        shots = list_shots(scene_id, session)
+        selected = set(shot_ids)
+        targets = [shot for shot in shots if shot.id in selected]
+        if len(shot_ids) != len(targets):
+            raise InvalidDataError("Select distinct shots from the current scene.")
+        if any(shot.status == "approved" for shot in targets):
+            raise ConflictError("Approved shots cannot be edited in the shot table.")
+        changes = data.model_dump(exclude_unset=True)
+        saved = effective_constraints(session, scene.project_id, scene.id)
+        for shot in targets:
+            _apply_shot_changes(shot, changes, saved)
+        result = [to_schema(shot, scene.scene_number, saved) for shot in shots]
+        session.commit()
+        return result
+    except Exception:
+        session.rollback()
+        raise
 
 
 def _append_manual_draft(draft: Shot, scene: Scene, session: Session) -> ShotSchema:
@@ -982,6 +1013,17 @@ def delete_shot(shot_id: int, session: Session) -> None:
 
 def reorder_shots(shot_id: int, shot_ids: list[int], session: Session) -> list[ShotSchema]:
     """Reorder the draft shots of the scene that ``shot_id`` belongs to."""
+    try:
+        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        result = _reorder_drafts(shot_id, shot_ids, session)
+        session.commit()
+        return result
+    except Exception:
+        session.rollback()
+        raise
+
+
+def _reorder_drafts(shot_id: int, shot_ids: list[int], session: Session) -> list[ShotSchema]:
     anchor = get_shot(shot_id, session)
     if anchor is None:
         raise NotFoundError(f"Shot {shot_id} not found")
@@ -1025,7 +1067,7 @@ def reorder_shots(shot_id: int, shot_ids: list[int], session: Session) -> list[S
         shot.shot_number = next_number + offset
 
     _rebuild_scene_continuity(all_shots, scene, session)
-    session.commit()
+    session.flush()
 
     result = list_shots(anchor.scene_id, session)
     return [to_schema(shot, scene.scene_number, saved) for shot in result]

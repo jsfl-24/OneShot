@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Continuity and change review implemented**
+> Current phase: **Professional Shot Planning draft table implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,15 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Professional Shot Planning draft table
+
+- Shot Planning offers inline draft edits, atomic single-field bulk
+  edits and drag or keyboard reordering. Approved rows keep their
+  values and playback positions.
+- Ten focused backend tests passed on disposable data, plus targeted
+  Ruff. Three focused Vue tests and Vue type checking passed. No test
+  server was started.
 
 ## Continuity and change review
 

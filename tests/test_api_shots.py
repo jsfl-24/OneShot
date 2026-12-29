@@ -242,6 +242,50 @@ def _generate(client, scene, **overrides):
     return response.json()
 
 
+async def test_draft_table_single_and_bulk_edit_preserves_approved_shot(client, monkeypatch):
+    await _mock_shots(monkeypatch)
+    _, upload = _upload(client)
+    scene_id = _first_scene(client, upload)["id"]
+    shots_url = f"/scenes/{scene_id}/shots"
+    edit_url = f"/shots/scenes/{scene_id}/drafts"
+    shots = _generate(client, {"id": scene_id})["shots"]
+    assert client.post(f"/shots/{shots[0]['id']}/approve").status_code == 200
+    before = client.get(shots_url).json()
+
+    single = client.patch(edit_url, json={"shot_ids": [shots[1]["id"]], "changes": {"action": "New action"}})
+    assert single.status_code == 200
+    assert single.json() == [before[0], {**before[1], "action": "New action"}, before[2]]
+    bulk = client.patch(edit_url, json={"shot_ids": [shot["id"] for shot in shots[1:]], "changes": {"duration": 21}})
+    assert bulk.status_code == 200
+    expected = [before[0], {**single.json()[1], "duration": 21}, {**before[2], "duration": 21}]
+    assert bulk.json() == client.get(shots_url).json() == expected
+
+    blocked = client.patch(edit_url, json={"shot_ids": [shots[1]["id"], shots[0]["id"]], "changes": {"duration": 22}})
+    assert blocked.status_code == 409
+    assert client.get(shots_url).json() == expected
+
+
+async def test_draft_table_bulk_edit_rolls_back_when_later_shot_fails_validation(client, monkeypatch):
+    await _mock_shots(monkeypatch)
+    _, upload = _upload(client)
+    scene = _first_scene(client, upload)
+    shots = _generate(client, scene)["shots"]
+    with contextmanager(client.app.dependency_overrides[get_session])() as session:
+        legacy = session.get(Shot, shots[2]["id"])
+        legacy.action = ""
+        session.commit()
+
+    shots_url = f"/scenes/{scene['id']}/shots"
+    before = client.get(shots_url).json()
+    response = client.patch(
+        f"/shots/scenes/{scene['id']}/drafts",
+        json={"shot_ids": [shot["id"] for shot in shots[1:]], "changes": {"duration": 21}},
+    )
+    assert response.status_code == 400
+    assert "action must not be empty" in response.json()["detail"]
+    assert client.get(shots_url).json() == before
+
+
 async def test_patch_shot_updates_editable_fields(client, monkeypatch):
     await _mock_shots(monkeypatch)
     _, upload = _upload(client)

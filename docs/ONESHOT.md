@@ -82,6 +82,15 @@ The Vue workspace calls FastAPI over local HTTP and consumes server-sent events
 (SSE). Tauri will manage the desktop lifecycle. The former HTML test harness
 was retired after the director verified the Vue workflow.
 
+### Shot table
+
+In Shot Planning, choose **Show table** to see the scene in playback
+order. Edit a draft cell and leave it or press Enter to save. To change
+one field across drafts, select their rows, choose a field and value,
+then apply. Drag a draft handle onto another draft or use the arrow
+buttons to change playback order. Approved rows are read-only in the
+table and keep their playback positions.
+
 ### Continuity and change review
 
 Open **What this scene will use** in Breakdown. Compare an explicitly

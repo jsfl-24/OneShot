@@ -2,9 +2,9 @@
 
 ## Next session
 
-**Continuity and change review starts in Breakdown.** Review the workflow
-with the director before adding automatic tracking or selective refresh.
-[Continuity and change review](ONESHOT.md#continuity-and-change-review)
+**The shot table is available in Shot Planning.** Review the
+[draft editing workflow](ONESHOT.md#shot-table) before choosing the next
+Professional Shot Planning feature.
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.
@@ -58,9 +58,10 @@ and acceptance checks.
    approved shots available in Storyboard. Keep approvals and manual edits intact.
    Historical generation inputs, selective refresh, and the expanded
    Screenplay editor are follow-up work.
-4. **Professional shot planning.** Provide spreadsheet and card views,
-   multi-select and bulk edits, draft drag ordering, alternate plans, camera
-   and lens presets, lighting notes, references, annotations and favourites.
+4. **Professional shot planning.** The editable shot table, bulk draft
+   edits and draft drag ordering are implemented. Follow with alternate
+   plans, camera and lens presets, lighting notes, references, annotations
+   and favourites.
    Total shot and scene durations. Review coverage gaps, uncovered dialogue,
    missing openers, repetition, dependencies and unavailable equipment.
    Verify switching alternatives preserves approved references and undo.

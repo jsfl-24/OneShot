@@ -24,6 +24,13 @@ export interface Shot extends ShotFields {
   constraint_warnings: string[]
 }
 
+export type ShotTableField = 'shot_type' | 'camera_angle' | 'lens' | 'camera_movement' | 'duration' | 'action' | 'visual_description'
+
+export function updateDrafts(sceneId: number, shotIds: number[], field: ShotTableField, value: string | number, signal: AbortSignal) {
+  return json<Shot[]>(`/shots/scenes/${sceneId}/drafts`,
+    mutation('PATCH', { shot_ids: shotIds, changes: { [field]: value } }, signal))
+}
+
 export interface ShotList {
   shots: Shot[]
   warnings: string[]

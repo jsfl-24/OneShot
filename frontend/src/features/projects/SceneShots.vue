@@ -2,11 +2,12 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   approveShot, createShot, deleteDraft, duplicateShot, generateShots, listShots, reorderDrafts, splitDraft, updateShot,
-  undoShotChange,
-  type Shot, type ShotFields, type ShotList,
+  undoShotChange, updateDrafts,
+  type Shot, type ShotFields, type ShotList, type ShotTableField,
 } from '../../services/shots'
 import { shotCanEstablish } from '../../services/scene-opening'
 import ShotEditor from './ShotEditor.vue'
+import ShotTable from './ShotTable.vue'
 import StoryboardFrames from './StoryboardFrames.vue'
 import SceneRegenerate from './SceneRegenerate.vue'
 import SceneOpeningReview from './SceneOpeningReview.vue'
@@ -37,6 +38,7 @@ onUnmounted(() => {
 const shots = ref<Shot[]>([])
 const undo = ref<{ before: Shot[]; expected: Shot[] }>()
 const shotFilter = ref<'all' | 'draft' | 'approved'>('all')
+const showTable = ref(false)
 const warnings = ref<string[]>([])
 const loading = ref(true)
 const loadFailed = ref(false)
@@ -291,19 +293,34 @@ function canMove(shot: Shot, delta: number) {
 }
 
 function move(shot: Shot, delta: number) {
-  if (controlsLocked.value || !canMove(shot, delta)) return
+  if (!canMove(shot, delta)) return
+  return moveDraft(shot.id, drafts.value[drafts.value.findIndex((draft) => draft.id === shot.id) + delta].id)
+}
+
+function moveDraft(id: number, targetId: number) {
+  if (controlsLocked.value || id === targetId) return
   const ids = drafts.value.map((draft) => draft.id)
-  const from = ids.indexOf(shot.id)
-  const to = from + delta
-  ids[from] = ids[to]
-  ids[to] = shot.id
+  const from = ids.indexOf(id)
+  const to = ids.indexOf(targetId)
+  if (from < 0 || to < 0) return
+  ids.splice(from, 1)
+  ids.splice(to, 0, id)
   return act(async () => {
-    const ordered = await reorderDrafts(shot.id, ids, lifetime.signal)
+    const ordered = await reorderDrafts(id, ids, lifetime.signal)
     if (lifetime.signal.aborted) return
     shots.value = ordered
     warnings.value = []
     shotChange.value++
   }, 'Draft shot order saved.')
+}
+
+function editTable(ids: number[], field: ShotTableField, value: string | number) {
+  if (controlsLocked.value) return
+  return act(async () => {
+    shots.value = await updateDrafts(props.sceneId, ids, field, value, lifetime.signal)
+    warnings.value = []
+    shotChange.value++
+  }, ids.length === 1 ? 'Draft shot saved.' : `${ids.length} draft shots saved.`)
 }
 
 async function confirmDelete(shot: Shot) {
@@ -413,7 +430,11 @@ onMounted(load)
       <p>Generation warnings</p>
       <ul><li v-for="(warning, index) in warnings" :key="index">{{ warning }}</li></ul>
     </div>
-    <div v-if="shots.length > 1" class="shot-filter">
+    <button v-if="shots.length && !loadFailed" type="button" class="shot-action" :disabled="controlsLocked"
+      @click="showTable = !showTable">{{ showTable ? 'Show cards' : 'Show table' }}</button>
+    <ShotTable v-if="showTable && shots.length && !loadFailed" :shots="shots" :locked="controlsLocked"
+      @edit="editTable" @move="moveDraft" />
+    <div v-if="!showTable && shots.length > 1" class="shot-filter">
       <label for="shot-filter">Show</label>
       <select id="shot-filter" v-model="shotFilter" :disabled="busy || editorOpen || deleting !== undefined">
         <option value="all">All shots</option>
@@ -422,8 +443,8 @@ onMounted(load)
       </select>
       <span>{{ visibleShots.length }} of {{ shots.length }}</span>
     </div>
-    <p v-if="shots.length && !visibleShots.length" role="status">No {{ shotFilter }} shots in this scene.</p>
-    <ul v-if="visibleShots.length" class="shot-list">
+    <p v-if="!showTable && shots.length && !visibleShots.length" role="status">No {{ shotFilter }} shots in this scene.</p>
+    <ul v-if="!showTable && visibleShots.length" class="shot-list">
       <li v-for="shot in visibleShots" :key="shot.id">
         <h4>{{ shot.ref }} <span>{{ shot.status }}</span></h4>
         <p>{{ shot.shot_type }} · {{ shot.camera_angle }} · {{ shot.lens }} · {{ shot.camera_movement }} · {{ shot.duration }} s</p>
