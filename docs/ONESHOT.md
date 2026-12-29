@@ -82,6 +82,21 @@ The Vue workspace calls FastAPI over local HTTP and consumes server-sent events
 (SSE). Tauri will manage the desktop lifecycle. The former HTML test harness
 was retired after the director verified the Vue workflow.
 
+### Continuity and change review
+
+Open **What this scene will use** in Breakdown. Compare an explicitly
+chosen scene in the current screenplay or another revision of the
+project. Review changed source text and differences in confirmed props,
+wardrobe, characters and locations. A missing fact stays unknown.
+Stale confirmations, location conflicts, changed quantities or notes on
+shared approved facts, and changed source across revisions flag existing
+work for review.
+Use Shot Planning or Storyboard to make any changes after review.
+
+The list identifies saved shots and approved storyboard shots in the
+scenes under review. It uses current comparisons and approval state.
+Historic generation inputs and selective refresh are future work.
+
 ### Private inference and retrieval
 
 - [AI adapters](../src/oneshot/ai/) use local LiteRT services for Gemma 4 E2B

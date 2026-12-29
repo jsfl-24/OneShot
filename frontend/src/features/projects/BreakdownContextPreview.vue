@@ -1,21 +1,63 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
 import {
-  bibleCategories, getApprovedContext, type ApprovedSceneContext, type ContextFact,
+  bibleCategories, getChangeReview, type ApprovedSceneContext, type ContextFact,
   type ExcludedContextFact,
 } from '../../services/bible'
-import type { Scene } from '../../services/screenplays'
+import { listScenes, type Scene } from '../../services/screenplays'
 
-const props = defineProps<{ projectId: number; sceneId: number; scenes: Scene[]; revision: number }>()
-const emit = defineEmits<{ openBible: [entryId: number] }>()
+const props = defineProps<{
+  projectId: number; sceneId: number; screenplayId: number | undefined; scenes: Scene[]; revision: number
+  scripts: { id: number; label: string }[]
+}>()
+const emit = defineEmits<{
+  openBible: [entryId: number]
+  openWorkspace: [tool: 'shots' | 'storyboard', screenplayId: number, sceneId: number]
+}>()
 const expanded = shallowRef(false)
+const compareScreenplayId = shallowRef<number | null>(null)
 const compareSceneId = shallowRef<number | null>(null)
+const otherScenes = shallowRef<Scene[]>([])
+const sceneOptionsLoading = shallowRef(false)
+const sceneOptionsError = shallowRef(false)
 const refresh = shallowRef(0)
-const result = shallowRef<Awaited<ReturnType<typeof getApprovedContext>>>()
+const result = shallowRef<Awaited<ReturnType<typeof getChangeReview>>>()
 const loading = shallowRef(false)
 const error = shallowRef('')
-const options = computed(() => props.scenes.filter((scene) => scene.id !== props.sceneId))
-const selectedComparison = computed(() => options.value.find((scene) => scene.id === compareSceneId.value)?.id ?? null)
+const options = computed(() => compareScreenplayId.value === null
+  ? props.scenes.filter((scene) => scene.id !== props.sceneId) : otherScenes.value)
+const selectedComparison = computed(() => options.value.find((scene) => scene.id === compareSceneId.value))
+const selectedComparisonId = computed(() => selectedComparison.value?.id ?? null)
+const currentSource = computed(() => props.scenes.find((scene) => scene.id === props.sceneId)?.raw_text)
+
+watch([expanded, compareScreenplayId, refresh], async ([open, id], _, onCleanup) => {
+  if (!open || id === null) return
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  sceneOptionsLoading.value = true
+  sceneOptionsError.value = false
+  try {
+    const scenes = await listScenes(id, request.signal)
+    if (!request.signal.aborted) otherScenes.value = scenes
+  } catch {
+    if (!request.signal.aborted) sceneOptionsError.value = true
+  } finally {
+    if (!request.signal.aborted) sceneOptionsLoading.value = false
+  }
+})
+
+function resetComparison() {
+  compareSceneId.value = null
+  otherScenes.value = []
+  sceneOptionsLoading.value = false
+  sceneOptionsError.value = false
+}
+
+function openShotWorkspace(tool: 'shots' | 'storyboard', sceneId: number) {
+  const context = result.value
+  const target = sceneId === props.sceneId ? context?.scene : context?.comparison
+  if (target?.scene_id === sceneId) emit('openWorkspace', tool, target.screenplay_id, sceneId)
+}
 
 const exclusionReasons: Record<ExcludedContextFact['reason'], string> = {
   entry_draft: 'Approve this project entry in the Film Bible.',
@@ -25,6 +67,8 @@ const exclusionReasons: Record<ExcludedContextFact['reason'], string> = {
   scene_override: 'The confirmed use in this scene takes precedence over project guidance.',
   context_limit: 'The included facts reached the preview limit.',
 }
+const comparisonIssues = computed(() => result.value?.comparison?.excluded.filter((fact) =>
+  fact.reason === 'needs_review' || fact.reason === 'location_conflict') ?? [])
 
 function describeUse(fact: ContextFact | undefined) {
   if (!fact) return 'No approved fact in preview'
@@ -70,7 +114,7 @@ const differences = computed(() => {
   return rows
 })
 
-watch([expanded, selectedComparison, refresh, () => props.revision], async ([open, comparison], _, onCleanup) => {
+watch([expanded, selectedComparisonId, refresh, () => props.revision], async ([open, comparison], _, onCleanup) => {
   if (!open) return
   const request = new AbortController()
   onCleanup(() => request.abort())
@@ -78,10 +122,10 @@ watch([expanded, selectedComparison, refresh, () => props.revision], async ([ope
   loading.value = true
   error.value = ''
   try {
-    const preview = await getApprovedContext(props.projectId, props.sceneId, comparison, request.signal)
+    const preview = await getChangeReview(props.projectId, props.sceneId, comparison, request.signal)
     if (!request.signal.aborted) result.value = preview
   } catch {
-    if (!request.signal.aborted) error.value = 'Couldn’t load approved context for this scene.'
+    if (!request.signal.aborted) error.value = 'Couldn’t load approved context and change review for this scene.'
   } finally {
     if (!request.signal.aborted) loading.value = false
   }
@@ -90,9 +134,18 @@ watch([expanded, selectedComparison, refresh, () => props.revision], async ([ope
 
 <template>
   <details class="breakdown-context" @toggle="expanded = ($event.currentTarget as HTMLDetailsElement).open">
-    <summary>What this scene will use</summary>
+    <summary>What this scene will use · Continuity and change review</summary>
     <div class="context-body">
       <div class="context-toolbar">
+        <label v-if="scripts.length > 1" class="comparison-choice">
+          Compare with screenplay
+          <select v-model="compareScreenplayId" @change="resetComparison">
+            <option :value="null">Current screenplay</option>
+            <template v-for="script in scripts" :key="script.id">
+              <option v-if="script.id !== screenplayId" :value="script.id">{{ script.label }}</option>
+            </template>
+          </select>
+        </label>
         <label v-if="options.length" class="comparison-choice">
           Compare with scene
           <select v-model="compareSceneId">
@@ -102,10 +155,13 @@ watch([expanded, selectedComparison, refresh, () => props.revision], async ([ope
             </option>
           </select>
         </label>
-        <button type="button" class="quiet" :disabled="loading" @click="refresh++">
-          {{ error ? 'Retry preview' : 'Refresh preview' }}
+        <button type="button" class="quiet" :disabled="loading || sceneOptionsLoading" @click="refresh++">
+          {{ error || sceneOptionsError ? 'Retry preview' : 'Refresh preview' }}
         </button>
       </div>
+      <p v-if="sceneOptionsLoading" role="status">Loading comparison scenes…</p>
+      <p v-else-if="sceneOptionsError" role="alert">Couldn’t load scenes from this screenplay.</p>
+      <p v-else-if="compareScreenplayId !== null && !options.length">This screenplay has no scenes to compare.</p>
       <p v-if="loading" role="status">Loading approved context…</p>
       <p v-if="error" role="alert">{{ error }}</p>
       <template v-if="result">
@@ -139,14 +195,22 @@ watch([expanded, selectedComparison, refresh, () => props.revision], async ([ope
         </template>
         <template v-if="result.comparison">
           <h4>Scene differences</h4>
+          <p v-if="result.cross_revision">Comparing scenes across screenplay revisions.</p>
+          <details v-if="result.script_changed">
+            <summary>Screenplay source differs</summary>
+            <h5>Current scene</h5>
+            <p class="fact-copy">{{ currentSource || 'No source text for this scene.' }}</p>
+            <h5>Comparison scene</h5>
+            <p class="fact-copy">{{ selectedComparison?.raw_text || 'No source text for this scene.' }}</p>
+          </details>
           <p v-if="result.scene.truncated || result.comparison.truncated">The comparison uses the facts available within each preview limit.</p>
           <p v-if="!differences.length">The included facts match across these previews.</p>
           <table v-else class="scene-differences">
             <thead>
               <tr>
                 <th scope="col">Fact</th>
-                <th scope="col">Scene {{ result.scene.scene_number }}</th>
-                <th scope="col">Scene {{ result.comparison.scene_number }}</th>
+                <th scope="col">Current · Scene {{ result.scene.scene_number }}</th>
+                <th scope="col">Comparison · Scene {{ result.comparison.scene_number }}</th>
               </tr>
             </thead>
             <tbody>
@@ -157,7 +221,32 @@ watch([expanded, selectedComparison, refresh, () => props.revision], async ([ope
               </tr>
             </tbody>
           </table>
+          <template v-if="comparisonIssues.length">
+            <h4>Comparison scene confirmations to review</h4>
+            <ul class="context-list">
+              <li v-for="fact in comparisonIssues" :key="`${fact.entry_id}:${fact.link_id}:${fact.reason}`">
+                <strong>{{ fact.name }}</strong>
+                <p>{{ exclusionReasons[fact.reason] }}</p>
+                <button type="button" class="quiet source-button" :aria-label="`Review ${fact.name} in Film Bible`"
+                  @click="emit('openBible', fact.entry_id)">Open in Film Bible</button>
+              </li>
+            </ul>
+          </template>
         </template>
+        <template v-if="result.affected_shots.length">
+          <h4>Shots to review</h4>
+          <ul class="context-list">
+            <li v-for="shot in result.affected_shots" :key="shot.id">
+              <strong>{{ shot.ref }}</strong> · {{ shot.scene_id === sceneId ? 'Current scene' : 'Comparison scene' }}
+              · {{ shot.status === 'approved' ? 'Approved' : 'Draft' }}
+              <button type="button" class="quiet source-button"
+                @click="openShotWorkspace('shots', shot.scene_id)">Open Shot Planning</button>
+              <button v-if="shot.storyboard" type="button" class="quiet source-button"
+                @click="openShotWorkspace('storyboard', shot.scene_id)">Open Storyboard</button>
+            </li>
+          </ul>
+        </template>
+        <p v-else-if="result.comparison">No saved shots were flagged by this comparison.</p>
       </template>
     </div>
   </details>

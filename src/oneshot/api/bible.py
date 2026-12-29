@@ -11,6 +11,7 @@ from oneshot.api.errors import http_error
 from oneshot.schemas import (
     BibleCategory,
     BibleSuggestions,
+    BreakdownChangeReview,
     BreakdownContext,
     FilmBibleApprove,
     FilmBibleEntryCreate,
@@ -112,6 +113,17 @@ def context_preview(
 ):
     with _translate_errors():
         return bible_context.preview_context(session, project_id, scene_id, compare_scene_id)
+
+
+@router.get("/scenes/{scene_id}/breakdown/change-review", response_model=BreakdownChangeReview)
+def change_review(
+    project_id: Identifier,
+    scene_id: Identifier,
+    session: DbSession,
+    compare_scene_id: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
+):
+    with _translate_errors():
+        return bible_context.preview_change_review(session, project_id, scene_id, compare_scene_id)
 
 
 @router.post("/scenes/{scene_id}/breakdown/suggestions", response_model=BibleSuggestions)

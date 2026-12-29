@@ -246,6 +246,15 @@ async function openScreenplay() {
   if (await requestDraftLeave()) workspace.openTool('screenplay')
 }
 
+async function openReviewWorkspace(target: 'shots' | 'storyboard', screenplayId: number, id: number) {
+  if (!await requestDraftLeave()) return
+  selectedId.value = screenplayId
+  sceneId.value = id
+  sceneQuery.value = ''
+  sceneFilter.value = 'all'
+  workspace.openTool(target)
+}
+
 async function showBreakdown(view: 'scene' | 'bible') {
   if (view === breakdownView.value || !await requestDraftLeave()) return
   bibleEntryId.value = undefined
@@ -542,7 +551,8 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
           <p class="scene-text">{{ selectedScene.raw_text || 'No source text for this scene.' }}</p>
           <BreakdownContextPreview
             v-if="!bibleVisible" :key="`context:${selectedScene.id}`" :project-id="projectId" :scene-id="selectedScene.id"
-            :scenes="orderedScenes" :revision="contextRevision" @open-bible="openBibleEntry"
+            :screenplay-id="selectedId" :scripts="scriptOptions" :scenes="orderedScenes" :revision="contextRevision"
+            @open-bible="openBibleEntry" @open-workspace="openReviewWorkspace"
           />
           <SceneBreakdownLinks
             v-if="!bibleVisible" :key="selectedScene.id" :project-id="projectId" :scene="selectedScene"

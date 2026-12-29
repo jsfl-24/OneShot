@@ -2,9 +2,9 @@
 
 ## Next session
 
-**Project assets are available from the project header.** Review the
-[asset library and backup workflow](ONESHOT.md#project-assets) with the
-director. Templates and named restore points are the next asset follow-up.
+**Continuity and change review starts in Breakdown.** Review the workflow
+with the director before adding automatic tracking or selective refresh.
+[Continuity and change review](ONESHOT.md#continuity-and-change-review)
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.
@@ -53,13 +53,11 @@ and acceptance checks.
    Support previews, missing-file relinking and safe removal. Prove a copied
    project opens independently. The asset library and portable backups are
    implemented. Project templates and named restore points are future work.
-3. **Continuity and change review.** Track which approved facts, script
-   revision, shot and frame each downstream result used. Preview affected
-   work after an edit. Flag conflicting wardrobe, props, character presence
-   and locations for director review. Keep approvals and manual edits safe
-   during selective refresh. Expand Screenplay here with the editor, cards,
-   runtime and interchange listed above, using revision comparison to
-   protect existing plans. Verify unrelated scenes stay current.
+3. **Continuity and change review.** Compare scenes and revisions, surface
+   confirmed fact changes and stale links, and list saved shots and
+   approved shots available in Storyboard. Keep approvals and manual edits intact.
+   Historical generation inputs, selective refresh, and the expanded
+   Screenplay editor are follow-up work.
 4. **Professional shot planning.** Provide spreadsheet and card views,
    multi-select and bulk edits, draft drag ordering, alternate plans, camera
    and lens presets, lighting notes, references, annotations and favourites.

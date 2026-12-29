@@ -243,6 +243,20 @@ class BreakdownContext(BaseModel):
     comparison: BreakdownSceneContext | None
 
 
+class BreakdownAffectedShot(BaseModel):
+    id: PositiveInteger
+    scene_id: PositiveInteger
+    ref: str
+    status: ShotStatus
+    storyboard: bool
+
+
+class BreakdownChangeReview(BreakdownContext):
+    script_changed: bool
+    cross_revision: bool
+    affected_shots: list[BreakdownAffectedShot]
+
+
 class SceneElementUpdate(BaseModel, extra="forbid"):
     expected_version: PositiveInteger
     quantity: PositiveInteger | None = None

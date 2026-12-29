@@ -99,9 +99,12 @@ export interface ApprovedSceneContext {
   truncated: boolean
 }
 
-interface ApprovedContext {
+interface ChangeReview {
   scene: ApprovedSceneContext
   comparison: ApprovedSceneContext | null
+  script_changed: boolean
+  cross_revision: boolean
+  affected_shots: { id: number; scene_id: number; ref: string; status: 'draft' | 'approved'; storyboard: boolean }[]
 }
 
 export class BibleRequestError extends Error {
@@ -149,10 +152,10 @@ export const deleteBibleEntry = (project: number, entry: BibleEntry) =>
 export const listSceneElements = (project: number, scene: number, signal?: AbortSignal) =>
   request<SceneElement[]>(project, links(scene), { signal })
 
-export const getApprovedContext = (
+export const getChangeReview = (
   project: number, scene: number, comparison: number | null, signal: AbortSignal,
-) => request<ApprovedContext>(
-  project, `${links(scene)}/context${comparison === null ? '' : `?compare_scene_id=${comparison}`}`, { signal },
+) => request<ChangeReview>(
+  project, `${links(scene)}/change-review${comparison === null ? '' : `?compare_scene_id=${comparison}`}`, { signal },
 )
 
 export const suggestSceneElements = (project: number, scene: number, signal: AbortSignal) =>

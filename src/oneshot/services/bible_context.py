@@ -2,14 +2,17 @@
 
 from sqlmodel import Session, select
 
-from oneshot.db_models import FilmBibleEntry, Scene, SceneElement
+from oneshot.db_models import FilmBibleEntry, Scene, SceneElement, Shot
 from oneshot.schemas import (
+    BreakdownAffectedShot,
+    BreakdownChangeReview,
     BreakdownContext,
     BreakdownContextLocation,
     BreakdownExclusion,
     BreakdownExclusionReason,
     BreakdownFact,
     BreakdownSceneContext,
+    shot_ref,
 )
 from oneshot.services.bible_service import _get_project, _get_scene, _link_read, _scene_links
 from oneshot.services.errors import InvalidDataError, NotFoundError
@@ -110,6 +113,24 @@ def _scene_context(
     )
 
 
+def _comparison_scene(
+    session: Session, project_id: int, scene_id: int, compare_scene_id: int | None,
+) -> Scene | None:
+    if compare_scene_id is None:
+        return None
+    if compare_scene_id == scene_id:
+        raise InvalidDataError("Choose a different scene to compare.")
+    return _get_scene(session, project_id, compare_scene_id)
+
+
+def _guidance(session: Session, project_id: int) -> list[FilmBibleEntry]:
+    return list(session.exec(
+        select(FilmBibleEntry)
+        .where(FilmBibleEntry.project_id == project_id, FilmBibleEntry.category.in_(_GUIDANCE))
+        .order_by(FilmBibleEntry.category, FilmBibleEntry.id)
+    ).all())
+
+
 def preview_context(
     session: Session, project_id: int, scene_id: int, compare_scene_id: int | None = None,
 ) -> BreakdownContext:
@@ -117,19 +138,59 @@ def preview_context(
         session.connection().exec_driver_sql("BEGIN")
         _get_project(session, project_id)
         scene = _get_scene(session, project_id, scene_id)
-        comparison = None
-        if compare_scene_id is not None:
-            if compare_scene_id == scene_id:
-                raise InvalidDataError("Choose a different scene to compare.")
-            comparison = _get_scene(session, project_id, compare_scene_id)
-            if comparison.screenplay_id != scene.screenplay_id:
-                raise NotFoundError("Comparison scene not found in the selected screenplay.")
-        guidance = session.exec(
-            select(FilmBibleEntry)
-            .where(FilmBibleEntry.project_id == project_id, FilmBibleEntry.category.in_(_GUIDANCE))
-            .order_by(FilmBibleEntry.category, FilmBibleEntry.id)
-        ).all()
+        comparison = _comparison_scene(session, project_id, scene_id, compare_scene_id)
+        if comparison is not None and comparison.screenplay_id != scene.screenplay_id:
+            raise NotFoundError("Comparison scene not found in the selected screenplay.")
+        guidance = _guidance(session, project_id)
         return BreakdownContext(
             scene=_scene_context(session, scene, guidance),
             comparison=_scene_context(session, comparison, guidance) if comparison else None,
+        )
+
+
+def _facts_differ(left: BreakdownSceneContext, right: BreakdownSceneContext) -> bool:
+    first = {fact.entry_id: (fact.quantity, fact.notes) for fact in left.facts}
+    second = {fact.entry_id: (fact.quantity, fact.notes) for fact in right.facts}
+    return any(first[entry_id] != second[entry_id] for entry_id in first.keys() & second.keys())
+
+
+def preview_change_review(
+    session: Session, project_id: int, scene_id: int, compare_scene_id: int | None = None,
+) -> BreakdownChangeReview:
+    with session.begin():
+        session.connection().exec_driver_sql("BEGIN")
+        _get_project(session, project_id)
+        scene = _get_scene(session, project_id, scene_id)
+        comparison = _comparison_scene(session, project_id, scene_id, compare_scene_id)
+        cross_revision = comparison is not None and comparison.screenplay_id != scene.screenplay_id
+        script_changed = comparison is not None and (
+            scene.heading != comparison.heading or scene.raw_text != comparison.raw_text
+        )
+        guidance = _guidance(session, project_id)
+        current = _scene_context(session, scene, guidance)
+        other = _scene_context(session, comparison, guidance) if comparison is not None else None
+        contexts = [current, other] if other is not None else [current]
+        pair_needs_review = other is not None and (
+            (cross_revision and script_changed) or _facts_differ(current, other)
+        )
+        affected_shots = []
+        for context in contexts:
+            if not pair_needs_review and not any(
+                item.reason in {"needs_review", "location_conflict"} for item in context.excluded
+            ):
+                continue
+            shots = session.exec(
+                select(Shot).where(Shot.scene_id == context.scene_id).order_by(Shot.position, Shot.id)
+            ).all()
+            affected_shots.extend(
+                BreakdownAffectedShot(
+                    id=shot.id, scene_id=shot.scene_id,
+                    ref=shot_ref(context.scene_number, shot.shot_number), status=shot.status,
+                    storyboard=shot.status == "approved",
+                )
+                for shot in shots
+            )
+        return BreakdownChangeReview(
+            scene=current, comparison=other, cross_revision=cross_revision,
+            script_changed=script_changed, affected_shots=affected_shots,
         )

@@ -5,7 +5,7 @@ from contextlib import contextmanager
 import pytest
 
 from oneshot.db import get_session
-from oneshot.db_models import FilmBibleEntry, Scene, SceneElement
+from oneshot.db_models import FilmBibleEntry, Scene, SceneElement, Shot
 from tests.test_bible_carry import _upload
 
 
@@ -161,3 +161,74 @@ def test_context_bounds_facts_with_explicit_omissions(client, context_project):
     assert preview["truncated"]
     assert [fact["name"] for fact in preview["facts"]] == ["Item 0"]
     assert [fact["reason"] for fact in preview["excluded"]] == ["context_limit"] * 3
+
+
+def test_change_review_compares_revisions_without_changing_saved_work(client, context_project):
+    project, first, second, revision = context_project
+    key = _entry(client, project, "prop", "Brass key")
+    link = _use(client, project, first, key, quantity=1, notes="Left hand")
+    database = contextmanager(client.app.dependency_overrides[get_session])
+    with database() as session:
+        shots = [
+            Shot(
+                scene_id=scene_id, shot_number=1, shot_type="WS", camera_angle="Eye level",
+                lens="35mm", camera_movement="Static", duration=3, action="Wait",
+                visual_description="My manual edit", manually_edited=True, status=status,
+            )
+            for scene_id, status in [(first, "approved"), (second, "approved"), (revision, "draft")]
+        ]
+        session.add_all(shots)
+        session.commit()
+        before = {shot.id: shot.model_dump() for shot in shots}
+    path = f"/projects/{project}/scenes/{first}/breakdown/change-review"
+    same_screenplay = client.get(path, params={"compare_scene_id": second}).json()
+    assert same_screenplay["script_changed"] and not same_screenplay["cross_revision"]
+    assert same_screenplay["affected_shots"] == []  # A missing use is unknown.
+    _use(client, project, second, key, quantity=2, notes="In pocket")
+    paired = client.get(path, params={"compare_scene_id": second}).json()
+    assert [shot["scene_id"] for shot in paired["affected_shots"]] == [first, second]
+
+    result = client.get(path, params={"compare_scene_id": revision}).json()
+    assert result["cross_revision"] and result["script_changed"]
+    assert result["scene"]["facts"][0]["link_id"] == link["id"]
+    assert result["comparison"]["facts"] == []
+    assert [(shot["scene_id"], shot["status"], shot["storyboard"]) for shot in
+            result["affected_shots"]] == [(first, "approved", True), (revision, "draft", False)]
+
+    foreign = client.post("/projects", json={"name": "Another project"}).json()["id"]
+    _, foreign_scenes = _upload(client, foreign, "foreign.txt", "INT. CAFE - NIGHT\nMaya waits.")
+    assert client.get(path, params={"compare_scene_id": foreign_scenes[0]["id"]}).status_code == 404
+    assert client.get(path, params={"compare_scene_id": first}).status_code == 422
+    with database() as session:
+        assert {shot_id: session.get(Shot, shot_id).model_dump() for shot_id in before} == before
+        saved_link = session.get(SceneElement, link["id"])
+        assert saved_link.status == "approved" and saved_link.notes == "Left hand"
+
+
+def test_change_review_flags_stale_links_and_location_conflicts_without_comparison(
+    client, context_project,
+):
+    project, first, _, _ = context_project
+    key = _entry(client, project, "prop", "Brass key")
+    _use(client, project, first, key, evidence="brass key", source_kind="screenplay")
+    airport = _entry(client, project, "location", "Airport")
+    _use(client, project, first, airport)
+    with contextmanager(client.app.dependency_overrides[get_session])() as session:
+        scene = session.get(Scene, first)
+        scene.raw_text = "Maya walks away."
+        session.add(Shot(
+            scene_id=first, shot_number=3, shot_type="WS", camera_angle="Eye level",
+            lens="35mm", camera_movement="Static", duration=3, action="Wait",
+            visual_description="An approved shot", status="approved",
+        ))
+        session.commit()
+    path = f"/projects/{project}/scenes/{first}/breakdown/change-review"
+    response = client.get(path)
+    assert response.is_success, response.text
+    result = response.json()
+    assert result["comparison"] is None
+    assert not result["script_changed"] and not result["cross_revision"]
+    assert {item["reason"] for item in result["scene"]["excluded"]} == {
+        "needs_review", "location_conflict",
+    }
+    assert result["affected_shots"][0]["storyboard"]

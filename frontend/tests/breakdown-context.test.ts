@@ -31,18 +31,20 @@ const comparison: ApprovedSceneContext = {
   excluded: [], truncated: true,
 }
 const scenes = [scene, comparison].map(({ scene_id, scene_number, heading }) => ({
-  id: scene_id, scene_number, heading, analyzed: true, characters: [], actions: [], dialogue: [],
+  id: scene_id, scene_number, heading, raw_text: 'She takes the key.', analyzed: true, characters: [], actions: [], dialogue: [],
   narrative_context: null,
 }))
-const contextUrl = '/api/projects/3/scenes/21/breakdown/context'
+const contextUrl = '/api/projects/3/scenes/21/breakdown/change-review'
+const props = { projectId: 3, sceneId: 21, screenplayId: 4, scenes, revision: 0, scripts: [] }
+const review = { scene, comparison: null, script_changed: false, cross_revision: false, affected_shots: [] }
 
 test('lazily shows included and excluded facts and compares only the chosen scene', async () => {
   const fetch = vi.fn(async (url: string) => Response.json({
-    scene, comparison: url.endsWith('?compare_scene_id=22') ? comparison : null,
+    ...review, comparison: url.endsWith('?compare_scene_id=22') ? comparison : null,
   }))
   vi.stubGlobal('fetch', fetch)
   const wrapper = mount(BreakdownContextPreview, {
-    props: { projectId: 3, sceneId: 21, scenes, revision: 0 },
+    props,
   })
   try {
     expect(fetch).not.toHaveBeenCalled()
@@ -83,10 +85,10 @@ test('refreshes after a saved link and ignores an obsolete read', async () => {
   let earlier: ((response: Response) => void) | undefined
   const fetch = vi.fn()
     .mockImplementationOnce(() => new Promise<Response>((resolve) => { earlier = resolve }))
-    .mockResolvedValueOnce(Response.json({ scene: { ...scene, facts: [] }, comparison: null }))
+    .mockResolvedValueOnce(Response.json({ ...review, scene: { ...scene, facts: [] } }))
   vi.stubGlobal('fetch', fetch)
   const wrapper = mount(BreakdownContextPreview, {
-    props: { projectId: 3, sceneId: 21, scenes, revision: 0 },
+    props,
   })
   try {
     const disclosure = wrapper.get<HTMLDetailsElement>('details')
@@ -95,10 +97,61 @@ test('refreshes after a saved link and ignores an obsolete read', async () => {
     await wrapper.setProps({ revision: 1 })
     await flushPromises()
     expect(fetch.mock.calls[0][1].signal.aborted).toBe(true)
-    earlier!(Response.json({ scene, comparison: null }))
+    earlier!(Response.json(review))
     await flushPromises()
     expect(wrapper.text()).toContain('no approved Film Bible facts')
     expect(wrapper.text()).not.toContain('Brass key')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+test('reviews a scene across revisions and routes to its affected storyboard', async () => {
+  const revised = {
+    ...comparison, scene_id: 31, screenplay_id: 5, scene_number: 1,
+    excluded: [{ ...scene.excluded[0], name: 'Blue jacket' }],
+  }
+  const fetch = vi.fn(async (url: string, options?: RequestInit) => {
+    expect(options?.method).toBeUndefined()
+    if (url === '/api/screenplays/5/scenes') {
+      return Response.json({ scenes: [{ ...scenes[1], id: 31, raw_text: 'She pockets the key.' }] })
+    }
+    if (url === `${contextUrl}?compare_scene_id=31`) {
+      return Response.json({
+        ...review, comparison: revised, cross_revision: true, script_changed: true,
+        affected_shots: [
+          { id: 41, scene_id: 21, ref: '1A', status: 'draft', storyboard: false },
+          { id: 42, scene_id: 31, ref: '1A', status: 'approved', storyboard: true },
+        ],
+      })
+    }
+    return Response.json(review)
+  })
+  vi.stubGlobal('fetch', fetch)
+  const wrapper = mount(BreakdownContextPreview, {
+    props: { ...props, scripts: [{ id: 4, label: 'Original' }, { id: 5, label: 'Revision' }] },
+  })
+  try {
+    const disclosure = wrapper.get<HTMLDetailsElement>('details')
+    disclosure.element.open = true
+    await disclosure.trigger('toggle')
+    await flushPromises()
+    await wrapper.findAll('select')[0].setValue('5')
+    await flushPromises()
+    await wrapper.findAll('select')[1].setValue('31')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Screenplay source differs')
+    expect(wrapper.text()).toContain('She pockets the key.')
+    expect(wrapper.text()).toContain('Comparison scene confirmations to review')
+    expect(wrapper.text()).toContain('Blue jacket')
+    expect(wrapper.text()).toContain('Current scene · Draft')
+    expect(wrapper.text()).toContain('Comparison scene · Approved')
+    const storyboard = wrapper.findAll('button').find((button) => button.text() === 'Open Storyboard')
+    await storyboard!.trigger('click')
+    expect(wrapper.emitted('openWorkspace')).toEqual([['storyboard', 5, 31]])
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      contextUrl, '/api/screenplays/5/scenes', `${contextUrl}?compare_scene_id=31`,
+    ])
   } finally {
     wrapper.unmount()
   }

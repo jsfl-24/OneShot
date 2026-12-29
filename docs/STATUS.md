@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Project asset library and portable backups implemented**
+> Current phase: **Continuity and change review implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,19 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Continuity and change review
+
+- Breakdown compares a selected scene with another scene in the same
+  screenplay or a saved revision. It shows source and approved fact
+  differences, keeps missing facts unknown, and flags shots when a
+  continuity issue needs review.
+- Open Shot Planning or Storyboard for the flagged scene. Review is
+  read-only and preserves approvals and manual edits.
+- Five focused backend tests passed with disposable SQLite data, plus
+  targeted Ruff. Pytest reported two dependency deprecation warnings.
+  Three focused Vue tests and Vue type checking passed. No test server
+  was started.
 
 ## Project asset manager
 
