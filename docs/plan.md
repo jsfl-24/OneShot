@@ -2,9 +2,8 @@
 
 ## Next session
 
-**Shot dependency checks are available in Shot Planning.** Review the
-[shot references workflow](ONESHOT.md#shot-references) before selecting the next
-Professional Shot Planning feature.
+**Animatic is the next milestone.** Play approved storyboard shots in
+order with screenplay subtitles and the saved duration of each shot.
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.
@@ -30,7 +29,7 @@ before expanding its scope.
 | Breakdown | Review production elements against the script and maintain the project's Film Bible. See every scene that uses a character, location or prop. |
 | Shot Planning | Design coverage, compare alternatives, block cameras and actors, validate production limits and approve shots. |
 | Storyboard | Review frames, references and variations, draw annotations and approve the intended composition. |
-| Animatic | Play the planned film, refine timing against dialogue and sound, and export a preview. |
+| Animatic | Play a silent sequence of storyboard frames with screenplay subtitles and approved shot timing. |
 | Production | Group work into shoot days, allocate people and equipment, estimate cost and track completion. |
 | Export | Deliver production documents, editorial interchange and a portable project with assets. |
 
@@ -65,12 +64,13 @@ and acceptance checks.
    character tags, dialogue gaps, repeated setups and production constraints.
    Dependency checks flag missing files for linked shot references.
    Verify switching alternatives preserves approved references and undo.
-5. **Animatic.** Build a timeline from approved shots in playback order.
-   Start with timed placeholders for missing frames, a playhead, scrub,
-   markers, per-scene and total runtime. Then add trim and reorder, dialogue,
-   temporary voice, sound and imported music tracks, simple transitions,
-   camera moves and MP4 output. Keep cut timing separate from source shot
-   edits. Check playback and rendered duration against the same fixture.
+5. **Animatic.** Play storyboard stills for approved shots in their saved
+   playback order, with a timed placeholder for any missing frame. Show
+   screenplay action and dialogue as subtitles on the corresponding shots
+   and display written transition cues at their boundaries. Each shot uses
+   its approved duration. Show a playhead, scrubbing, and scene and project
+   runtime totals. Verify that subtitle cues and transitions leave total
+   playback time equal to the sum of approved shot durations.
 6. **2D blocking in Shot Planning.** Position actors, props and cameras on
    a floor plan. Show framing, movement paths, sight lines and potential
    180-degree crossings. Save setups per alternative and verify that moving
