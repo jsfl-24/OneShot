@@ -116,6 +116,11 @@ Shot durations are shown in seconds. **Scene total**, **Approved** and
 **Drafts** show minutes and seconds for the selected plan. Totals use
 all saved shots in that plan, including rows hidden by filters.
 
+**Coverage** reviews the full selected plan for shot presence, required
+openers, character tags, script dialogue missing from saved shot dialogue,
+adjacent shots with the same camera setup, and production-constraint
+warnings. Dialogue is matched by wording. The panel is read-only.
+
 ### Alternate shot plans
 
 In Shot Planning, open **Alternate plans** and choose **New alternate**

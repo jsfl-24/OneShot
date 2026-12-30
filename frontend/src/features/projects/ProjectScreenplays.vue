@@ -601,6 +601,7 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
             :key="scene.id"
             :scene-id="scene.id"
             :scene-characters="scene.characters"
+            :scene-dialogue="scene.dialogue"
             :constraints-ready="constraintsReady"
             :inspector-open="inspectorOpen"
             :constraint-revision="workspace.constraintRevision + shotRefresh"

@@ -22,6 +22,7 @@ const props = withDefaults(defineProps<{
   active?: boolean
   editorTarget?: HTMLElement
   sceneCharacters?: string[]
+  sceneDialogue?: string[]
   constraintsReady: boolean
   inspectorOpen?: boolean
   constraintRevision?: number
@@ -124,26 +125,49 @@ function toggleFavourite(shot: Shot) {
 }
 const storyboardShots = computed(() => shots.value.filter((shot) => shot.status === 'approved'))
 const opener = computed(() => shots.value[0])
+const dialogueWords = (line: string) => line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+
 const coverageGaps = computed(() => {
   const gaps: string[] = []
-  if (!shots.value.length) gaps.push('No shots planned.')
+  const plan = tableShots.value
+  const first = plan[0]
+  if (!plan.length) gaps.push('No shots planned.')
   if (props.locationUnresolved) gaps.push('Confirm the scene location to check establishing coverage.')
   else if (props.requiresEstablishing) {
-    if (!opener.value?.is_establishing || !shotCanEstablish(opener.value)) {
+    if (!first?.is_establishing || !shotCanEstablish(first)) {
       gaps.push('A Wide or Extreme Wide establishing shot is needed at the start.')
-    } else if (opener.value.status !== 'approved') {
+    } else if (first.status !== 'approved') {
       gaps.push('The establishing shot still needs approval.')
     }
   }
 
   const normalize = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
-  const covered = new Set(shots.value.flatMap((shot) => (shot.characters ?? []).map(normalize)))
+  const covered = new Set(plan.flatMap((shot) => (shot.characters ?? []).map(normalize)))
   const missing = new Map<string, string>()
   for (const name of props.sceneCharacters ?? []) {
     const key = normalize(name)
     if (key && !covered.has(key) && !missing.has(key)) missing.set(key, name.trim())
   }
   if (missing.size) gaps.push(`Not listed on any shot: ${[...missing.values()].join(', ')}.`)
+
+  const savedDialogue = plan.map((shot) => ` ${dialogueWords(shot.dialogue ?? '')} `)
+  const speakers = new Set((props.sceneCharacters ?? []).map(normalize))
+  for (const line of new Set(props.sceneDialogue ?? [])) {
+    const colon = line.indexOf(':')
+    const speaker = colon < 0 ? '' : normalize(line.slice(0, colon).replace(/\s*\([^()]+\)\s*$/, ''))
+    const words = dialogueWords(speakers.has(speaker) ? line.slice(colon + 1) : line)
+    if (words && !savedDialogue.some((dialogue) => dialogue.includes(` ${words} `))) {
+      gaps.push(`Dialogue to review: ${line.trim()}`)
+    }
+  }
+  plan.forEach((shot, index) => {
+    const previous = plan[index - 1]
+    if (previous && previous.shot_type === shot.shot_type && previous.camera_angle === shot.camera_angle
+      && normalize(previous.lens) === normalize(shot.lens) && previous.camera_movement === shot.camera_movement) {
+      gaps.push(`Repeated setup: ${previous.ref} and ${shot.ref}.`)
+    }
+    for (const warning of new Set(shot.constraint_warnings)) gaps.push(`Production constraint · ${shot.ref}: ${warning}`)
+  })
   return gaps
 })
 const discardedDrafts = ref<string[]>([])
@@ -558,12 +582,12 @@ onMounted(() => {
       <button type="button" class="shot-action" :disabled="controlsLocked" @click="planAction = undefined">Cancel</button>
       <button type="button" :disabled="controlsLocked" @click="deletePlan">Delete plan permanently</button>
     </div>
-    <section v-if="!activePlan && !loading && !loadFailed" class="shot-coverage" :aria-labelledby="`coverage-heading-${sceneId}`">
+    <section v-if="!loading && !loadFailed && !planLoadFailed" class="shot-coverage" :aria-labelledby="`coverage-heading-${sceneId}`">
       <h4 :id="`coverage-heading-${sceneId}`">Coverage</h4>
       <ul v-if="coverageGaps.length">
         <li v-for="gap in coverageGaps" :key="gap">{{ gap }}</li>
       </ul>
-      <p v-else>No gaps in shot presence, opening, or character tags.</p>
+      <p v-else>No coverage flags in this plan.</p>
     </section>
     <p v-if="loading" role="status">Checking saved shots…</p>
     <div v-else-if="loadFailed">

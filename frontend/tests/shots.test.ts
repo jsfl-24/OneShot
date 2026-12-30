@@ -492,9 +492,54 @@ test('generates a first shot list for a scene with confirmed constraints', async
   wrapper.unmount()
 })
 
+test('flags dialogue gaps, repeated setups and constraints across the selected plan', async () => {
+  const approved = { ...shot, id: 2, ref: 'Approved opener', status: 'approved', characters: ['Maya'], dialogue: 'Leave it there!' }
+  const draft = { ...shot, ref: 'Main draft', shot_type: 'Medium', dialogue: 'Go.' }
+  const alternate = [
+    approved,
+    { ...shot, id: -1, ref: 'Alternate 1', dialogue: 'Gone.' },
+    { ...shot, id: -2, ref: 'Alternate 2', shot_type: 'Close-Up', lens: '85mm', constraint_warnings: ['Lens unavailable.'] },
+  ]
+  const base = '/api/shots/scenes/2/plans'
+  const request = vi.fn(async (url: string, options?: RequestInit) => {
+    expect(options?.method).toBeUndefined()
+    if (url === '/api/scenes/2/shots') return Response.json([approved, draft])
+    if (url === base) return Response.json([{ id: 4, name: 'Coverage' }])
+    if (url === `${base}/4`) return Response.json(alternate)
+    throw new Error(`Unexpected request ${url}`)
+  })
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(SceneShots, { props: {
+    sceneId: 2, projectId: 52, constraintsReady: true,
+    sceneCharacters: ['Maya'], sceneDialogue: ['MAYA: Leave it there.', 'MAYA (V.O.): Go.'],
+  } })
+  try {
+    await flushPromises()
+    expect(wrapper.get('.shot-coverage').text()).toContain('No coverage flags in this plan.')
+    await wrapper.findAll('button').find((item) => item.text() === 'Alternate plans')!.trigger('click')
+    await flushPromises()
+    await wrapper.get('.shot-plans select').setValue('4')
+    await flushPromises()
+    expect(wrapper.findAll('tbody th').map((row) => row.text()))
+      .toEqual(['Approved opener approved', 'Alternate 1 draft', 'Alternate 2 draft'])
+    await wrapper.get('.shot-filter select').setValue('favourites')
+    expect(wrapper.find('tbody').exists()).toBe(false)
+    expect(wrapper.findAll('.shot-coverage li').map((gap) => gap.text())).toEqual([
+      'Dialogue to review: MAYA (V.O.): Go.',
+      'Repeated setup: Approved opener and Alternate 1.',
+      'Production constraint · Alternate 2: Lens unavailable.',
+    ])
+    await wrapper.get('.shot-plans select').setValue('')
+    expect(wrapper.get('.shot-coverage').text()).toContain('No coverage flags in this plan.')
+    expect(request).toHaveBeenCalledTimes(3)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('reports missing opening and character coverage across the whole shot list', async () => {
   const approved = { ...shot, status: 'approved', characters: [' maya '], is_establishing: false }
-  const draft = { ...shot, id: 2, characters: ['JO'] }
+  const draft = { ...shot, id: 2, characters: ['JO'], lens: '50mm' }
   const request = vi.fn().mockResolvedValueOnce(Response.json([approved, draft]))
   vi.stubGlobal('fetch', request)
   const wrapper = mount(SceneShots, {

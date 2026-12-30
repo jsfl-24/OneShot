@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Shot Planning duration totals implemented**
+> Current phase: **Deeper Shot Planning coverage implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,14 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Deeper shot coverage checks
+
+- The Coverage panel reviews the complete selected plan for dialogue
+  gaps, adjacent repeated setups and production-constraint warnings,
+  alongside the existing shot, opener and character checks.
+- Two focused Vue checks passed on disposable fixtures. Vue type
+  checking passed. Coverage is read-only and requires no migration.
 
 ## Shot and scene duration totals
 

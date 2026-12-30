@@ -2,7 +2,7 @@
 
 ## Next session
 
-**Scene duration totals are available in Shot Planning.** Review the
+**Deeper coverage checks are available in Shot Planning.** Review the
 [shot table workflow](ONESHOT.md#shot-table) before selecting the next
 Professional Shot Planning feature.
 
@@ -61,9 +61,9 @@ and acceptance checks.
 4. **Professional shot planning.** The editable shot table, bulk draft
    edits, draft drag ordering, named alternate plans, camera and lens
    presets, lighting notes, shot references, annotations, favourites and
-   scene duration totals are implemented.
-   Review coverage gaps, uncovered dialogue,
-   missing openers, repetition, dependencies and unavailable equipment.
+   scene duration totals are implemented. Coverage reviews openers,
+   character tags, dialogue gaps, repeated setups and production constraints.
+   Dependency checks are follow-up work.
    Verify switching alternatives preserves approved references and undo.
 5. **Animatic.** Build a timeline from approved shots in playback order.
    Start with timed placeholders for missing frames, a playhead, scrub,
