@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Shot Planning references implemented**
+> Current phase: **Shot Planning annotations implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,15 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Shot annotations
+
+- The shot table displays Director notes as annotations. Drafts in
+  the main or alternate plan can save, edit and clear their notes.
+  Approved annotations are read-only in the table.
+- Four focused API cases and four Vue cases passed on disposable
+  data. Vue type checking and targeted Ruff passed. No migration
+  or test server was needed.
 
 ## Shot references
 

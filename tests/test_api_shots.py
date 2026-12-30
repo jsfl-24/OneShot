@@ -287,7 +287,8 @@ async def test_draft_table_bulk_edit_rolls_back_when_later_shot_fails_validation
 
 
 @pytest.mark.parametrize("alternate", [False, True], ids=["main", "alternate"])
-async def test_lighting_notes_save_edit_and_clear_only_in_selected_plan(client, monkeypatch, alternate):
+@pytest.mark.parametrize("field", ["lighting_notes", "director_notes"])
+async def test_shot_notes_save_edit_and_clear_only_in_selected_plan(client, monkeypatch, alternate, field):
     await _mock_shots(monkeypatch)
     _, upload = _upload(client)
     scene = _first_scene(client, upload)
@@ -305,17 +306,17 @@ async def test_lighting_notes_save_edit_and_clear_only_in_selected_plan(client, 
     approved, draft, untouched = before
 
     rejected = client.patch(patch_url + "/drafts", json={
-        "shot_ids": [approved["id"]], "changes": {"lighting_notes": "Warm key"},
+        "shot_ids": [approved["id"]], "changes": {field: "Keep the lamp in frame."},
     })
     assert rejected.status_code == 409
     assert client.get(read_url).json() == before
-    for note in ("Warm table lamp as key.\nCool window fill.", "Dim the table lamp.", None):
+    for note in ("Hold on Maya.\nLeave room for the cutaway.", "Keep the cup in frame.", "  ", None):
         edited = client.patch(patch_url + "/drafts", json={
-            "shot_ids": [draft["id"]], "changes": {"lighting_notes": note},
+            "shot_ids": [draft["id"]], "changes": {field: note},
         })
         assert edited.status_code == 200
         assert edited.json() == client.get(read_url).json() == [
-            approved, {**draft, "lighting_notes": note}, untouched,
+            approved, {**draft, field: (note or "").strip() or None}, untouched,
         ]
         if alternate:
             assert client.get(main_url).json() == main_before

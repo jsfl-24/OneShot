@@ -795,9 +795,9 @@ class ShotPresetRead(BaseModel):
 class ShotDraftUpdate(ShotUpdate):
     lighting_notes: str | None = None
 
-    @field_validator("lighting_notes")
+    @field_validator("lighting_notes", "director_notes")
     @classmethod
-    def normalize_lighting_notes(cls, value: str | None) -> str | None:
+    def normalize_notes(cls, value: str | None) -> str | None:
         return (value or "").strip() or None
 
 
@@ -811,7 +811,7 @@ class ShotDraftEditRequest(BaseModel):
     def validate_change(cls, value):
         fields = {
             "shot_type", "camera_angle", "lens", "camera_movement", "duration", "action",
-            "visual_description", "lighting_notes",
+            "visual_description", "lighting_notes", "director_notes",
         }
         if not isinstance(value, dict) or len(value) != 1 or value.keys() - fields:
             raise ValueError("Choose exactly one editable shot table field.")

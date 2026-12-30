@@ -102,6 +102,11 @@ draft. Leave the cell to save, or clear the text and leave the cell to
 remove the note. Notes belong to the selected plan. Approved notes are
 visible and read-only in the table.
 
+Use **Shot annotations** to record a directing note on a draft in
+the main or alternate plan. The column displays existing Director
+notes. Edit the text and leave the cell to save, or clear it to remove
+the note. Approved annotations are read-only in the table.
+
 ### Alternate shot plans
 
 In Shot Planning, open **Alternate plans** and choose **New alternate**

@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
 import { cameraMovements } from '../../services/constraints'
-import { cameraAngles, listCameraPresets, shotTypes, type CameraPreset, type DraftEdit, type Shot, type ShotTableField } from '../../services/shots'
+import {
+  cameraAngles, listCameraPresets, shotTypes,
+  type CameraPreset, type DraftEdit, type Shot, type ShotNoteField, type ShotTableField,
+} from '../../services/shots'
 
 const props = defineProps<{ shots: Shot[]; locked: boolean }>()
 const emit = defineEmits<{
@@ -18,6 +21,10 @@ const fields: { key: ShotTableField; label: string; options?: readonly string[] 
   { key: 'action', label: 'Action' },
   { key: 'visual_description', label: 'Description' },
 ]
+const noteFields = [
+  { key: 'lighting_notes', label: 'Lighting notes' },
+  { key: 'director_notes', label: 'Shot annotations' },
+] as const
 const selected = ref<number[]>([])
 const drafts = computed(() => props.shots.filter((shot) => shot.status !== 'approved'))
 const selectedDrafts = computed(() => drafts.value.filter((shot) => selected.value.includes(shot.id)).map((shot) => shot.id))
@@ -67,12 +74,12 @@ function editCell(shot: Shot, field: ShotTableField, event: Event) {
   if (valid && value !== String(shot[field]) && shot.status !== 'approved') edit([shot.id], field, value)
 }
 
-function saveLightingNote(shot: Shot, event: Event) {
+function saveNote(shot: Shot, field: ShotNoteField, event: Event) {
   const input = event.target as HTMLTextAreaElement
   const note = input.value.trim() || null
-  input.value = shot.lighting_notes ?? ''
-  if (!props.locked && shot.status !== 'approved' && note !== (shot.lighting_notes ?? null)) {
-    emit('edit', [shot.id], { changes: { lighting_notes: note } })
+  input.value = shot[field] ?? ''
+  if (!props.locked && shot.status !== 'approved' && note !== (shot[field] ?? null)) {
+    emit('edit', [shot.id], { changes: { [field]: note } })
   }
 }
 
@@ -127,7 +134,7 @@ function drop(shot: Shot) {
       <thead><tr>
         <th scope="col">Select</th><th scope="col">Shot</th>
         <th v-for="field in fields" :key="field.key" scope="col">{{ field.label }}</th>
-        <th scope="col">Lighting notes</th>
+        <th v-for="field in noteFields" :key="field.key" scope="col">{{ field.label }}</th>
         <th v-if="$slots.references" scope="col">References</th>
         <th scope="col">Draft order</th>
       </tr></thead>
@@ -148,10 +155,10 @@ function drop(shot: Shot) {
               :type="field.key === 'duration' ? 'number' : 'text'" min="1" max="120"
               @change="editCell(shot, field.key, $event)" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()">
           </td>
-          <td class="lighting-note">
-            <span v-if="shot.status === 'approved'">{{ shot.lighting_notes }}</span>
-            <textarea v-else :value="shot.lighting_notes ?? ''" :disabled="locked" rows="2"
-              :aria-label="'Lighting notes for ' + shot.ref" @change="saveLightingNote(shot, $event)" />
+          <td v-for="field in noteFields" :key="field.key" class="shot-table-note" :data-field="field.key">
+            <span v-if="shot.status === 'approved'">{{ shot[field.key] }}</span>
+            <textarea v-else :value="shot[field.key] ?? ''" :disabled="locked" rows="2"
+              :aria-label="field.label + ' for ' + shot.ref" @change="saveNote(shot, field.key, $event)" />
           </td>
           <td v-if="$slots.references"><slot name="references" :shot="shot" /></td>
           <td class="order-controls">
@@ -178,8 +185,8 @@ th small { display: block; font-weight: 400; }
 input, select, textarea { font: inherit; color: var(--text); background: var(--shell-surface); border: 1px solid var(--shell-line); border-radius: 6px; padding: 4px 6px; }
 td input[type='text'] { width: 9rem; }
 td input[type='number'] { width: 5rem; }
-.lighting-note { min-width: 11rem; overflow-wrap: anywhere; white-space: pre-wrap; }
-.lighting-note textarea { box-sizing: border-box; width: 100%; resize: vertical; }
+.shot-table-note { min-width: 11rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.shot-table-note textarea { box-sizing: border-box; width: 100%; resize: vertical; }
 .order-controls { white-space: nowrap; }
 .order-controls button { padding: 3px 6px; margin-inline-start: 3px; }
 .drag-handle[draggable='true'] { cursor: grab; }

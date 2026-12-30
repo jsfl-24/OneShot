@@ -2,8 +2,8 @@
 
 ## Next session
 
-**Shot references are available in Shot Planning.** Review the
-[reference workflow](ONESHOT.md#shot-references) before selecting the next
+**Shot annotations are available in Shot Planning.** Review the
+[shot table workflow](ONESHOT.md#shot-table) before selecting the next
 Professional Shot Planning feature.
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
@@ -60,8 +60,8 @@ and acceptance checks.
    Screenplay editor are follow-up work.
 4. **Professional shot planning.** The editable shot table, bulk draft
    edits, draft drag ordering, named alternate plans, camera and lens
-   presets, lighting notes and shot references are implemented.
-   Follow with annotations and favourites.
+   presets, lighting notes, shot references and shot annotations are
+   implemented. Follow with favourites.
    Total shot and scene durations. Review coverage gaps, uncovered dialogue,
    missing openers, repetition, dependencies and unavailable equipment.
    Verify switching alternatives preserves approved references and undo.

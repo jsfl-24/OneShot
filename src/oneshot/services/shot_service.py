@@ -787,7 +787,7 @@ def _apply_shot_changes(shot: Shot, changes: dict, saved: dict, *, validate_unch
     for key, value in changes.items():
         setattr(shot, key, value)
 
-    if changes.keys() != {"lighting_notes"}:
+    if changes.keys() not in ({"lighting_notes"}, {"director_notes"}):
         if structural := _structural_errors(shot):
             raise InvalidDataError(f"Shot {shot.id} is invalid: {'; '.join(structural)}")
         if conflict := _limit_violations(shot, saved):

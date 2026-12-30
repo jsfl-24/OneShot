@@ -26,9 +26,10 @@ export interface Shot extends ShotFields {
 }
 
 export type ShotTableField = 'shot_type' | 'camera_angle' | 'lens' | 'camera_movement' | 'duration' | 'action' | 'visual_description'
+export type ShotNoteField = 'lighting_notes' | 'director_notes'
 
 export type DraftEdit = {
-  changes: Partial<Record<ShotTableField, string | number> & { lighting_notes: string | null }>
+  changes: Partial<Record<ShotTableField, string | number> & Record<ShotNoteField, string | null>>
 } | { preset: string }
 
 export interface CameraPreset {

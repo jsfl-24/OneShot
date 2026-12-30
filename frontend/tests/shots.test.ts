@@ -24,13 +24,18 @@ const shot = {
   constraint_warnings: [],
 }
 
-test.each(['main', 'alternate'] as const)('saves, edits and clears lighting notes in the %s plan', async (plan) => {
-  const approved = { ...shot, id: 2, ref: 'Locked', status: 'approved', lighting_notes: 'Warm practical.' }
-  const draft = { ...shot, id: plan === 'main' ? 1 : -1, lighting_notes: null }
+test.each([
+  ['main', 'lighting_notes', 'Lighting notes'],
+  ['alternate', 'lighting_notes', 'Lighting notes'],
+  ['main', 'director_notes', 'Shot annotations'],
+  ['alternate', 'director_notes', 'Shot annotations'],
+] as const)('saves, edits and clears notes in the %s plan (%s)', async (plan, field, label) => {
+  const approved = { ...shot, id: 2, ref: 'Locked', status: 'approved', [field]: 'Keep the warm practical.' }
+  const draft = { ...shot, id: plan === 'main' ? 1 : -1, [field]: 'Existing draft note.' }
   const base = '/api/shots/scenes/2'
   const patch = plan === 'main' ? `${base}/drafts` : `${base}/plans/4/drafts`
   const request = vi.fn(async (url: string, options: RequestInit) => {
-    if (url === '/api/scenes/2/shots') return Response.json([approved, shot])
+    if (url === '/api/scenes/2/shots') return Response.json([approved, { ...draft, id: 1 }])
     if (url === `${base}/plans`) return Response.json([{ id: 4, name: 'Coverage' }])
     if (url === `${base}/plans/4`) return Response.json([approved, draft])
     if (url === patch && options.method === 'PATCH') {
@@ -50,18 +55,19 @@ test.each(['main', 'alternate'] as const)('saves, edits and clears lighting note
       await wrapper.get('.shot-plans select').setValue('4')
     }
     await flushPromises()
-    const note = wrapper.get<HTMLTextAreaElement>(`[aria-label="Lighting notes for ${shot.ref}"]`)
+    const note = wrapper.get<HTMLTextAreaElement>(`[aria-label="${label} for ${shot.ref}"]`)
+    expect(note.element.value).toBe('Existing draft note.')
     for (const value of ['Warm lamp as key.\nCool fill from window.', 'Lift the shadows with bounce.', '']) {
       await note.setValue(value)
       await flushPromises()
       expect(note.element.value).toBe(value)
     }
-    expect(wrapper.get('.lighting-note').text()).toBe('Warm practical.')
-    expect(wrapper.find('[aria-label="Lighting notes for Locked"]').exists()).toBe(false)
+    expect(wrapper.findAll(`[data-field="${field}"]`)[0].text()).toBe('Keep the warm practical.')
+    expect(wrapper.find(`[aria-label="${label} for Locked"]`).exists()).toBe(false)
     expect(request.mock.calls.filter(([, options]) => options.method === 'PATCH')).toEqual(
       ['Warm lamp as key.\nCool fill from window.', 'Lift the shadows with bounce.', null]
         .map((value) => [patch, expect.objectContaining({
-          body: JSON.stringify({ shot_ids: [draft.id], changes: { lighting_notes: value } }),
+          body: JSON.stringify({ shot_ids: [draft.id], changes: { [field]: value } }),
         })]),
     )
   } finally {
