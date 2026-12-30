@@ -161,6 +161,17 @@ the file in References. Relink it in **Assets** in the project header,
 then choose **Check again**. The check includes shared approved shots
 and main-plan drafts, including shots hidden by filters.
 
+### 2D Blocking
+
+Open **2D Blocking** in Shot Planning. Add labelled actor, prop and camera
+markers to the top-down grid. Move them or rotate a camera to see its
+approximate viewing direction. Switch between the main plan and an
+alternate using the shot plan selector.
+
+Each scene and plan has its own setup. Changes save on this device and
+are separate from shot approvals, durations and playback order. Portable
+project backups contain the shot plan without these local setups.
+
 ### Continuity and change review
 
 Open **What this scene will use** in Breakdown. Compare an explicitly

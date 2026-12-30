@@ -2,8 +2,8 @@
 
 ## Next session
 
-**Silent Animatic playback is available.** Review the
-[Animatic workflow](ONESHOT.md#animatic) with the director.
+**2D Blocking is available in Shot Planning.** Review the
+[blocking workflow](ONESHOT.md#2d-blocking) with the director.
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.
@@ -71,10 +71,10 @@ and acceptance checks.
    its approved duration. Show a playhead, scrubbing, and scene and project
    runtime totals. Verify that subtitle cues and transitions leave total
    playback time equal to the sum of approved shot durations.
-6. **2D blocking in Shot Planning.** Position actors, props and cameras on
-   a floor plan. Show framing, movement paths, sight lines and potential
-   180-degree crossings. Save setups per alternative and verify that moving
-   a camera only changes the selected setup.
+6. **2D blocking in Shot Planning.** The top-down grid supports actor,
+   prop and camera markers, approximate camera direction, and one
+   locally saved setup per scene and plan. Movement paths, sight lines
+   and potential 180-degree crossings are follow-up work.
 7. **Production.** Use reviewed breakdowns to schedule by location, cast
    availability, equipment and day/night needs. Estimate setup times and
    budgets, produce call sheets and printable checklists, and record takes

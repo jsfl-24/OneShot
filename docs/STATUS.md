@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Silent Animatic player implemented**
+> Current phase: **2D Blocking grid implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,17 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## 2D Blocking
+
+- Shot Planning has a top-down grid for named actor, prop and camera
+  markers. Drag markers or edit their coordinates. Rotate cameras to
+  see their approximate viewing direction.
+- Changes save on this device per scene and plan. Blocking data stays
+  separate from saved shots and portable project backups.
+- Two focused Vue tests passed on disposable fixtures for marker
+  editing, dragging, rotation, persistence and plan switching.
+  Vue type checking passed.
 
 ## Silent Animatic player
 

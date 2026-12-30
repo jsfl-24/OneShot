@@ -13,6 +13,7 @@ import ShotReferences from './ShotReferences.vue'
 import StoryboardFrames from './StoryboardFrames.vue'
 import SceneRegenerate from './SceneRegenerate.vue'
 import SceneOpeningReview from './SceneOpeningReview.vue'
+import SceneBlocking from './SceneBlocking.vue'
 import { listRecoveryDrafts, removeRecoveryDraft, useRecoveryKey } from './useRecoveryDraft'
 
 const recoveryKey = useRecoveryKey()
@@ -66,6 +67,8 @@ const favouriteError = ref(false)
 const showTable = ref(false)
 const plans = ref<AlternateShotPlan[]>()
 const planId = ref<number>()
+const blockingOpen = ref(false)
+const blockingKey = computed(() => `oneshot:blocking:v1:${recoveryKey(`${props.projectId}:${props.sceneId}:${planId.value ?? 'main'}`)}`)
 const planShots = ref<Shot[]>([])
 const planLoadFailed = ref(false)
 const planAction = ref<'create' | 'rename' | 'delete'>()
@@ -621,6 +624,12 @@ onMounted(() => {
       <button type="button" class="shot-action" :disabled="controlsLocked" @click="planAction = undefined">Cancel</button>
       <button type="button" :disabled="controlsLocked" @click="deletePlan">Delete plan permanently</button>
     </div>
+    <details v-if="projectId !== undefined && !loading && !loadFailed && !planLoadFailed" class="shot-blocking"
+      @toggle="blockingOpen = ($event.currentTarget as HTMLDetailsElement).open">
+      <summary>2D Blocking</summary>
+      <SceneBlocking v-if="blockingOpen && active"
+        :key="blockingKey" :storage-key="blockingKey" :plan-name="activePlan?.name ?? 'Main plan'" />
+    </details>
     <section v-if="!loading && !loadFailed && !planLoadFailed" class="shot-coverage" :aria-labelledby="`coverage-heading-${sceneId}`">
       <h4 :id="`coverage-heading-${sceneId}`">Coverage</h4>
       <ul v-if="coverageGaps.length">
@@ -826,6 +835,8 @@ onMounted(() => {
   border-color: currentColor;
 }
 .shot-coverage { border-inline-start: 2px solid var(--shell-line); padding-inline-start: 10px; margin-block: 12px; }
+.shot-blocking { margin-block: var(--space-3); }
+.shot-blocking > summary { cursor: pointer; font-weight: 700; }
 .shot-coverage h4, .shot-coverage ul, .shot-coverage p { margin-block: 0 4px; }
 .shot-dependencies { margin-block-start: var(--space-2); }
 .shot-dependencies summary { cursor: pointer; font-weight: 700; }

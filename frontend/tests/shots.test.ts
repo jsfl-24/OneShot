@@ -24,6 +24,41 @@ const shot = {
   constraint_warnings: [],
 }
 
+test('opens the blocking grid for the selected shot plan', async () => {
+  const base = '/api/shots/scenes/2/plans'
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    expect(options?.method).toBeUndefined()
+    if (url === '/api/scenes/2/shots') return Response.json([shot])
+    if (url === base) return Response.json([{ id: 4, name: 'Window angle' }])
+    if (url === `${base}/4`) return Response.json([{ ...shot, id: -1 }])
+    throw new Error(`Unexpected request ${url}`)
+  }))
+  const wrapper = mount(SceneShots, {
+    props: { sceneId: 2, projectId: 55, constraintsReady: true },
+    global: { stubs: { SceneBlocking: {
+      props: ['storageKey', 'planName'],
+      template: '<output :data-setup="storageKey">{{ planName }}</output>',
+    } } },
+  })
+  try {
+    await flushPromises()
+    wrapper.get<HTMLDetailsElement>('.shot-blocking').element.open = true
+    await vi.waitFor(() => expect(wrapper.get('.shot-blocking output').text()).toBe('Main plan'))
+    const key = () => wrapper.get('.shot-blocking output').attributes('data-setup')
+    expect(key()).toBe('oneshot:blocking:v1:55:2:main')
+    await wrapper.findAll('button').find((item) => item.text() === 'Alternate plans')!.trigger('click')
+    await flushPromises()
+    await wrapper.get('.shot-plans select').setValue('4')
+    await flushPromises()
+    expect(wrapper.get('.shot-blocking output').text()).toBe('Window angle')
+    expect(key()).toBe('oneshot:blocking:v1:55:2:4')
+    await wrapper.get('.shot-plans select').setValue('')
+    expect(key()).toBe('oneshot:blocking:v1:55:2:main')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('finds missing linked files and opens the approved shot References dialog', async () => {
   const shotDraft = { ...shot, ref: 'Hidden draft', lens: '50mm' }
   const approved = { ...shot, id: 2, ref: 'Approved opener', status: 'approved' }
