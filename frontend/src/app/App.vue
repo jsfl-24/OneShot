@@ -174,6 +174,7 @@ const projectTools = [
   { tool: 'shots', label: 'Shot Planning', icon: 'shots', menuIcon: '▣' },
   { tool: 'storyboard', label: 'Storyboard', icon: 'storyboard', menuIcon: '▥' },
   { tool: 'animatic', label: 'Animatic', icon: 'animatic', menuIcon: '▷' },
+  { tool: 'production', label: 'Production', icon: 'production', menuIcon: '▦' },
   { tool: 'export', label: 'Export', icon: 'export', menuIcon: '↓' },
 ] as const
 const commands: Record<'File' | 'Edit' | 'View' | 'Help', Command[]> = {

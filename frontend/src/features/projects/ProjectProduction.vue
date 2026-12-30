@@ -1,0 +1,394 @@
+<script setup lang="ts">
+import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
+import { getProduction, localDateTime, savedDateTime, saveProduction, type SavedProduction } from '../../services/production'
+import {
+  exteriorNight, reviewDay, reviewSceneCandidates, sceneLocation,
+  type ProductionSchedule,
+} from '../../services/production-schedule'
+import type { Scene } from '../../services/screenplays'
+import ProductionWindows from './ProductionWindows.vue'
+import RecoveryDraftActions from './RecoveryDraftActions.vue'
+import { useRecoveryDraft } from './useRecoveryDraft'
+
+const props = defineProps<{ screenplayId: number; scenes: Scene[] }>()
+const empty = (): ProductionSchedule => ({ actors: [], locations: [], scenes: [], days: [] })
+const schedule = ref(empty())
+const version = ref<number>()
+const loading = ref(true)
+const saving = ref(false)
+const error = ref('')
+const notice = ref('')
+const dayId = ref<string>()
+const sceneId = ref(props.scenes[0]?.id)
+const sceneSetup = ref<HTMLDetailsElement>()
+const actorName = ref('')
+const assignment = ref<number>()
+const request = new AbortController()
+onScopeDispose(() => request.abort())
+
+const recovery = useRecoveryDraft(
+  () => `production:${props.screenplayId}`, () => version.value,
+  () => schedule.value, (value) => { schedule.value = value }, () => saving.value,
+)
+const savedSnapshot = ref('')
+const needsSave = computed(() => JSON.stringify(schedule.value) !== savedSnapshot.value)
+
+function loadSnapshot(snapshot: SavedProduction) {
+  version.value = snapshot.version
+  schedule.value = snapshot.schedule
+  savedSnapshot.value = JSON.stringify(snapshot.schedule)
+  dayId.value ??= snapshot.schedule.days[0]?.id
+}
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    loadSnapshot(await getProduction(props.screenplayId, request.signal))
+    recovery.load()
+    if (!schedule.value.days.some((item) => item.id === dayId.value)) dayId.value = schedule.value.days[0]?.id
+  } catch (cause) {
+    if (!request.signal.aborted) error.value = cause instanceof Error ? cause.message : 'Could not load Production.'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function save() {
+  if (version.value === undefined || saving.value || recovery.stale.value) return
+  saving.value = true
+  error.value = notice.value = ''
+  try {
+    loadSnapshot(await saveProduction(props.screenplayId, {
+      version: version.value, schedule: schedule.value,
+    }, request.signal))
+    recovery.clear()
+    notice.value = 'Schedule saved.'
+  } catch (cause) {
+    if (!request.signal.aborted) error.value = cause instanceof Error ? cause.message : 'Could not save the schedule.'
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(load)
+
+const dayIndex = computed(() => schedule.value.days.findIndex((item) => item.id === dayId.value))
+const day = computed(() => schedule.value.days[dayIndex.value])
+const review = computed(() => reviewDay(schedule.value, props.scenes, dayIndex.value))
+const candidates = computed(() => reviewSceneCandidates(schedule.value, props.scenes, dayIndex.value))
+const suggestions = computed(() => candidates.value.filter(({ slot }) => !slot.issues.length))
+const rejected = computed(() => candidates.value.filter(({ slot }) => slot.issues.length))
+const pickedScene = computed(() => props.scenes.find((item) => item.id === sceneId.value))
+const estimate = computed(() => schedule.value.scenes.find((item) => item.scene_id === sceneId.value))
+const normalized = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase()
+const distinctNames = (names: string[]) => [...new Map(names.filter((name) => name.trim())
+  .map((name) => [normalized(name), name.trim()])).values()].sort()
+const characters = computed(() => distinctNames(props.scenes.flatMap((scene) => scene.characters)))
+const locations = computed(() => distinctNames(props.scenes.map(sceneLocation)))
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+})
+const format = (time: Date) => Number.isNaN(time.getTime()) ? 'Unconfirmed' : dateFormatter.format(time)
+const sceneLabel = (scene: Scene) => `Scene ${scene.scene_number} · ${scene.heading}`
+const actorFor = (character: string) => schedule.value.actors.find(({ characters }) =>
+  characters.some((name) => normalized(name) === normalized(character)))
+const locationFor = (name: string) => schedule.value.locations.find((item) => normalized(item.name) === normalized(name))
+const sceneActors = computed(() => [...new Set((pickedScene.value?.characters ?? [])
+  .map((character) => actorFor(character)?.name).filter((name): name is string => Boolean(name)))])
+const assignedDay = (id: number) => schedule.value.days.find((item) => item.scene_ids.includes(id))
+watch(dayId, () => { assignment.value = undefined })
+
+// Editing a saved day's inputs invalidates its confirmation until reviewed again.
+const scheduleInputs = computed(() => JSON.stringify({
+  ...schedule.value, days: schedule.value.days.map(({ id, name, call, scene_ids }) => ({ id, name, call, scene_ids })),
+}))
+watch(scheduleInputs, () => {
+  if (loading.value || saving.value) return
+  for (const item of schedule.value.days) item.confirmed = false
+  notice.value = ''
+}, { flush: 'sync' })
+
+function addDay() {
+  let number = schedule.value.days.length + 1
+  while (schedule.value.days.some((item) => item.name === `Day ${number}`)) number++
+  const id = crypto.randomUUID()
+  schedule.value.days.push({ id, name: `Day ${number}`, call: '', scene_ids: [], confirmed: false })
+  dayId.value = id
+}
+
+function removeDay() {
+  if (!day.value || day.value.scene_ids.length) return
+  schedule.value.days.splice(dayIndex.value, 1)
+  dayId.value = schedule.value.days[0]?.id
+}
+
+function assign(id: number) {
+  const destination = day.value
+  if (!destination || destination.scene_ids.includes(id)) return
+  const source = assignedDay(id)
+  if (source) source.scene_ids = source.scene_ids.filter((item) => item !== id)
+  destination.scene_ids.push(id)
+  assignment.value = undefined
+}
+
+function move(index: number, direction: number) {
+  const ids = day.value?.scene_ids
+  const another = index + direction
+  if (ids && another >= 0 && another < ids.length) {
+    const id = ids[index]
+    ids[index] = ids[another]
+    ids[another] = id
+  }
+}
+
+function addActor() {
+  const name = actorName.value.trim()
+  if (!name || schedule.value.actors.some((item) => normalized(item.name) === normalized(name))) return
+  schedule.value.actors.push({ name, characters: [], availability: null })
+  actorName.value = ''
+}
+
+function mapCharacter(character: string, event: Event) {
+  const name = (event.target as HTMLSelectElement).value
+  const previous = actorFor(character)
+  if (previous) previous.characters = previous.characters.filter((item) => normalized(item) !== normalized(character))
+  schedule.value.actors.find((item) => item.name === name)?.characters.push(character)
+}
+
+function addLocation(name: string) {
+  schedule.value.locations.push({ name, group: '', availability: null, night_windows: null })
+}
+
+function addEstimate() {
+  if (!pickedScene.value || estimate.value) return
+  schedule.value.scenes.push({
+    scene_id: pickedScene.value.id, minutes: 0, setup_minutes: 0, travel_minutes: 0, look_change_minutes: 0, looks: {},
+  })
+}
+
+function openEstimate(id: number) {
+  sceneId.value = id
+  if (sceneSetup.value) {
+    sceneSetup.value.open = true
+    sceneSetup.value.querySelector('select')?.focus()
+  }
+}
+
+function readLook(actor: string) {
+  const looks = estimate.value?.looks
+  return looks && Object.hasOwn(looks, actor) ? looks[actor] : ''
+}
+
+const estimateFields = [
+  ['minutes', 'Scene'], ['setup_minutes', 'Setup'], ['travel_minutes', 'Travel'], ['look_change_minutes', 'Look change'],
+] as const
+
+function setMinutes(field: typeof estimateFields[number][0], event: Event) {
+  if (!estimate.value) return
+  const input = event.target as HTMLInputElement
+  if (input.validity.valid) estimate.value[field] = input.valueAsNumber || 0
+  else input.value = String(estimate.value[field])
+}
+
+function setLook(actor: string, event: Event) {
+  const value = (event.target as HTMLInputElement).value.trim()
+  if (!estimate.value) return
+  if (value) estimate.value.looks = { ...estimate.value.looks, [actor]: value }
+  else delete estimate.value.looks[actor]
+}
+</script>
+
+<template>
+  <p v-if="loading" role="status">Loading shoot schedule…</p>
+  <template v-else>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <button v-if="version === undefined" type="button" @click="load">Retry</button>
+    <fieldset v-else class="production" :disabled="saving || recovery.stale.value">
+      <div class="production-toolbar">
+        <h3>Shoot days</h3>
+        <select v-model="dayId" aria-label="Shoot day">
+          <option v-if="!schedule.days.length" :value="undefined">No shoot days</option>
+          <option v-for="item in schedule.days" :key="item.id" :value="item.id">{{ item.name || 'Untitled day' }}</option>
+        </select>
+        <button type="button" class="quiet" @click="addDay">Add shoot day</button>
+        <button type="button" class="save-schedule" :disabled="!needsSave" @click="save">{{ saving ? 'Saving…' : 'Save schedule' }}</button>
+      </div>
+      <p v-if="notice" role="status">{{ notice }}</p>
+      <section v-if="day" aria-label="Selected shoot day" class="day-plan">
+        <div class="day-time">
+          <label>Day name <input v-model.trim="day.name" maxlength="100" required></label>
+          <label>Call
+            <input type="datetime-local" required :value="localDateTime(day.call)"
+              @change="day.call = savedDateTime(($event.target as HTMLInputElement).value)">
+          </label>
+          <p>Wrap <strong>{{ format(review.wrap) }}</strong> · 12 hours</p>
+          <button type="button" class="quiet" :disabled="!!day.scene_ids.length" @click="removeDay">Remove empty day</button>
+        </div>
+        <p v-if="!review.slots.length">Assign a scene to plan this day.</p>
+        <div v-else class="schedule-table">
+          <table>
+            <caption>Shooting order</caption>
+            <thead><tr><th scope="col">Slot</th><th scope="col">Scene and location</th><th scope="col">Cast and looks</th><th scope="col">Order</th></tr></thead>
+            <tbody>
+              <tr v-for="(slot, index) in review.slots" :key="slot.scene.id">
+                <td>{{ format(slot.start) }}<br>{{ format(slot.end) }}</td>
+                <th scope="row">
+                  <button type="button" class="quiet" @click="openEstimate(slot.scene.id)">{{ sceneLabel(slot.scene) }}</button>
+                  <p>{{ sceneLocation(slot.scene) || 'Location unconfirmed' }} · {{ exteriorNight(slot.scene) ? 'Exterior night' : slot.scene.time_of_day || 'Time unconfirmed' }}</p>
+                  <ul v-if="slot.issues.length" class="slot-issues">
+                    <li v-for="issue in slot.issues" :key="issue.message" :class="issue.kind">
+                      {{ issue.kind === 'conflict' ? 'Conflict' : 'Unconfirmed' }} · {{ issue.message }}
+                    </li>
+                  </ul>
+                </th>
+                <td>
+                  <p v-for="actor in slot.actors" :key="actor">{{ actor }} · {{ slot.looks[actor] || 'Look unconfirmed' }}</p>
+                  <p v-if="slot.lookChanges.length">Look changes · {{ slot.lookChanges.join(', ') }}</p>
+                </td>
+                <td>
+                  <button type="button" class="quiet" :disabled="index === 0"
+                    :aria-label="`Move scene ${slot.scene.scene_number} earlier`" @click="move(index, -1)">↑</button>
+                  <button type="button" class="quiet" :disabled="index === review.slots.length - 1"
+                    :aria-label="`Move scene ${slot.scene.scene_number} later`" @click="move(index, 1)">↓</button>
+                  <button type="button" class="quiet" :aria-label="`Unschedule scene ${slot.scene.scene_number}`"
+                    @click="day.scene_ids = day.scene_ids.filter((id) => id !== slot.scene.id)">Unschedule</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="production-toolbar">
+          <label>Scene assignment
+            <select v-model="assignment">
+              <option :value="undefined">Choose a scene</option>
+              <option v-for="scene in scenes.filter((item) => assignedDay(item.id)?.id !== day?.id)" :key="scene.id" :value="scene.id">
+                {{ sceneLabel(scene) }} · {{ assignedDay(scene.id)?.name || 'Unscheduled' }}
+              </option>
+            </select>
+          </label>
+          <button type="button" :disabled="assignment === undefined" @click="assignment !== undefined && assign(assignment)">Assign to day</button>
+        </div>
+        <details>
+          <summary>Scene suggestions</summary>
+          <p v-if="!suggestions.length">No unscheduled scenes fit the confirmed time and availability.</p>
+          <ul v-else>
+            <li v-for="candidate in suggestions" :key="candidate.slot.scene.id">
+              <strong>{{ sceneLabel(candidate.slot.scene) }}</strong>
+              <p>{{ format(candidate.slot.start) }} – {{ format(candidate.slot.end) }} · {{ candidate.addedBookingDays }} additional actor booking days</p>
+              <p v-if="candidate.bookedActors.length">Already booked · {{ candidate.bookedActors.join(', ') }}</p>
+              <p v-if="candidate.proximity < 2">{{ candidate.proximity === 0 ? 'Same location' : 'Nearby location group' }}</p>
+              <p v-if="candidate.slot.lookChanges.length">Look changes · {{ candidate.slot.lookChanges.join(', ') }}</p>
+              <button type="button" @click="assign(candidate.slot.scene.id)">Add Scene {{ candidate.slot.scene.scene_number }} to day</button>
+            </li>
+          </ul>
+          <details v-if="rejected.length">
+            <summary>Scenes that need review</summary>
+            <ul>
+              <li v-for="candidate in rejected" :key="candidate.slot.scene.id">
+                <strong>{{ sceneLabel(candidate.slot.scene) }}</strong>
+                <p v-for="issue in candidate.slot.issues" :key="issue.message" :class="issue.kind">
+                  {{ issue.kind === 'conflict' ? 'Conflict' : 'Unconfirmed' }} · {{ issue.message }}
+                </p>
+              </li>
+            </ul>
+          </details>
+        </details>
+        <button v-if="!day.confirmed || review.issues.length" type="button"
+          :disabled="!review.slots.length || !!review.issues.length" @click="day.confirmed = true">Confirm shoot day</button>
+        <section v-else class="call-sheet" aria-label="Call sheet">
+          <h4>Call sheet · {{ day.name }}</h4>
+          <p>Call {{ format(review.call) }} · Wrap {{ format(review.wrap) }}</p>
+          <h5>Actor calls</h5>
+          <ul><li v-for="{ actor, time } in review.actorCalls" :key="actor">{{ actor }} · {{ format(time) }}</li></ul>
+          <h5>Shooting order</h5>
+          <ol>
+            <li v-for="slot in review.slots" :key="slot.scene.id">
+              {{ format(slot.start) }} · {{ sceneLabel(slot.scene) }} · {{ sceneLocation(slot.scene) }}
+              <strong v-if="exteriorNight(slot.scene)"> · Exterior night</strong>
+              <p v-if="slot.actors.length">{{ slot.actors.map((actor) => `${actor}: ${slot.looks[actor]}`).join(' · ') }}</p>
+            </li>
+          </ol>
+        </section>
+      </section>
+      <details>
+        <summary>Cast and availability</summary>
+        <div class="production-toolbar">
+          <label>Actor name <input v-model="actorName" maxlength="100" @keydown.enter.prevent="addActor"></label>
+          <button type="button" class="quiet" :disabled="!actorName.trim() || schedule.actors.some(({ name }) => normalized(name) === normalized(actorName))"
+            @click="addActor">Add actor</button>
+        </div>
+        <div class="cast-map">
+          <label v-for="character in characters" :key="character">{{ character }}
+            <select :value="actorFor(character)?.name ?? ''" @change="mapCharacter(character, $event)">
+              <option value="">Unmapped</option>
+              <option v-for="actor in schedule.actors" :key="actor.name" :value="actor.name">{{ actor.name }}</option>
+            </select>
+          </label>
+        </div>
+        <ProductionWindows v-for="actor in schedule.actors" :key="actor.name" v-model="actor.availability" :label="`${actor.name} availability`" />
+      </details>
+      <details>
+        <summary>Locations and night windows</summary>
+        <p v-if="!locations.length">Resolve scene locations in Breakdown.</p>
+        <section v-for="location in locations" :key="location" class="location-settings">
+          <h4>{{ location }}</h4>
+          <template v-for="entry in schedule.locations.filter((item) => locationFor(location) === item)" :key="entry.name">
+            <label>Nearby location group <input v-model.trim="entry.group" maxlength="100" placeholder="e.g. Kitchen property"></label>
+            <ProductionWindows v-model="entry.availability" label="Location availability" />
+            <ProductionWindows v-model="entry.night_windows" label="Exterior night hours" />
+          </template>
+          <button v-if="!locationFor(location)" type="button" class="quiet" @click="addLocation(location)">Set availability for {{ location }}</button>
+        </section>
+      </details>
+      <details ref="sceneSetup">
+        <summary>Scene estimates and looks</summary>
+        <label>Scene
+          <select v-model="sceneId">
+            <option v-for="scene in scenes" :key="scene.id" :value="scene.id">{{ sceneLabel(scene) }}</option>
+          </select>
+        </label>
+        <button v-if="pickedScene && !estimate" type="button" class="quiet" @click="addEstimate">Add estimate</button>
+        <template v-if="estimate">
+          <div class="cast-map">
+            <label v-for="[field, label] in estimateFields" :key="field">{{ label }} minutes
+              <input type="number" :min="field === 'minutes' ? 1 : 0" max="1440" step="1" required
+                :value="estimate[field]" @change="setMinutes(field, $event)">
+            </label>
+          </div>
+          <label v-for="actor in sceneActors" :key="actor">{{ actor }} look
+            <input :value="readLook(actor)" maxlength="200" @change="setLook(actor, $event)">
+          </label>
+        </template>
+      </details>
+    </fieldset>
+    <RecoveryDraftActions v-if="recovery.saved.value || recovery.error.value" :recovery="recovery" :disabled="saving" />
+  </template>
+</template>
+
+<style scoped>
+.production { border: 0; margin: 0; padding: 0; min-width: 0; }
+.production h3, .production h4, .production h5 { margin-block: 0; }
+.production p { margin-block: 4px; }
+.production-toolbar, .day-time, .cast-map { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.save-schedule { margin-inline-start: auto; }
+.day-time { align-items: center; }
+.day-plan, .production > details { padding-block: var(--space-3); border-block-end: 1px solid var(--shell-line); }
+.production summary { cursor: pointer; font-weight: 700; }
+.production details[open] > summary { margin-block-end: var(--space-2); }
+.production label { display: grid; gap: 4px; font-weight: 500; }
+.production input, .production select {
+  font: inherit; min-width: 0; max-width: 100%;
+  color: var(--text); background: var(--shell-surface); border: 1px solid var(--shell-line);
+  border-radius: 6px; padding: 5px 8px;
+}
+.schedule-table { overflow-x: auto; margin-block: var(--space-3); }
+.schedule-table table { border-collapse: collapse; width: 100%; min-width: 38rem; }
+.schedule-table caption { text-align: start; font-weight: 700; padding-block-end: var(--space-2); }
+.schedule-table td, .schedule-table th { padding: var(--space-2); border-block-end: 1px solid var(--shell-line); text-align: start; vertical-align: top; }
+.schedule-table th { font-weight: 600; }
+.slot-issues { padding-inline-start: 1.2rem; font-weight: 400; }
+.conflict { color: var(--accent); }
+.day-plan > details, .day-plan > button, .call-sheet, .cast-map, .location-settings { margin-block-start: var(--space-3); }
+.call-sheet { padding: var(--space-3); background: var(--shell-surface); border-inline-start: 2px solid var(--accent); }
+</style>

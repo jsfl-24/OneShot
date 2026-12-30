@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     Field,
     StrictBool,
@@ -91,6 +92,82 @@ class ProjectSummary(ProjectRead):
     analyzed_scene_count: int
     shot_count: int
     scenes_with_shots: int
+
+
+ProductionName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+ProductionText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
+ProductionMinutes = Annotated[int, Field(strict=True, ge=0, le=1440)]
+
+
+class ProductionWindow(BaseModel, extra="forbid"):
+    start: AwareDatetime
+    end: AwareDatetime
+
+    @model_validator(mode="after")
+    def validate_order(self):
+        if self.end <= self.start:
+            raise ValueError("The availability window must end after it starts.")
+        return self
+
+
+class ProductionActor(BaseModel, extra="forbid"):
+    name: ProductionName
+    characters: list[ProductionName] = Field(max_length=500)
+    availability: list[ProductionWindow] | None = Field(max_length=500)
+
+
+class ProductionLocation(BaseModel, extra="forbid"):
+    name: ProductionName
+    group: ProductionText
+    availability: list[ProductionWindow] | None = Field(max_length=500)
+    night_windows: list[ProductionWindow] | None = Field(max_length=500)
+
+
+class ProductionScene(BaseModel, extra="forbid"):
+    scene_id: Annotated[int, Field(strict=True, ge=1, le=2**63 - 1)]
+    minutes: ProductionMinutes
+    setup_minutes: ProductionMinutes
+    travel_minutes: ProductionMinutes
+    look_change_minutes: ProductionMinutes
+    looks: dict[ProductionName, ProductionText] = Field(max_length=500)
+
+
+class ProductionDay(BaseModel, extra="forbid"):
+    id: ProductionName
+    name: ProductionName
+    call: AwareDatetime
+    scene_ids: list[Annotated[int, Field(strict=True, ge=1, le=2**63 - 1)]] = Field(max_length=2000)
+    confirmed: StrictBool
+
+
+class ProductionDocument(BaseModel, extra="forbid"):
+    actors: list[ProductionActor] = Field(default_factory=list, max_length=500)
+    locations: list[ProductionLocation] = Field(default_factory=list, max_length=500)
+    scenes: list[ProductionScene] = Field(default_factory=list, max_length=2000)
+    days: list[ProductionDay] = Field(default_factory=list, max_length=1000)
+
+    @model_validator(mode="after")
+    def validate_unique_entries(self):
+        def normalized(value: str) -> str:
+            return " ".join(value.casefold().split())
+
+        unique = {
+            "Actor names": [normalized(actor.name) for actor in self.actors],
+            "Characters assigned to actors": [normalized(name) for actor in self.actors for name in actor.characters],
+            "Location names": [normalized(location.name) for location in self.locations],
+            "Scene details": [scene.scene_id for scene in self.scenes],
+            "Shoot day IDs": [day.id for day in self.days],
+            "Scene assignments": [scene_id for day in self.days for scene_id in day.scene_ids],
+        }
+        for label, values in unique.items():
+            if len(values) != len(set(values)):
+                raise ValueError(f"{label} must be unique.")
+        return self
+
+
+class ProductionState(BaseModel, extra="forbid"):
+    version: int = Field(strict=True, ge=0, le=2**63 - 1)
+    schedule: ProductionDocument
 
 
 # --- Film Bible and scene breakdown ---

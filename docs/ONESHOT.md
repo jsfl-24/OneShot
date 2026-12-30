@@ -32,9 +32,26 @@ relationships when choosing coverage.
 ## Application boundaries
 
 The bottom dock opens Projects, Screenplay, Breakdown, Shot Planning,
-Storyboard, Animatic, and Export in the same window. The scene workspaces share
+Storyboard, Animatic, Production, and Export in the same window. The scene workspaces share
 scene selection. Back and Forward revisit project workspaces and respect
 the same unsaved-draft safeguards as the dock.
+
+### Production
+
+Choose the screenplay revision, then enter actor and location availability,
+night windows, scene estimates and actor looks. Add shoot days and assign
+scenes in shooting order. Each day has a 12-hour window from call to wrap,
+with dates shown across midnight. Times are displayed in the device's
+local time zone.
+
+Review conflicting and unconfirmed inputs before confirming a day and
+opening its call sheet. Suggestions check the slot after the last assigned scene and
+prioritize scenes that need fewer additional actor bookings, nearby
+locations and fewer look changes. Confirm assignments yourself.
+
+Schedules are saved per revision in the local project database. They
+are currently outside portable project backups and project duplication.
+Scheduling preserves screenplay order, shot approvals and playback timing.
 
 ### Animatic
 

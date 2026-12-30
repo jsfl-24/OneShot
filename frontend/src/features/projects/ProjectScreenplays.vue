@@ -8,6 +8,7 @@ import BreakdownContextPreview from './BreakdownContextPreview.vue'
 import SceneBreakdownLinks from './SceneBreakdownLinks.vue'
 import SceneShots from './SceneShots.vue'
 import SceneAnimatic from './SceneAnimatic.vue'
+import ProjectProduction from './ProjectProduction.vue'
 import SceneStoryboard from './SceneStoryboard.vue'
 import ScreenplayComparison from './ScreenplayComparison.vue'
 import SceneLocationForm from './SceneLocationForm.vue'
@@ -175,7 +176,7 @@ async function reorderScene(scene: Scene, direction: -1 | 1) {
 }
 
 function onSceneNavigationKey(event: KeyboardEvent) {
-  if (tool.value === 'export' || bibleVisible.value) return
+  if (tool.value === 'export' || tool.value === 'production' || bibleVisible.value) return
   if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing
     && !event.repeat && !(event.target instanceof HTMLElement
       && (event.target.matches('input, textarea, select') || event.target.isContentEditable))) {
@@ -421,11 +422,37 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
     </template>
   </section>
 
-  <template v-if="tool !== 'export'">
+  <template v-if="tool !== 'export' && tool !== 'production'">
     <p v-if="analyzing" role="status">Analyzing scenes…</p>
     <p v-else-if="analysisComplete" role="status">Scene analysis complete.</p>
     <p v-if="analysisError" role="alert">{{ analysisError }}</p>
   </template>
+  <section v-if="tool === 'production'" class="screenplays" aria-labelledby="production-heading">
+    <h2 id="production-heading">Production</h2>
+    <p v-if="loading" role="status">Loading screenplays…</p>
+    <div v-else-if="listFailed">
+      <p role="alert">Couldn’t load screenplays.</p>
+      <button type="button" @click="loadScreenplays">Retry</button>
+    </div>
+    <template v-else-if="selectedId === undefined">
+      <p>Upload a screenplay to start a shoot schedule.</p>
+      <button type="button" @click="openScreenplay">Open Screenplay</button>
+    </template>
+    <template v-else>
+      <label v-if="scriptOptions.length > 1" class="breakdown-script">
+        Current screenplay
+        <select :value="selectedId" :disabled="scriptBusy" @change="selectScreenplay">
+          <option v-for="script in scriptOptions" :key="script.id" :value="script.id">{{ script.label }}</option>
+        </select>
+      </label>
+      <p v-if="loadingScenes" role="status">Loading scenes…</p>
+      <div v-else-if="scenesFailed">
+        <p role="alert">Couldn’t load scenes.</p>
+        <button type="button" @click="sceneRetry++">Retry</button>
+      </div>
+      <ProjectProduction v-else :key="selectedId" :screenplay-id="selectedId" :scenes="orderedScenes" />
+    </template>
+  </section>
 
   <h2 v-if="tool === 'storyboard'">Storyboard</h2>
   <template v-if="tool === 'animatic'">
@@ -480,7 +507,8 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
     </template>
   </section>
 
-  <section v-if="selectedId !== undefined" v-show="tool !== 'export' && !bibleVisible" class="screenplays" aria-labelledby="scenes-heading">
+  <section v-if="selectedId !== undefined" v-show="tool !== 'export' && tool !== 'production' && !bibleVisible"
+    class="screenplays" aria-labelledby="scenes-heading">
     <h2 id="scenes-heading">Scenes</h2>
     <ScreenplayRegenerate
       v-show="tool === 'shots'"

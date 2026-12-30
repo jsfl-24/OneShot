@@ -2,8 +2,8 @@
 
 ## Next session
 
-**2D Blocking is available in Shot Planning.** Review the
-[blocking workflow](ONESHOT.md#2d-blocking) with the director.
+**Production scheduling is available.** Review the
+[shoot schedule workflow](ONESHOT.md#production) with the director.
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.
@@ -75,10 +75,12 @@ and acceptance checks.
    prop and camera markers, approximate camera direction, and one
    locally saved setup per scene and plan. Movement paths, sight lines
    and potential 180-degree crossings are follow-up work.
-7. **Production.** Use reviewed breakdowns to schedule by location, cast
-   availability, equipment and day/night needs. Estimate setup times and
-   budgets, produce call sheets and printable checklists, and record takes
-   or completion. Reschedule a day without changing script or playback order.
+7. **Production.** The first release plans 12-hour shoot days around actor and location
+   availability, actor looks and exterior nights. Suggest nearby scenes
+   that can reduce actor booking days. Produce a call sheet from the
+   confirmed schedule. Rescheduling preserves script and playback order.
+   Equipment scheduling, budgets, checklists and take tracking follow.
+   [Detailed implementation plan](PRODUCTION.md)
 8. **Professional delivery.** Extend approved-shot CSV and PDF with XLSX,
    storyboard sheets, production books, structured JSON and a portable
    OneShot archive. Add OpenTimelineIO and FCPXML for editorial handoff.

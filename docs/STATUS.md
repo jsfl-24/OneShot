@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **2D Blocking grid implemented**
+> Current phase: **Production shoot scheduling implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,18 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Production shoot scheduling
+
+- Production saves shoot schedules by screenplay revision. It checks
+  actor and location availability, look changes, exterior-night windows
+  and 12-hour wrap; ranks nearby scenes by additional actor bookings;
+  and shows a call sheet for a confirmed day.
+- Two disposable migration checks, one focused API test, four focused
+  frontend tests, Vue type checking and targeted Ruff passed. No
+  project database was migrated and no test server was started.
+- Schedules are stored in SQLite. Portable backups and project
+  duplication currently exclude them.
 
 ## 2D Blocking
 

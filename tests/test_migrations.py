@@ -27,6 +27,7 @@ from tests.verify_migration_schema import (
     ORDER,
     PLANS,
     PRIOR,
+    PRODUCTION,
     SCHEMA,
     verify,
 )
@@ -232,7 +233,7 @@ def test_lighting_notes_upgrade_preserves_shots(populated):
         before = conn.execute("SELECT * FROM shots ORDER BY position").fetchall()
         conn.execute("INSERT INTO alternate_shot_plans (scene_id, name, drafts) VALUES (1, 'Coverage', '[]')")
         conn.commit()
-    command.upgrade(config, "head")
+    command.upgrade(config, LIGHTING)
     verify(path, LIGHTING)
     with closing(sqlite3.connect(path)) as conn:
         assert conn.execute("SELECT * FROM shots ORDER BY position").fetchall() == [(*row, None) for row in before]
@@ -243,6 +244,25 @@ def test_lighting_notes_upgrade_preserves_shots(populated):
         conn.commit()
     with pytest.raises(RuntimeError, match="clear saved lighting notes"):
         command.downgrade(config, PLANS)
+
+
+def test_production_upgrade_preserves_scene_and_shot_order(populated):
+    path, config, _ = populated
+    command.upgrade(config, LIGHTING)
+    with closing(sqlite3.connect(path)) as conn:
+        scenes = conn.execute("SELECT * FROM scenes ORDER BY id").fetchall()
+        shots = conn.execute("SELECT * FROM shots ORDER BY position").fetchall()
+    command.upgrade(config, "head")
+    verify(path, PRODUCTION)
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute("SELECT * FROM scenes ORDER BY id").fetchall() == scenes
+        assert conn.execute("SELECT * FROM shots ORDER BY position").fetchall() == shots
+        assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        conn.execute("INSERT INTO production_schedules VALUES (1, 1, '{}')")
+        conn.commit()
+    with pytest.raises(RuntimeError, match="Saved production schedules"):
+        command.downgrade(config, LIGHTING)
 
 
 def test_confirmation_preserves_legacy_settings_without_consent(populated):
@@ -339,8 +359,8 @@ def test_fresh_install_matches_migrated_schema(target, monkeypatch):
         db.init_db()
     finally:
         engine.dispose()
-    verify(path, LIGHTING)
-    command.stamp(config, LIGHTING)
+    verify(path, PRODUCTION)
+    command.stamp(config, PRODUCTION)
     command.check(config)
 
 

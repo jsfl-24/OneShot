@@ -11,6 +11,7 @@ from fastapi.responses import StreamingResponse
 from oneshot.api.deps import DbSession
 from oneshot.api.errors import http_error
 from oneshot.schemas import (
+    ProductionState,
     RevisionCarryRequest,
     SceneListResponse,
     SceneOrderUpdate,
@@ -22,6 +23,7 @@ from oneshot.schemas import (
 from oneshot.services import (
     locations,
     pipeline_service,
+    production,
     scene_service,
     screenplay_service,
     shot_service,
@@ -29,6 +31,22 @@ from oneshot.services import (
 from oneshot.services.errors import ConflictError, InvalidDataError, NotFoundError
 
 router = APIRouter(prefix="/screenplays", tags=["screenplays"])
+
+
+@router.get("/{screenplay_id}/production", response_model=ProductionState)
+def get_production_schedule(screenplay_id: int, session: DbSession):
+    try:
+        return production.get_schedule(screenplay_id, session)
+    except NotFoundError as exc:
+        raise http_error(exc) from exc
+
+
+@router.put("/{screenplay_id}/production", response_model=ProductionState)
+def save_production_schedule(screenplay_id: int, payload: ProductionState, session: DbSession):
+    try:
+        return production.save_schedule(screenplay_id, payload, session)
+    except (ConflictError, InvalidDataError, NotFoundError) as exc:
+        raise http_error(exc) from exc
 
 
 @router.post("/{screenplay_id}/carry-forward")

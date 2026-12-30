@@ -1,0 +1,47 @@
+# Production shoot schedule
+
+## First release
+
+- Work from one screenplay revision at a time. Reuse scene numbers,
+  locations, characters and day/night details from Breakdown. Map
+  characters to booked actors and mark missing details for review.
+- Enter dated availability windows for actors and locations. Create a
+  shoot day by setting a local call date and time. Wrap is 12 elapsed
+  hours later, with both dates visible for overnight shoots.
+- Assign scenes to a day and arrange their shooting order independently
+  of screenplay and shot playback order. Show unscheduled scenes.
+  Estimate time using scene, setup, travel and look-change allowances.
+  Check each scene's interval against actor and location availability
+  and the day’s wrap. Distinguish conflicts from unconfirmed availability.
+- Record each actor's required look per scene, including wardrobe, hair
+  or makeup. Group compatible looks where possible and flag
+  changes that need prep time. Flag exterior night scenes and group
+  nearby ones into overnight windows that fit the required night hours.
+- Suggest unscheduled scenes that fit the remaining time, confirmed
+  availability and look requirements. Rank candidates by additional
+  actor booking days needed, then location proximity and look changes.
+  Use director-defined location groups for proximity. Explain which
+  actors are already booked and what could require another day.
+  The assistant director confirms every assignment.
+- Build a call sheet from the confirmed shoot day with call and wrap
+  dates and times, scene shooting order, locations, actor calls,
+  look notes and exterior-night requirements.
+
+## Acceptance example
+
+Day 1 runs 22:00 Tuesday to 10:00 Wednesday. Three kitchen scenes use
+Actors 1 and 2, and a courtyard scene uses Actor 3. Suggest an unscheduled
+scene on the same property that uses all three actors in their existing
+looks if its time fits their availability and the location window.
+Adding it uses the actors' existing booking day. If Actor 3 is unavailable
+for the proposed slot, flag that conflict and keep the scene unscheduled.
+
+Verify an overnight location closing early, unconfirmed availability,
+a required look change, and a scene that would run past wrap. Compare
+the saved screenplay order, shot approvals and playback order before
+and after rescheduling. Approved shot durations stay with Animatic.
+
+## Storage
+
+The local database stores one versioned schedule per screenplay revision.
+Portable backups and project duplication currently exclude schedules.

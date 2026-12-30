@@ -71,7 +71,7 @@ test('shares scenes across tools and resumes a project from the library', async 
     await flushPromises()
     expect(wrapper.get('.scene-text').text()).toBe('Script for scene 21')
     expect(wrapper.findAll('.workspace-nav .icon-control').map((control) => control.attributes('aria-label')))
-      .toEqual(['Projects', 'Screenplay', 'Breakdown', 'Shot Planning', 'Storyboard', 'Animatic', 'Export'])
+      .toEqual(['Projects', 'Screenplay', 'Breakdown', 'Shot Planning', 'Storyboard', 'Animatic', 'Production', 'Export'])
     expect(wrapper.get('.history-controls button:first-child').attributes('aria-label')).toBe('Back')
     await wrapper.get('button[aria-controls=production-constraints]').trigger('click')
     const inspector = wrapper.get('#production-constraints')

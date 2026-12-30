@@ -46,6 +46,10 @@ Revision `ba23760e7069` adds a nullable lighting note to main-plan shots.
 Existing shots start with an empty note. Downgrade stops while main or
 alternate plans contain saved lighting notes.
 
+Revision `755c4ac74520` adds a table for saved shoot schedules, keyed
+by screenplay revision. Downgrade stops if any production schedules
+exist.
+
 Upgrade before starting the new backend against an existing database.
 
 ## Data safeguards
@@ -58,8 +62,8 @@ checks now return 404 for missing or mismatched parents.
 
 Uploaded files need a separate backup. Project deletion checks conflicting
 references and shared paths under a short write lock. It removes scene elements
-before Film Bible entries and scenes, and constraints, alternate plans and shots before their
-parent rows. File removal after
+before Film Bible entries and scenes. It removes constraints, alternate
+plans, shots and production schedules before their parent rows. File removal after
 commit is best effort. Ingestion creates files exclusively and commits the
 screenplay and scenes together. Crashes or filesystem errors can still leave
 orphan files. Verify references across projects before removing any file.
@@ -75,7 +79,7 @@ consistent SQLite backup before changing existing data. Verify the backup with
 `PRAGMA integrity_check` and record row counts, shot IDs, scene ordering and
 approval states for comparison. Rehearse on a disposable copy first.
 
-Run `uv run alembic heads` and expect only `ba23760e7069`. For an existing file,
+Run `uv run alembic heads` and expect only `755c4ac74520`. For an existing file,
 run `uv run alembic current`. Stop on errors, unexpected revisions or mismatches.
 The first historical revision assumes tables exist. Never replay it on an
 empty database. Startup creates missing tables but cannot upgrade existing ones.
@@ -104,17 +108,19 @@ empty database. Startup creates missing tables but cannot upgrade existing ones.
   with the schema verifier, then run `uv run alembic upgrade head`.
 - **Alternate plans baseline.** Verify the reported `2e51828659cc` revision
   with the schema verifier, then run `uv run alembic upgrade head`.
+- **Lighting notes baseline.** Verify the reported `ba23760e7069` revision
+  with the schema verifier, then run `uv run alembic upgrade head`.
 - **Fresh installation only.** Confirm the target is new and empty. Run
   `uv run python -c "import oneshot.db_models; from oneshot.db import init_db; init_db()"`.
-  Run `uv run python tests/verify_migration_schema.py oneshot.db ba23760e7069`.
+  Run `uv run python tests/verify_migration_schema.py oneshot.db 755c4ac74520`.
   Only after a match record the exact revision with
-  `uv run alembic stamp ba23760e7069`.
+  `uv run alembic stamp 755c4ac74520`.
 - **Already at this revision.** Proceed directly to verification.
 
 ## Verify and recover
 
-Run `uv run alembic current`, confirm `ba23760e7069`, then run
-`uv run python tests/verify_migration_schema.py oneshot.db ba23760e7069`
+Run `uv run alembic current`, confirm `755c4ac74520`, then run
+`uv run python tests/verify_migration_schema.py oneshot.db 755c4ac74520`
 and `uv run alembic check`. Compare all recorded counts, shot IDs, ordering
 and statuses. Confirm pre-M6.6 markers start NULL and existing edit markers are preserved.
 

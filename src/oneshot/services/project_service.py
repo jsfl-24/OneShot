@@ -16,6 +16,7 @@ from oneshot.db_models import (
     AssetLink,
     FilmBibleEntry,
     ProductionConstraints,
+    ProductionSchedule,
     Project,
     ProjectAsset,
     Scene,
@@ -715,12 +716,14 @@ def delete_project(project_id: int, session: Session) -> bool:
                 logger.warning("Skipped cleanup for an unsafe project asset path.")
 
         scene_ids = select(Scene.id).where(Scene.project_id == project_id)
+        screenplay_ids = select(Screenplay.id).where(Screenplay.project_id == project_id)
         asset_ids = select(ProjectAsset.id).where(ProjectAsset.project_id == project_id)
         for model, condition in (
             (AssetLink, AssetLink.asset_id.in_(asset_ids)),
             (ProjectAsset, ProjectAsset.project_id == project_id),
             (SceneElement, SceneElement.scene_id.in_(scene_ids)),
             (AlternateShotPlan, AlternateShotPlan.scene_id.in_(scene_ids)),
+            (ProductionSchedule, ProductionSchedule.screenplay_id.in_(screenplay_ids)),
             (FilmBibleEntry, FilmBibleEntry.project_id == project_id),
             (ProductionConstraints, ProductionConstraints.project_id == project_id),
             (Shot, Shot.scene_id.in_(scene_ids)),

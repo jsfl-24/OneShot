@@ -65,6 +65,14 @@ class Screenplay(SQLModel, table=True):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
+class ProductionSchedule(SQLModel, table=True):
+    __tablename__ = "production_schedules"
+
+    screenplay_id: int = Field(primary_key=True, foreign_key="screenplays.id")
+    version: int
+    data: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+
+
 class Scene(SQLModel, table=True):
     __tablename__ = "scenes"
     __table_args__ = (
