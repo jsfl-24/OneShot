@@ -6,7 +6,7 @@ import {
   type CameraPreset, type DraftEdit, type Shot, type ShotNoteField, type ShotTableField,
 } from '../../services/shots'
 
-const props = defineProps<{ shots: Shot[]; locked: boolean }>()
+const props = withDefaults(defineProps<{ shots: Shot[]; locked: boolean; canReorder?: boolean }>(), { canReorder: true })
 const emit = defineEmits<{
   edit: [ids: number[], edit: DraftEdit]
   move: [id: number, targetId: number]
@@ -133,10 +133,11 @@ function drop(shot: Shot) {
     <table>
       <thead><tr>
         <th scope="col">Select</th><th scope="col">Shot</th>
+        <th v-if="$slots.favourite" scope="col">Favourite</th>
         <th v-for="field in fields" :key="field.key" scope="col">{{ field.label }}</th>
         <th v-for="field in noteFields" :key="field.key" scope="col">{{ field.label }}</th>
         <th v-if="$slots.references" scope="col">References</th>
-        <th scope="col">Draft order</th>
+        <th v-if="canReorder" scope="col">Draft order</th>
       </tr></thead>
       <tbody>
         <tr v-for="shot in shots" :key="shot.id"
@@ -144,6 +145,7 @@ function drop(shot: Shot) {
           <td><input v-if="shot.status !== 'approved'" v-model="selected" type="checkbox" :value="shot.id"
             :aria-label="'Select ' + shot.ref" :disabled="locked"></td>
           <th scope="row">{{ shot.ref }} <small>{{ shot.status }}</small></th>
+          <td v-if="$slots.favourite"><slot name="favourite" :shot="shot" /></td>
           <td v-for="field in fields" :key="field.key">
             <span v-if="shot.status === 'approved'">{{ shot[field.key] }}</span>
             <select v-else-if="field.options" :value="shot[field.key]" :disabled="locked"
@@ -161,7 +163,7 @@ function drop(shot: Shot) {
               :aria-label="field.label + ' for ' + shot.ref" @change="saveNote(shot, field.key, $event)" />
           </td>
           <td v-if="$slots.references"><slot name="references" :shot="shot" /></td>
-          <td class="order-controls">
+          <td v-if="canReorder" class="order-controls">
             <template v-if="shot.status !== 'approved'">
               <span class="drag-handle" :draggable="!locked && drafts.length > 1"
                 title="Drag to reorder draft" aria-hidden="true" @dragstart="drag(shot.id, $event)" @dragend="dragged = undefined">⠿</span>

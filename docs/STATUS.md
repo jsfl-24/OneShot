@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Shot Planning annotations implemented**
+> Current phase: **Shot Planning favourites implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,15 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Shot favourites
+
+- Star shots from the table or cards and filter the selected plan to
+  favourites in playback order. Stars are stored locally on the device.
+  Alternate drafts have independent favourites and approved shots
+  share their stars across plans.
+- Two focused Vue checks passed with disposable fixtures, covering
+  starring, filtering and local persistence. Vue type checking passed.
 
 ## Shot annotations
 

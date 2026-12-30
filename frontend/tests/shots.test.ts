@@ -24,6 +24,66 @@ const shot = {
   constraint_warnings: [],
 }
 
+test('stars shots locally and filters each plan in playback order', async () => {
+  const approved = { ...shot, id: 2, ref: 'Approved shot', status: 'approved', created_at: '2026-12-28T12:00:00Z' }
+  const altDraft = { ...shot, id: -1, ref: 'Alternate draft' }
+  const mainShots = [approved, shot]
+  const base = '/api/shots/scenes/2/plans'
+  const request = vi.fn(async (url: string, options?: RequestInit) => {
+    expect(options?.method).toBeUndefined()
+    if (url === '/api/scenes/2/shots') return Response.json(mainShots)
+    if (url === base) return Response.json([{ id: 4, name: 'Coverage' }, { id: 5, name: 'Tighter' }])
+    if ([`${base}/4`, `${base}/5`].includes(url)) return Response.json([approved, altDraft])
+    throw new Error(`Unexpected request ${url}`)
+  })
+  vi.stubGlobal('fetch', request)
+  const props = { sceneId: 2, projectId: 50, constraintsReady: true }
+  const storageKey = 'oneshot:shot-favourites:v1:50:2'
+  const previous = localStorage.getItem(storageKey)
+  localStorage.removeItem(storageKey)
+  let wrapper = mount(SceneShots, { props })
+  const button = (label: string) => wrapper.findAll('button').find((item) => item.text() === label)!
+  const star = (ref: string) => wrapper.get(`[aria-label="Favourite ${ref}"]`)
+  const filter = () => wrapper.get('.shot-filter select')
+  const names = () => wrapper.findAll('tbody th').map((row) => row.text())
+  try {
+    await flushPromises()
+    await star(shot.ref).trigger('click')
+    await star(approved.ref).trigger('click')
+    await button('Show table').trigger('click')
+    await filter().setValue('favourites')
+    expect(names()).toEqual(['Approved shot approved', `${shot.ref} draft`])
+    expect(wrapper.find('[draggable], [aria-label^="Move "]').exists()).toBe(false)
+    await button('Alternate plans').trigger('click')
+    await flushPromises()
+    const plans = () => wrapper.get('.shot-plans select')
+    await plans().setValue('4')
+    await flushPromises()
+    expect(names()).toEqual(['Approved shot approved'])
+    await filter().setValue('all')
+    await star(altDraft.ref).trigger('click')
+    await filter().setValue('favourites')
+    expect(names()).toEqual(['Approved shot approved', 'Alternate draft draft'])
+    await plans().setValue('5')
+    await flushPromises()
+    expect(names()).toEqual(['Approved shot approved'])
+    wrapper.unmount()
+    wrapper = mount(SceneShots, { props })
+    await flushPromises()
+    expect(star(shot.ref).attributes('aria-pressed')).toBe('true')
+    expect(star(approved.ref).attributes('aria-pressed')).toBe('true')
+    await star(shot.ref).trigger('click')
+    await filter().setValue('favourites')
+    expect(wrapper.findAll('.shot-list h4').map((row) => row.text())).toEqual(['Approved shot approved'])
+    await star(approved.ref).trigger('click')
+    expect(wrapper.text()).toContain('No favourite shots in this plan.')
+  } finally {
+    wrapper.unmount()
+    if (previous === null) localStorage.removeItem(storageKey)
+    else localStorage.setItem(storageKey, previous)
+  }
+})
+
 test.each([
   ['main', 'lighting_notes', 'Lighting notes'],
   ['alternate', 'lighting_notes', 'Lighting notes'],
@@ -302,7 +362,7 @@ test('previews approved storyboard frames in playback order without changing the
   const wrapper = mount(SceneShots, { props: { sceneId: 2, constraintsReady: true } })
   try {
     await flushPromises()
-    await wrapper.get('#shot-filter').setValue('draft')
+    await wrapper.get('.shot-filter select').setValue('draft')
     const preview = wrapper.get<HTMLDetailsElement>('details.storyboard')
     preview.element.open = true
     expect(preview.get('summary').text()).toBe('Storyboard · 2 approved')
@@ -399,7 +459,7 @@ test('reports missing opening and character coverage across the whole shot list'
   })
   try {
     await flushPromises()
-    await wrapper.get('#shot-filter').setValue('approved')
+    await wrapper.get('.shot-filter select').setValue('approved')
     const coverage = () => wrapper.get('.shot-coverage').findAll('li').map((gap) => gap.text())
     expect(coverage()).toEqual([
       'A Wide or Extreme Wide establishing shot is needed at the start.',
@@ -529,7 +589,7 @@ test('filters approved shots and drafts without changing saved approval states',
     await flushPromises()
     expect(wrapper.findAll('.shot-list > li')).toHaveLength(3)
 
-    await wrapper.get('#shot-filter').setValue('approved')
+    await wrapper.get('.shot-filter select').setValue('approved')
     expect(wrapper.findAll('.shot-list > li').map((item) => item.text())).toEqual([
       expect.stringContaining('Scene 02 - Shot 02'),
     ])
@@ -537,7 +597,7 @@ test('filters approved shots and drafts without changing saved approval states',
     expect(wrapper.findAll('.shot-action').map((button) => button.attributes('aria-label')))
       .not.toContain('Delete Scene 02 - Shot 02')
 
-    await wrapper.get('#shot-filter').setValue('draft')
+    await wrapper.get('.shot-filter select').setValue('draft')
     expect(wrapper.findAll('.shot-list > li')).toHaveLength(2)
     expect(wrapper.text()).toContain('2 of 3')
     expect(request).toHaveBeenCalledTimes(1)

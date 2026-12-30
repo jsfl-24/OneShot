@@ -107,6 +107,11 @@ the main or alternate plan. The column displays existing Director
 notes. Edit the text and leave the cell to save, or clear it to remove
 the note. Approved annotations are read-only in the table.
 
+Star draft or approved shots from the table or cards. Choose **Show → Favourites**
+to see starred shots in the current plan in playback order. Return to **All shots**
+to reorder drafts. Stars are stored on this device. Main and alternate drafts
+have separate favourites, and shared approved shots show the same star across plans.
+
 ### Alternate shot plans
 
 In Shot Planning, open **Alternate plans** and choose **New alternate**
