@@ -7,6 +7,7 @@ import FilmBible from './FilmBible.vue'
 import BreakdownContextPreview from './BreakdownContextPreview.vue'
 import SceneBreakdownLinks from './SceneBreakdownLinks.vue'
 import SceneShots from './SceneShots.vue'
+import SceneAnimatic from './SceneAnimatic.vue'
 import SceneStoryboard from './SceneStoryboard.vue'
 import ScreenplayComparison from './ScreenplayComparison.vue'
 import SceneLocationForm from './SceneLocationForm.vue'
@@ -54,7 +55,8 @@ const screenplayQuery = ref('')
 const sceneQuery = ref('')
 const sceneFilter = ref<'all' | 'analyzed' | 'needs-analysis'>('all')
 const orderMode = ref(false)
-const editingOrder = computed(() => tool.value !== 'breakdown' && orderMode.value)
+const canEditOrder = computed(() => tool.value !== 'breakdown' && tool.value !== 'animatic')
+const editingOrder = computed(() => canEditOrder.value && orderMode.value)
 const sceneList = ref<HTMLOListElement>()
 const reorderingSceneId = ref<number>()
 const reorderError = ref('')
@@ -426,6 +428,15 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
   </template>
 
   <h2 v-if="tool === 'storyboard'">Storyboard</h2>
+  <template v-if="tool === 'animatic'">
+    <h2>Animatic</h2>
+    <label v-if="scriptOptions.length > 1" class="breakdown-script">
+      Current screenplay
+      <select :value="selectedId" :disabled="scriptBusy" @change="selectScreenplay">
+        <option v-for="script in scriptOptions" :key="script.id" :value="script.id">{{ script.label }}</option>
+      </select>
+    </label>
+  </template>
   <section v-if="tool === 'breakdown'" class="breakdown" aria-labelledby="breakdown-heading">
     <h2 id="breakdown-heading" ref="breakdownHeading" tabindex="-1">Breakdown</h2>
     <div class="breakdown-views" role="group" aria-label="Breakdown views">
@@ -457,12 +468,13 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
       @open-scene="openBibleScene"
     />
   </section>
-  <section v-if="(tool === 'shots' || tool === 'storyboard') && selectedId === undefined" class="screenplays">
+  <section v-if="(tool === 'shots' || tool === 'storyboard' || tool === 'animatic') && selectedId === undefined" class="screenplays">
     <h2 v-if="tool === 'shots'">Shot Planning</h2>
     <p v-if="loading" role="status">Loading screenplays…</p>
     <template v-else>
       <p v-if="listFailed" role="alert">Couldn’t load screenplays.</p>
       <p v-else-if="tool === 'storyboard'">Upload a screenplay and approve shots to start a storyboard.</p>
+      <p v-else-if="tool === 'animatic'">Upload a screenplay and approve shots to start an animatic.</p>
       <p v-else>Upload a screenplay and analyze its scenes to start planning shots.</p>
       <button type="button" @click="openScreenplay">Open Screenplay</button>
     </template>
@@ -495,7 +507,7 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
             <option value="needs-analysis">Needs analysis</option>
           </select>
           <button v-if="sceneQuery || sceneFilter !== 'all'" type="button" @click="sceneQuery = ''; sceneFilter = 'all'">Clear filters</button>
-          <button v-else-if="tool !== 'breakdown'" type="button" :aria-pressed="editingOrder" @click="orderMode = !orderMode">{{ editingOrder ? 'Done' : 'Reorder' }}</button>
+          <button v-else-if="canEditOrder" type="button" :aria-pressed="editingOrder" @click="orderMode = !orderMode">{{ editingOrder ? 'Done' : 'Reorder' }}</button>
           <p v-if="editingOrder">Moves save immediately. Script numbers stay the same.</p>
           <p v-else-if="!visibleScenes.length" role="status">No matching scenes.</p>
           <p v-else-if="visibleIndex < 0" role="status">The selected scene is outside these results.</p>
@@ -520,13 +532,13 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
       </div>
       <div v-if="selectedScene" class="scene-body">
         <header class="scene-heading">
-          <h3>Scene {{ selectedScene.scene_number }} · {{ selectedScene.heading }}</h3>
+          <h3 v-if="tool !== 'animatic'">Scene {{ selectedScene.scene_number }} · {{ selectedScene.heading }}</h3>
           <div v-if="scenes.length > 1" class="scene-navigation" role="group" aria-label="Quick scene navigation">
             <button type="button" aria-label="Previous scene" title="Previous scene (Alt + ←)" :disabled="visibleIndex <= 0" @click="navigateScene(-1)">←</button>
             <button type="button" aria-label="Next scene" title="Next scene (Alt + →)" :disabled="visibleIndex < 0 || visibleIndex === visibleScenes.length - 1" @click="navigateScene(1)">→</button>
           </div>
         </header>
-        <div v-show="tool !== 'storyboard' && tool !== 'breakdown'">
+        <div v-show="tool !== 'storyboard' && tool !== 'breakdown' && tool !== 'animatic'">
           <SceneLocationForm :key="selectedScene.id" :scene="selectedScene" :disabled="analyzing || batchRegenerating || !!shotBusyIds.size" @saved="sceneLocationSaved" />
         </div>
         <div v-if="tool === 'breakdown'" class="scene-breakdown">
@@ -564,6 +576,12 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
           :key="selectedScene.id"
           :scene-id="selectedScene.id"
           :updating="batchRegenerating || shotBusyIds.has(selectedScene.id)"
+        />
+        <SceneAnimatic
+          v-if="tool === 'animatic'"
+          :project-id="projectId"
+          :scene-id="selectedScene.id"
+          :scenes="orderedScenes"
         />
         <div v-show="tool === 'screenplay'" ref="readingPane" class="tool-pane" @focusin="rememberPaneFocus('screenplay', $event)">
           <p v-if="selectedScene.raw_text" class="scene-text">{{ selectedScene.raw_text }}</p>

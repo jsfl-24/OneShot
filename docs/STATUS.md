@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Shot Planning dependency checks implemented**
+> Current phase: **Silent Animatic player implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,17 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Silent Animatic player
+
+- Animatic plays approved shots across the selected screenplay revision,
+  starting at the shared scene selection. Linked storyboard stills or
+  placeholders stay on screen for the saved shot durations.
+- The player displays action, dialogue and explicit screenplay transition
+  cues. Play, pause, scrub and shot jumps leave shot data untouched.
+- One focused Vue test passed on disposable fixtures, covering playback,
+  subtitles, transition cues and missing frames. Vue type checking
+  passed. No migration or test server was needed.
 
 ## Shot dependency checks
 

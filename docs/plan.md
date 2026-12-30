@@ -2,15 +2,15 @@
 
 ## Next session
 
-**Animatic is the next milestone.** Play approved storyboard shots in
-order with screenplay subtitles and the saved duration of each shot.
+**Silent Animatic playback is available.** Review the
+[Animatic workflow](ONESHOT.md#animatic) with the director.
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.
 
 UI cleanup is paused after step 6 of 8. Keep image generation and model
-selection with the storyboard collaborator. Breakdown is the sixth dock
-destination and sits between Screenplay and Shot Planning.
+selection with the storyboard collaborator. Animatic sits between
+Storyboard and Export.
 
 ## Suite roadmap
 

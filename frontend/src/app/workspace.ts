@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 
-export type ProjectTool = 'screenplay' | 'breakdown' | 'shots' | 'storyboard' | 'export'
+export type ProjectTool = 'screenplay' | 'breakdown' | 'shots' | 'storyboard' | 'animatic' | 'export'
 
 export const useWorkspace = defineStore('workspace', {
   state: () => ({

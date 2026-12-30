@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ name: 'projects' | 'script' | 'breakdown' | 'shots' | 'storyboard' | 'export' | 'back' | 'forward' }>()
+defineProps<{ name: 'projects' | 'script' | 'breakdown' | 'shots' | 'storyboard' | 'animatic' | 'export' | 'back' | 'forward' }>()
 </script>
 
 <template>
@@ -24,6 +24,8 @@ defineProps<{ name: 'projects' | 'script' | 'breakdown' | 'shots' | 'storyboard'
 .icon-shots::after { left: 6px; top: 5px; border-block: 3px solid transparent; border-inline-start: 5px solid; }
 .icon-storyboard::before { inset: 2px 1px; border: 1.5px solid; border-radius: 2px; }
 .icon-storyboard::after { inset: 5px 7px; width: 1.5px; background: currentColor; }
+.icon-animatic::before { inset: 3px 2px; border-block: 1.5px solid; }
+.icon-animatic::after { left: 6px; top: 5px; border-block: 3px solid transparent; border-inline-start: 5px solid; }
 .icon-export::before { inset: 1px 3px; border-block-end: 1.5px solid; background: linear-gradient(currentColor, currentColor) center top / 1.5px 9px no-repeat; }
 .icon-export::after { top: 4px; left: 5px; width: 6px; height: 6px; border-block-end: 1.5px solid; border-inline-end: 1.5px solid; transform: rotate(45deg); }
 .icon-back::before, .icon-forward::before { inset: 7px 2px auto; height: 1.5px; background: currentColor; }
