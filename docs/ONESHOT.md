@@ -112,6 +112,10 @@ to see starred shots in the current plan in playback order. Return to **All shot
 to reorder drafts. Stars are stored on this device. Main and alternate drafts
 have separate favourites, and shared approved shots show the same star across plans.
 
+Shot durations are shown in seconds. **Scene total**, **Approved** and
+**Drafts** show minutes and seconds for the selected plan. Totals use
+all saved shots in that plan, including rows hidden by filters.
+
 ### Alternate shot plans
 
 In Shot Planning, open **Alternate plans** and choose **New alternate**

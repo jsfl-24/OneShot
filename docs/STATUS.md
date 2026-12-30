@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Shot Planning favourites implemented**
+> Current phase: **Shot Planning duration totals implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,14 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Shot and scene duration totals
+
+- The selected main or alternate plan shows total, approved and draft
+  durations from saved shots. Shot filters leave these totals intact.
+- One focused Vue test passed with disposable fixtures, covering totals,
+  draft duration edits, plan switching and filters. Vue type checking
+  passed.
 
 ## Shot favourites
 

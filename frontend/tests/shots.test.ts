@@ -24,6 +24,52 @@ const shot = {
   constraint_warnings: [],
 }
 
+test('totals saved shot durations across edits, filters and plan switches', async () => {
+  const approved = { ...shot, id: 2, ref: 'Approved shot', status: 'approved', duration: 9 }
+  const draft = { ...shot, duration: 14 }
+  const alternate = { ...draft, id: -1, duration: 56 }
+  const base = '/api/shots/scenes/2'
+  const request = vi.fn(async (url: string, options?: RequestInit) => {
+    if (url === '/api/scenes/2/shots') return Response.json([approved, draft])
+    if (url === `${base}/plans`) return Response.json([{ id: 4, name: 'Coverage' }])
+    if (url === `${base}/plans/4`) return Response.json([approved, alternate])
+    if (url === `${base}/drafts` && options?.method === 'PATCH') {
+      expect(JSON.parse(String(options.body))).toEqual({ shot_ids: [draft.id], changes: { duration: 16 } })
+      return Response.json([approved, { ...draft, duration: 16 }])
+    }
+    throw new Error(`Unexpected request ${url}`)
+  })
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, projectId: 51, constraintsReady: true } })
+  const button = (label: string) => wrapper.findAll('button').find((item) => item.text() === label)!
+  const totals = () => wrapper.findAll('.scene-duration dd').map((value) => value.text())
+  try {
+    await flushPromises()
+    expect(totals()).toEqual(['0:23', '0:09', '0:14'])
+    await wrapper.get('.shot-filter select').setValue('approved')
+    expect(wrapper.findAll('.shot-list > li')).toHaveLength(1)
+    expect(totals()).toEqual(['0:23', '0:09', '0:14'])
+    await button('Show table').trigger('click')
+    expect(wrapper.find('[aria-label="Seconds for Approved shot"]').exists()).toBe(false)
+    await wrapper.get(`[aria-label="Seconds for ${shot.ref}"]`).setValue('16')
+    await flushPromises()
+    expect(totals()).toEqual(['0:25', '0:09', '0:16'])
+    expect(wrapper.findAll('tbody th').map((row) => row.text())).toEqual(['Approved shot approved', `${shot.ref} draft`])
+    await button('Alternate plans').trigger('click')
+    await flushPromises()
+    await wrapper.get('.shot-plans select').setValue('4')
+    await flushPromises()
+    expect(totals()).toEqual(['1:05', '0:09', '0:56'])
+    await wrapper.get('.shot-filter select').setValue('favourites')
+    expect(wrapper.find('tbody').exists()).toBe(false)
+    expect(totals()).toEqual(['1:05', '0:09', '0:56'])
+    await wrapper.get('.shot-plans select').setValue('')
+    expect(totals()).toEqual(['0:25', '0:09', '0:16'])
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('stars shots locally and filters each plan in playback order', async () => {
   const approved = { ...shot, id: 2, ref: 'Approved shot', status: 'approved', created_at: '2026-12-28T12:00:00Z' }
   const altDraft = { ...shot, id: -1, ref: 'Alternate draft' }

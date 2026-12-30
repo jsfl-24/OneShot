@@ -87,6 +87,12 @@ const interactionBusy = computed(() => busy.value || loading.value || editorOpen
 const controlsLocked = computed(() => interactionBusy.value || props.batchBusy || loadFailed.value)
 const tableShots = computed(() => planId.value === undefined ? shots.value : planShots.value)
 const drafts = computed(() => tableShots.value.filter((shot) => shot.status !== 'approved'))
+const sceneDuration = computed(() => tableShots.value.reduce((seconds, shot) => seconds + shot.duration, 0))
+const draftDuration = computed(() => drafts.value.reduce((seconds, shot) => seconds + shot.duration, 0))
+
+function formatDuration(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
 const favouritesOnly = computed(() => shotFilter.value === 'favourites')
 watch([showTable, activePlan], ([table, plan]) => {
   if ((table || plan) && !favouritesOnly.value) shotFilter.value = 'all'
@@ -610,6 +616,11 @@ onMounted(() => {
     </div>
     <button v-if="!activePlan && shots.length && !loadFailed" type="button" class="shot-action" :disabled="controlsLocked"
       @click="showTable = !showTable">{{ showTable ? 'Show cards' : 'Show table' }}</button>
+    <dl v-if="!loading && !loadFailed && !planLoadFailed" class="scene-duration" aria-label="Scene durations in minutes and seconds">
+      <div><dt>Scene total</dt><dd>{{ formatDuration(sceneDuration) }}</dd></div>
+      <div><dt>Approved</dt><dd>{{ formatDuration(sceneDuration - draftDuration) }}</dd></div>
+      <div><dt>Drafts</dt><dd>{{ formatDuration(draftDuration) }}</dd></div>
+    </dl>
     <p v-if="activePlan && !drafts.length && !loadFailed && !planLoadFailed">No drafts in this alternate plan.</p>
     <div v-if="!loadFailed && !planLoadFailed && ((!activePlan && !showTable && shots.length > 1) || (projectId !== undefined && tableShots.length))" class="shot-filter">
       <label :for="`shot-filter-${sceneId}`">Show</label>
@@ -735,6 +746,13 @@ onMounted(() => {
 .shot-coverage h4, .shot-coverage ul, .shot-coverage p { margin-block: 0 4px; }
 .shot-filter { display: flex; align-items: center; gap: 8px; margin-block: 12px; }
 .shot-filter select { font: inherit; padding: 6px 8px; border: 1px solid var(--shell-line); border-radius: 8px; background: var(--shell-surface); color: var(--text); }
+.scene-duration {
+  display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-block: var(--space-3);
+  padding: var(--space-2) var(--space-3); border: 1px solid var(--shell-line);
+  border-radius: 8px; background: var(--shell-surface);
+}
+.scene-duration > div { display: flex; align-items: baseline; gap: var(--space-2); }
+.scene-duration dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .shot-actions, .delete-confirm { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 8px; }
 .delete-confirm p { flex-basis: 100%; }
 .shot-action { color: var(--text); background: var(--shell-surface); border-color: var(--shell-line); padding: 5px 8px; }
