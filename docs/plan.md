@@ -2,8 +2,8 @@
 
 ## Next session
 
-**Deeper coverage checks are available in Shot Planning.** Review the
-[shot table workflow](ONESHOT.md#shot-table) before selecting the next
+**Shot dependency checks are available in Shot Planning.** Review the
+[shot references workflow](ONESHOT.md#shot-references) before selecting the next
 Professional Shot Planning feature.
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
@@ -63,7 +63,7 @@ and acceptance checks.
    presets, lighting notes, shot references, annotations, favourites and
    scene duration totals are implemented. Coverage reviews openers,
    character tags, dialogue gaps, repeated setups and production constraints.
-   Dependency checks are follow-up work.
+   Dependency checks flag missing files for linked shot references.
    Verify switching alternatives preserves approved references and undo.
 5. **Animatic.** Build a timeline from approved shots in playback order.
    Start with timed placeholders for missing frames, a playhead, scrub,

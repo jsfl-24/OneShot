@@ -6,6 +6,7 @@ import {
   type AlternateShotPlan, type DraftEdit, type Shot, type ShotFields, type ShotList,
 } from '../../services/shots'
 import { shotCanEstablish } from '../../services/scene-opening'
+import { listAssets, type Asset } from '../../services/assets'
 import ShotEditor from './ShotEditor.vue'
 import ShotTable from './ShotTable.vue'
 import ShotReferences from './ShotReferences.vue'
@@ -40,12 +41,14 @@ onUnmounted(() => {
 
 const shots = ref<Shot[]>([])
 const referenceId = ref<number>()
-const referenceShot = computed(() => shots.value.find((shot) => shot.id === referenceId.value))
+const referenceAssetId = ref<number>()
+const referenceShot = computed(() => tableShots.value.find((shot) => shot.id === referenceId.value))
 let referenceOpener: HTMLElement | undefined
 
-function openReferences(shot: Shot, event: MouseEvent) {
+function openReferences(shot: Shot, event: MouseEvent, assetId?: number) {
   if (controlsLocked.value || shot.id <= 0) return
   referenceOpener = event.currentTarget as HTMLElement
+  referenceAssetId.value = assetId
   referenceId.value = shot.id
 }
 
@@ -87,6 +90,42 @@ const busy = computed(() => generating.value || mutating.value || regenerating.v
 const interactionBusy = computed(() => busy.value || loading.value || editorOpen.value || deleting.value !== undefined)
 const controlsLocked = computed(() => interactionBusy.value || props.batchBusy || loadFailed.value)
 const tableShots = computed(() => planId.value === undefined ? shots.value : planShots.value)
+const checkedAssets = ref<Asset[]>()
+const checkingDependencies = ref(false)
+const dependencyError = ref(false)
+const hasReferenceTargets = computed(() => tableShots.value.some((shot) => shot.id > 0))
+const missingReferences = computed(() => {
+  const missing = new Map<number, Asset[]>()
+  for (const asset of checkedAssets.value ?? []) {
+    if (!asset.missing) continue
+    for (const link of asset.links) {
+      if (link.target_kind === 'shot' && link.target_id > 0) {
+        const references = missing.get(link.target_id) ?? []
+        references.push(asset)
+        missing.set(link.target_id, references)
+      }
+    }
+  }
+  return tableShots.value.flatMap((shot) => (missing.get(shot.id) ?? []).map((asset) => ({ shot, asset })))
+})
+
+async function checkDependencies() {
+  if (props.projectId === undefined || checkingDependencies.value) return
+  checkingDependencies.value = true
+  checkedAssets.value = undefined
+  dependencyError.value = false
+  try {
+    checkedAssets.value = await listAssets(props.projectId, lifetime.signal)
+  } catch {
+    if (!lifetime.signal.aborted) dependencyError.value = true
+  } finally {
+    checkingDependencies.value = false
+  }
+}
+
+function onDependenciesToggle(event: Event) {
+  if ((event.currentTarget as HTMLDetailsElement).open) void checkDependencies()
+}
 const drafts = computed(() => tableShots.value.filter((shot) => shot.status !== 'approved'))
 const sceneDuration = computed(() => tableShots.value.reduce((seconds, shot) => seconds + shot.duration, 0))
 const draftDuration = computed(() => drafts.value.reduce((seconds, shot) => seconds + shot.duration, 0))
@@ -588,6 +627,26 @@ onMounted(() => {
         <li v-for="gap in coverageGaps" :key="gap">{{ gap }}</li>
       </ul>
       <p v-else>No coverage flags in this plan.</p>
+      <details v-if="projectId !== undefined && hasReferenceTargets" class="shot-dependencies"
+        @toggle="onDependenciesToggle">
+        <summary>Shot dependencies</summary>
+        <p v-if="checkingDependencies" role="status">Checking linked files…</p>
+        <p v-else-if="dependencyError" role="alert">Couldn’t check linked files.</p>
+        <template v-else-if="checkedAssets">
+          <p v-if="!missingReferences.length">No missing shot references.</p>
+          <ul v-else aria-label="Missing shot references">
+            <li v-for="{ shot, asset } in missingReferences" :key="`${shot.id}:${asset.id}`">
+              {{ shot.ref }} · {{ asset.filename }} · File missing
+              <button type="button" class="shot-action" :disabled="controlsLocked"
+                :aria-label="`View references for ${shot.ref}: ${asset.filename}`"
+                @click="openReferences(shot, $event, asset.id)">View references</button>
+            </li>
+          </ul>
+        </template>
+        <button v-if="!checkingDependencies" type="button" class="quiet" @click="checkDependencies">
+          {{ checkedAssets ? 'Check again' : dependencyError ? 'Retry' : 'Check linked files' }}
+        </button>
+      </details>
     </section>
     <p v-if="loading" role="status">Checking saved shots…</p>
     <div v-else-if="loadFailed">
@@ -726,7 +785,7 @@ onMounted(() => {
       </details>
     </div>
     <ShotReferences v-if="projectId !== undefined && referenceShot && active"
-      :project-id="projectId" :shot="referenceShot" @close="closeReferences" />
+      :project-id="projectId" :shot="referenceShot" :initial-asset-id="referenceAssetId" @close="closeReferences" />
     <Teleport v-if="editorOpen && active" :to="editorTarget ?? 'body'" :disabled="!editorTarget">
       <ShotEditor :scene-id="sceneId" :shot="editing" :busy="mutating" :error="editError" @dismiss="closeEditor" @save="saveEdit" />
     </Teleport>
@@ -768,6 +827,9 @@ onMounted(() => {
 }
 .shot-coverage { border-inline-start: 2px solid var(--shell-line); padding-inline-start: 10px; margin-block: 12px; }
 .shot-coverage h4, .shot-coverage ul, .shot-coverage p { margin-block: 0 4px; }
+.shot-dependencies { margin-block-start: var(--space-2); }
+.shot-dependencies summary { cursor: pointer; font-weight: 700; }
+.shot-dependencies li { margin-block: var(--space-2); }
 .shot-filter { display: flex; align-items: center; gap: 8px; margin-block: 12px; }
 .shot-filter select { font: inherit; padding: 6px 8px; border: 1px solid var(--shell-line); border-radius: 8px; background: var(--shell-surface); color: var(--text); }
 .scene-duration {

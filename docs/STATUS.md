@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Deeper Shot Planning coverage implemented**
+> Current phase: **Shot Planning dependency checks implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,14 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Shot dependency checks
+
+- Coverage checks for missing files linked to shots in the selected plan.
+  A finding opens the existing References dialog with the file selected.
+  Use the project Assets library to relink missing files.
+- A focused Vue test and Vue type checking passed. The test used
+  disposable fixtures. No migration or test server was needed.
 
 ## Deeper shot coverage checks
 

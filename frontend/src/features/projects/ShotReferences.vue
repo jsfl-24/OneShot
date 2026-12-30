@@ -5,7 +5,7 @@ import { linkAsset, listAssets, unlinkAsset, type Asset } from '../../services/a
 import type { Shot } from '../../services/shots'
 import AssetPreview from './AssetPreview.vue'
 
-const props = defineProps<{ projectId: number; shot: Shot }>()
+const props = defineProps<{ projectId: number; shot: Shot; initialAssetId?: number }>()
 const emit = defineEmits<{ close: [] }>()
 const dialog = useTemplateRef('dialog')
 const assets = ref<Asset[]>([])
@@ -15,7 +15,7 @@ const error = ref('')
 const loadFailed = ref(false)
 const search = ref('')
 const selectedId = ref<number>()
-const previewId = ref<number>()
+const previewId = ref(props.initialAssetId)
 const request = new AbortController()
 const unregister = inject(draftAutosaveKey, undefined)?.register({
   dirty: () => false, save: () => true, discard: () => {}, busy: () => busy.value,
@@ -112,6 +112,7 @@ onMounted(() => {
         </li>
       </ul>
       <AssetPreview v-if="preview" :key="preview.id" :asset="preview" />
+      <p v-if="preview?.missing">Use Assets in the project header to relink this file.</p>
       <form v-if="editable" @submit.prevent="link">
         <label>Search project assets <input v-model="search" type="search" :disabled="busy" @input="selectedId = undefined"></label>
         <p v-if="!candidates.length">No available assets match. Import files from the project asset library.</p>

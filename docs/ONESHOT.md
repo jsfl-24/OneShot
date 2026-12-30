@@ -142,6 +142,12 @@ draft, search the project's local assets and link an existing file.
 Choose a linked file to preview or open it. Unlinking removes only
 that shot's reference. Approved-shot references are read-only here.
 
+Open **Coverage → Shot dependencies** to check the selected plan's
+linked shot references for missing local files. Open a finding to see
+the file in References. Relink it in **Assets** in the project header,
+then choose **Check again**. The check includes shared approved shots
+and main-plan drafts, including shots hidden by filters.
+
 ### Continuity and change review
 
 Open **What this scene will use** in Breakdown. Compare an explicitly

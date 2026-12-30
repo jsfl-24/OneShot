@@ -24,6 +24,58 @@ const shot = {
   constraint_warnings: [],
 }
 
+test('finds missing linked files and opens the approved shot References dialog', async () => {
+  const shotDraft = { ...shot, ref: 'Hidden draft', lens: '50mm' }
+  const approved = { ...shot, id: 2, ref: 'Approved opener', status: 'approved' }
+  const base = '/api/projects/54/assets'
+  const file = { project_id: 54, media_type: 'image/png', byte_size: 24, missing: true }
+  const link = (id: number, target_id: number, target_kind = 'shot') => ({ id, target_id, target_kind, label: '' })
+  const assets = [
+    { ...file, id: 3, name: 'Renamed lamp', filename: 'lamp.png', links: [link(1, 2)] },
+    { ...file, id: 4, name: 'Window', filename: 'window.png', links: [link(2, 1)] },
+    { ...file, id: 5, name: 'Storyboard', filename: 'storyboard.png', links: [link(3, 2, 'storyboard')] },
+    { ...file, id: 6, name: 'Existing', filename: 'exists.png', missing: false, links: [link(4, 1)] },
+    { ...file, id: 7, name: 'Elsewhere', filename: 'elsewhere.png', links: [link(5, 99)] },
+  ]
+  const request = vi.fn(async (url: string, options?: RequestInit) => {
+    expect(options?.method).toBeUndefined()
+    if (url === '/api/scenes/2/shots') return Response.json([approved, shotDraft])
+    if (url === base) return Response.json(assets)
+    throw new Error(`Unexpected request ${url}`)
+  })
+  vi.stubGlobal('fetch', request)
+  const prototype = HTMLDialogElement.prototype
+  const original = Object.getOwnPropertyDescriptor(prototype, 'showModal')
+  Object.defineProperty(prototype, 'showModal', {
+    configurable: true, value(this: HTMLDialogElement) { this.open = true },
+  })
+  const wrapper = mount(SceneShots, { props: { sceneId: 2, projectId: 54, constraintsReady: true } })
+  try {
+    await flushPromises()
+    await wrapper.get('.shot-filter select').setValue('approved')
+    expect(wrapper.findAll('.shot-list li')).toHaveLength(1)
+    const dependencies = wrapper.get<HTMLDetailsElement>('.shot-dependencies')
+    dependencies.element.open = true
+    await vi.waitFor(() => expect(dependencies.findAll('li')).toHaveLength(2))
+    expect(dependencies.findAll('li').map((row) => row.text())).toEqual([
+      'Approved opener · lamp.png · File missing View references',
+      'Hidden draft · window.png · File missing View references',
+    ])
+    await dependencies.get('[aria-label="View references for Approved opener: lamp.png"]').trigger('click')
+    await flushPromises()
+    const dialog = wrapper.get('.shot-references')
+    expect(dialog.attributes('open')).toBeDefined()
+    expect(dialog.text()).toContain('Renamed lamp')
+    expect(dialog.text()).toContain('This local file is missing.')
+    expect(dialog.find('form, [aria-label^="Unlink "]').exists()).toBe(false)
+    expect(request.mock.calls.map(([url]) => url)).toEqual(['/api/scenes/2/shots', base, base])
+  } finally {
+    wrapper.unmount()
+    if (original) Object.defineProperty(prototype, 'showModal', original)
+    else Reflect.deleteProperty(prototype, 'showModal')
+  }
+})
+
 test('totals saved shot durations across edits, filters and plan switches', async () => {
   const approved = { ...shot, id: 2, ref: 'Approved shot', status: 'approved', duration: 9 }
   const draft = { ...shot, duration: 14 }
