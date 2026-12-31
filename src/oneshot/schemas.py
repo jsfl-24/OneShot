@@ -123,6 +123,11 @@ class ProductionLocation(BaseModel, extra="forbid"):
     night_windows: list[ProductionWindow] | None = Field(max_length=500)
 
 
+class ProductionEquipment(BaseModel, extra="forbid"):
+    name: ProductionName
+    availability: list[ProductionWindow] | None = Field(max_length=500)
+
+
 class ProductionScene(BaseModel, extra="forbid"):
     scene_id: Annotated[int, Field(strict=True, ge=1, le=2**63 - 1)]
     minutes: ProductionMinutes
@@ -130,6 +135,7 @@ class ProductionScene(BaseModel, extra="forbid"):
     travel_minutes: ProductionMinutes
     look_change_minutes: ProductionMinutes
     looks: dict[ProductionName, ProductionText] = Field(max_length=500)
+    equipment: list[ProductionName] = Field(default_factory=list, max_length=500)
 
 
 class ProductionDay(BaseModel, extra="forbid"):
@@ -145,12 +151,14 @@ class ProductionDocument(BaseModel, extra="forbid"):
     locations: list[ProductionLocation] = Field(default_factory=list, max_length=500)
     scenes: list[ProductionScene] = Field(default_factory=list, max_length=2000)
     days: list[ProductionDay] = Field(default_factory=list, max_length=1000)
+    equipment: list[ProductionEquipment] = Field(default_factory=list, max_length=500)
 
     @model_validator(mode="after")
     def validate_unique_entries(self):
         def normalized(value: str) -> str:
             return " ".join(value.casefold().split())
 
+        equipment_names = {normalized(item.name): item.name for item in self.equipment}
         unique = {
             "Actor names": [normalized(actor.name) for actor in self.actors],
             "Characters assigned to actors": [normalized(name) for actor in self.actors for name in actor.characters],
@@ -158,10 +166,16 @@ class ProductionDocument(BaseModel, extra="forbid"):
             "Scene details": [scene.scene_id for scene in self.scenes],
             "Shoot day IDs": [day.id for day in self.days],
             "Scene assignments": [scene_id for day in self.days for scene_id in day.scene_ids],
+            "Equipment names": [normalized(item.name) for item in self.equipment],
         }
         for label, values in unique.items():
             if len(values) != len(set(values)):
                 raise ValueError(f"{label} must be unique.")
+        for scene in self.scenes:
+            assigned = [normalized(name) for name in scene.equipment]
+            if len(assigned) != len(set(assigned)) or any(name not in equipment_names for name in assigned):
+                raise ValueError("Assign distinct equipment from this schedule to each scene.")
+            scene.equipment = [equipment_names[name] for name in assigned]
         return self
 
 

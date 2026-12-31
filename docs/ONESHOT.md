@@ -51,6 +51,12 @@ opening its call sheet. Suggestions check the slot after the last assigned scene
 prioritize scenes that need fewer additional actor bookings, nearby
 locations and fewer look changes. Confirm assignments yourself.
 
+Add named equipment units and their dated availability in **Production**.
+Assign units under **Scene estimates, looks and equipment** to see the selected day's
+equipment list. Review flags unavailable units, unconfirmed availability,
+and overlapping equipment bookings across shoot days in the selected revision.
+The same checks apply to scene suggestions and day confirmation.
+
 For a saved, confirmed day with a clean review, choose **Download call
 sheet PDF**. The printable copy includes call and wrap with the time
 zone, actor calls, shooting order, locations, looks and exterior-night

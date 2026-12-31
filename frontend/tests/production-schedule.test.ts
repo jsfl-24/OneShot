@@ -81,3 +81,46 @@ test('distinguishes unconfirmed windows from conflicts and budgets time for chan
   schedule.scenes[2].minutes = 700
   expect(garden().issues).toContainEqual({ kind: 'conflict', message: 'This scene runs past the 12-hour wrap.' })
 })
+
+test('reviews assigned equipment availability across the full scene slot', () => {
+  const { schedule, scenes } = fixture()
+  const camera = { name: 'Camera A', availability: [window] as ProductionWindow[] | null }
+  schedule.equipment = [camera]
+  schedule.scenes[0].equipment = ['camera a']
+  const firstSlot = () => reviewDay(schedule, scenes, 0).slots[0]
+  expect(firstSlot().equipment).toEqual(['Camera A'])
+  expect(firstSlot().issues).toEqual([])
+
+  camera.availability = null
+  expect(firstSlot().issues).toContainEqual({
+    kind: 'unconfirmed', message: 'Camera A equipment availability is unconfirmed.',
+  })
+  camera.availability = [{ ...window, start: '2027-01-05T22:10:00Z' }]
+  expect(firstSlot().issues).toContainEqual({
+    kind: 'conflict', message: 'Camera A equipment availability does not cover this slot.',
+  })
+  expect(firstSlot().start.toISOString()).toBe('2027-01-05T22:00:00.000Z')
+})
+
+test('flags overnight double bookings in reviews and suggestions, allowing adjacent slots', () => {
+  const { schedule, scenes } = fixture()
+  schedule.equipment = [{ name: 'Camera A', availability: [window] }]
+  schedule.scenes[1].minutes = 95
+  schedule.scenes[1].equipment = ['Camera A']
+  schedule.scenes[2].equipment = ['Camera A']
+  schedule.scenes[3].equipment = ['Camera A']
+  schedule.days.push({
+    id: 'day-2', name: 'Day 2', call: '2027-01-06T00:00:00Z', scene_ids: [4], confirmed: false,
+  })
+  const overlap = { kind: 'conflict', message: 'Camera A is double-booked on Day 2, scene 4.' }
+  expect(reviewDay(schedule, scenes, 0).slots[1].issues).toContainEqual(overlap)
+  expect(reviewDay(schedule, scenes, 1).slots[0].issues).toContainEqual({
+    kind: 'conflict', message: 'Camera A is double-booked on Day 1, scene 2.',
+  })
+
+  schedule.scenes[1].equipment = []
+  const candidate = () => reviewSceneCandidates(schedule, scenes, 0).find(({ slot }) => slot.scene.id === 3)!.slot
+  expect(candidate().issues).toContainEqual(overlap)
+  schedule.days[1].call = candidate().end.toISOString()
+  expect(candidate().issues).toEqual([])
+})

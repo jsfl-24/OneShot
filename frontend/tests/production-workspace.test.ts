@@ -2,8 +2,71 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { expect, test, vi } from 'vitest'
 import ProjectProduction from '../src/features/projects/ProjectProduction.vue'
+import { localDateTime } from '../src/services/production'
 import type { ProductionSchedule } from '../src/services/production-schedule'
 import type { Scene } from '../src/services/screenplays'
+
+test('assigns equipment and shows availability and double-booking in the day review', async () => {
+  const window = { start: '2027-04-06T22:00:00Z', end: '2027-04-07T06:00:00Z' }
+  const scenes: Scene[] = [1, 2].map((id) => ({
+    id, scene_number: id, heading: 'INT. STUDIO - NIGHT', main_location: 'Studio', setting: 'INT',
+    time_of_day: 'NIGHT', analyzed: true, characters: [], actions: [], dialogue: [], narrative_context: null,
+  }))
+  const schedule: ProductionSchedule = {
+    actors: [], locations: [{ name: 'Studio', group: '', availability: [window], night_windows: null }],
+    scenes: scenes.map(({ id }) => ({
+      scene_id: id, minutes: 30, setup_minutes: 0, travel_minutes: 0, look_change_minutes: 0, looks: {},
+    })),
+    days: scenes.map(({ id }) => ({
+      id: `day-${id}`, name: `Day ${id}`, call: window.start, scene_ids: [id], confirmed: false,
+    })),
+  }
+  const request = vi.fn(async (_path: string, options: RequestInit) =>
+    Response.json(options.method === 'PUT'
+      ? { version: 2, schedule: JSON.parse(String(options.body)).schedule }
+      : { version: 1, schedule }))
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(ProjectProduction, { props: { screenplayId: 4, scenes } })
+  const button = (label: string) => wrapper.findAll('button').find((item) => item.text() === label)!
+  const equipment = () => wrapper.get('.scene-equipment input[type="checkbox"]')
+  try {
+    await flushPromises()
+    const name = wrapper.findAll('label').find((label) => label.text() === 'Equipment name')!
+    await name.get('input').setValue('Camera A')
+    await button('Add equipment').trigger('click')
+    await equipment().setValue(true)
+    expect(wrapper.text()).toContain('Day equipment · Camera A')
+    expect(wrapper.text()).toContain('Camera A equipment availability is unconfirmed.')
+    expect(button('Confirm shoot day').attributes('disabled')).toBeDefined()
+
+    const availability = wrapper.findAll('.production-windows')
+      .find((field) => field.get('legend').text() === 'Camera A availability')!
+    await availability.get('select').setValue('unavailable')
+    expect(wrapper.text()).toContain('Camera A equipment availability does not cover this slot.')
+    await availability.get('select').setValue('windows')
+    const times = availability.findAll('input[type="datetime-local"]')
+    await times[0].setValue(localDateTime(window.start))
+    await times[1].setValue(localDateTime(window.end))
+    expect(button('Confirm shoot day').attributes('disabled')).toBeUndefined()
+
+    await wrapper.get('select[aria-label="Shoot day"]').setValue('day-2')
+    await button('Scene 2 · INT. STUDIO - NIGHT').trigger('click')
+    await equipment().setValue(true)
+    expect(wrapper.text()).toContain('Camera A is double-booked on Day 1, scene 1.')
+    expect(button('Confirm shoot day').attributes('disabled')).toBeDefined()
+    await button('Save schedule').trigger('click')
+    await flushPromises()
+    const saved = JSON.parse(String(request.mock.calls[1][1].body)).schedule
+    expect(saved.equipment).toEqual([{ name: 'Camera A', availability: [expect.objectContaining({
+      start: new Date(window.start).toISOString(), end: new Date(window.end).toISOString(),
+    })] }])
+    expect(saved.scenes.map(({ equipment }: { equipment: string[] }) => equipment))
+      .toEqual([['Camera A'], ['Camera A']])
+  } finally {
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  }
+})
 
 test('downloads a PDF only after saving a confirmed call sheet and allows retry', async () => {
   const scenes: Scene[] = [1, 2].map((id) => ({

@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Approved-shot XLSX export implemented**
+> Current phase: **Production equipment scheduling implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,15 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Production equipment scheduling
+
+- Create named units with dated availability and assign them to scenes.
+  Day review and scene suggestions check availability and overlapping
+  bookings within the selected screenplay revision.
+- One focused API test and three focused Vue tests passed on disposable
+  data. Targeted Ruff passed. The existing schedule storage accepts
+  equipment fields and requires no SQLite migration.
 
 ## Approved-shot XLSX export
 

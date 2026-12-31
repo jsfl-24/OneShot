@@ -27,6 +27,14 @@
   dates and times, scene shooting order, locations, actor calls,
   look notes and exterior-night requirements.
 
+## Equipment scheduling
+
+Save dated availability for each named equipment unit and assign units to
+scenes. List the units needed on the selected shoot day. Check the full
+scene slot, including prep, against availability and against assignments
+on other shoot days in the same revision. Adjacent slots can share a unit.
+Use the same checks for suggested scenes and when confirming a day.
+
 ## Acceptance example
 
 Day 1 runs 22:00 Tuesday to 10:00 Wednesday. Three kitchen scenes use

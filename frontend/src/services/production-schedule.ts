@@ -2,6 +2,7 @@ import type { Scene } from './screenplays'
 
 export type ProductionWindow = { start: string; end: string }
 export type ProductionActor = { name: string; characters: string[]; availability: ProductionWindow[] | null }
+export type ProductionEquipment = { name: string; availability: ProductionWindow[] | null }
 export type ProductionLocation = {
   name: string
   group: string
@@ -15,6 +16,7 @@ export type ProductionScene = {
   travel_minutes: number
   look_change_minutes: number
   looks: Record<string, string>
+  equipment?: string[]
 }
 export type ProductionDay = { id: string; name: string; call: string; scene_ids: number[]; confirmed: boolean }
 export type ProductionSchedule = {
@@ -22,6 +24,7 @@ export type ProductionSchedule = {
   locations: ProductionLocation[]
   scenes: ProductionScene[]
   days: ProductionDay[]
+  equipment?: ProductionEquipment[]
 }
 
 export type ProductionIssue = { kind: 'conflict' | 'unconfirmed'; message: string }
@@ -32,6 +35,7 @@ export type ProductionSlot = {
   actors: string[]
   looks: Record<string, string>
   lookChanges: string[]
+  equipment: string[]
   issues: ProductionIssue[]
 }
 export type DayReview = {
@@ -77,7 +81,7 @@ function checkWindows(
   issues.push({ kind: 'conflict', message: `${label} does not cover this slot.` })
 }
 
-export function reviewDay(schedule: ProductionSchedule, scenes: Scene[], dayIndex: number): DayReview {
+function buildDayReview(schedule: ProductionSchedule, scenes: Scene[], dayIndex: number): DayReview {
   const day = schedule.days[dayIndex]
   const call = new Date(day?.call ?? '')
   const wrap = new Date(call.getTime() + 12 * 60 * minute)
@@ -88,6 +92,7 @@ export function reviewDay(schedule: ProductionSchedule, scenes: Scene[], dayInde
   }
   const cast = new Map(schedule.actors.flatMap((actor) => actor.characters.map((name) => [normalized(name), actor] as const)))
   const locations = new Map(schedule.locations.map((location) => [normalized(location.name), location]))
+  const equipmentCatalog = new Map(schedule.equipment?.map((unit) => [normalized(unit.name), unit]))
   const details = new Map(schedule.scenes.map((item) => [item.scene_id, item]))
   const source = new Map(scenes.map((scene) => [scene.id, scene]))
   const previousLooks = new Map<string, string>()
@@ -148,14 +153,50 @@ export function reviewDay(schedule: ProductionSchedule, scenes: Scene[], dayInde
     } else if (exteriorNight(scene)) {
       checkWindows(issues, location?.night_windows, `${locationName || 'Location'} night hours`, shootStart, end)
     }
+    const assignedEquipment = new Map(estimate?.equipment?.map((name) => [normalized(name), name]))
+    const equipment = [...assignedEquipment].map(([name, assigned]) => {
+      const unit = equipmentCatalog.get(name)
+      const label = unit?.name ?? assigned
+      checkWindows(issues, unit?.availability, `${label} equipment availability`, start, end)
+      return label
+    })
     review.slots.push({
       scene, start: new Date(start), end: new Date(end), actors: [...actors].map((actor) => actor.name),
-      looks, lookChanges, issues,
+      looks, lookChanges, equipment, issues,
     })
     review.issues.push(...issues.map((issue) => ({ ...issue, message: `Scene ${scene.scene_number}: ${issue.message}` })))
     start = end
   }
   review.actorCalls = [...calls].map(([actor, time]) => ({ actor, time }))
+  return review
+}
+
+function equipmentBookings(schedule: ProductionSchedule, scenes: Scene[], dayIndex: number) {
+  if (!schedule.scenes.some((scene) => scene.equipment?.length)) return []
+  return schedule.days.flatMap((day, index) => index === dayIndex ? [] :
+    buildDayReview(schedule, scenes, index).slots
+      .filter((slot) => slot.equipment.length && slot.start < slot.end)
+      .map((slot) => ({ day, slot })))
+}
+
+function equipmentOverlap(slot: ProductionSlot, bookings: ReturnType<typeof equipmentBookings>) {
+  if (slot.start >= slot.end) return []
+  return slot.equipment.flatMap((name) => bookings
+    .filter(({ slot: other }) => slot.start < other.end && other.start < slot.end
+      && other.equipment.some((item) => normalized(item) === normalized(name)))
+    .map(({ day, slot: other }): ProductionIssue => ({
+      kind: 'conflict', message: `${name} is double-booked on ${day.name}, scene ${other.scene.scene_number}.`,
+    })))
+}
+
+export function reviewDay(schedule: ProductionSchedule, scenes: Scene[], dayIndex: number): DayReview {
+  const review = buildDayReview(schedule, scenes, dayIndex)
+  const bookings = equipmentBookings(schedule, scenes, dayIndex)
+  for (const slot of review.slots) {
+    const issues = equipmentOverlap(slot, bookings)
+    slot.issues.push(...issues)
+    review.issues.push(...issues.map((issue) => ({ ...issue, message: `Scene ${slot.scene.scene_number}: ${issue.message}` })))
+  }
   return review
 }
 
@@ -169,12 +210,14 @@ export function reviewSceneCandidates(schedule: ProductionSchedule, scenes: Scen
   const lastLocation = last ? normalized(sceneLocation(last)) : ''
   const groups = new Map(schedule.locations.map(({ name, group }) => [normalized(name), normalized(group)]))
   const lastGroup = groups.get(lastLocation)
+  const bookings = equipmentBookings(schedule, scenes, dayIndex)
   return scenes.filter((scene) => !assigned.has(scene.id)).flatMap((scene) => {
     // shortcut: check an appended slot; add gap search when the day supports explicit start times.
     const days = schedule.days.map((item, index) => index === dayIndex
       ? { ...item, scene_ids: [...item.scene_ids, scene.id] } : item)
-    const slot = reviewDay({ ...schedule, days }, scenes, dayIndex).slots.at(-1)
+    const slot = buildDayReview({ ...schedule, days }, scenes, dayIndex).slots.at(-1)
     if (!slot) return []
+    slot.issues.push(...equipmentOverlap(slot, bookings))
     if (review.issues.length) {
       slot.issues.push({ kind: 'unconfirmed', message: 'Resolve the existing shoot day’s issues before adding suggestions.' })
     }

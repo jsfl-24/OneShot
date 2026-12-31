@@ -105,7 +105,7 @@ def test_schedule_persists_by_revision_without_changing_scene_or_shot_order(clie
     shot_endpoint = f"/scenes/{first}/shots"
     initial_shots = client.get(shot_endpoint).json()
     assert len(initial_shots) == 2
-    empty = {"version": 0, "schedule": {"actors": [], "locations": [], "scenes": [], "days": []}}
+    empty = {"version": 0, "schedule": {"actors": [], "locations": [], "scenes": [], "days": [], "equipment": []}}
     assert client.get(endpoint).json() == empty
 
     window = {"start": "2026-08-25T22:00:00Z", "end": "2026-08-26T10:00:00Z"}
@@ -113,8 +113,9 @@ def test_schedule_persists_by_revision_without_changing_scene_or_shot_order(clie
     schedule = {
         "actors": [{"name": "Jo", "characters": ["Julie"], "availability": [window]}],
         "locations": [{"name": "Courtyard", "group": "House", "availability": [window], "night_windows": [window]}],
+        "equipment": [{"name": "Camera A", "availability": [window]}],
         "scenes": [{"scene_id": second, "minutes": 45, "setup_minutes": 10, "travel_minutes": 0,
-                    "look_change_minutes": 5, "looks": {"Jo": "Wet jacket"}}],
+                    "look_change_minutes": 5, "looks": {"Jo": "Wet jacket"}, "equipment": ["Camera A"]}],
         "days": [{**day, "scene_ids": [second, first]}],
     }
     response = client.put(endpoint, json={"version": 0, "schedule": schedule})
@@ -122,6 +123,8 @@ def test_schedule_persists_by_revision_without_changing_scene_or_shot_order(clie
     saved = {"version": 1, "schedule": schedule}
     assert response.json() == client.get(endpoint).json() == saved
     assert client.get(revision_endpoint).json() == empty
+    invalid_equipment = {**schedule, "equipment": []}
+    assert client.put(endpoint, json={"version": 1, "schedule": invalid_equipment}).status_code == 422
 
     assert client.put(endpoint, json={"version": 0, "schedule": schedule}).status_code == 409
     duplicated = {**schedule, "days": [*schedule["days"], {**day, "id": "night-2", "scene_ids": [first]}]}

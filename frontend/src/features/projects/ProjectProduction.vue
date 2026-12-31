@@ -24,6 +24,7 @@ const dayId = ref<string>()
 const sceneId = ref(props.scenes[0]?.id)
 const sceneSetup = ref<HTMLDetailsElement>()
 const actorName = ref('')
+const equipmentName = ref('')
 const assignment = ref<number>()
 const request = new AbortController()
 onScopeDispose(() => request.abort())
@@ -88,6 +89,9 @@ const distinctNames = (names: string[]) => [...new Map(names.filter((name) => na
   .map((name) => [normalized(name), name.trim()])).values()].sort()
 const characters = computed(() => distinctNames(props.scenes.flatMap((scene) => scene.characters)))
 const locations = computed(() => distinctNames(props.scenes.map(sceneLocation)))
+const dayEquipment = computed(() => distinctNames(review.value.slots.flatMap((slot) => slot.equipment)))
+const canAddEquipment = computed(() => !!equipmentName.value.trim()
+  && !(schedule.value.equipment ?? []).some(({ name }) => normalized(name) === normalized(equipmentName.value)))
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
 })
@@ -183,6 +187,20 @@ function addLocation(name: string) {
   schedule.value.locations.push({ name, group: '', availability: null, night_windows: null })
 }
 
+function addEquipment() {
+  if (!canAddEquipment.value) return
+  const equipment = schedule.value.equipment ??= []
+  equipment.push({ name: equipmentName.value.trim(), availability: null })
+  equipmentName.value = ''
+}
+
+function setEquipment(name: string, event: Event) {
+  if (!estimate.value) return
+  const otherEquipment = (estimate.value.equipment ?? []).filter((item) => normalized(item) !== normalized(name))
+  const checked = (event.target as HTMLInputElement).checked
+  estimate.value.equipment = checked ? [...otherEquipment, name] : otherEquipment
+}
+
 function addEstimate() {
   if (!pickedScene.value || estimate.value) return
   schedule.value.scenes.push({
@@ -248,6 +266,7 @@ function setLook(actor: string, event: Event) {
           <p>Wrap <strong>{{ format(review.wrap) }}</strong> · 12 hours</p>
           <button type="button" class="quiet" :disabled="!!day.scene_ids.length" @click="removeDay">Remove empty day</button>
         </div>
+        <p v-if="dayEquipment.length"><strong>Day equipment</strong> · {{ dayEquipment.join(', ') }}</p>
         <p v-if="!review.slots.length">Assign a scene to plan this day.</p>
         <div v-else class="schedule-table">
           <table>
@@ -259,6 +278,7 @@ function setLook(actor: string, event: Event) {
                 <th scope="row">
                   <button type="button" class="quiet" @click="openEstimate(slot.scene.id)">{{ sceneLabel(slot.scene) }}</button>
                   <p>{{ sceneLocation(slot.scene) || 'Location unconfirmed' }} · {{ exteriorNight(slot.scene) ? 'Exterior night' : slot.scene.time_of_day || 'Time unconfirmed' }}</p>
+                  <p v-if="slot.equipment.length">Equipment · {{ slot.equipment.join(', ') }}</p>
                   <ul v-if="slot.issues.length" class="slot-issues">
                     <li v-for="issue in slot.issues" :key="issue.message" :class="issue.kind">
                       {{ issue.kind === 'conflict' ? 'Conflict' : 'Unconfirmed' }} · {{ issue.message }}
@@ -369,8 +389,17 @@ function setLook(actor: string, event: Event) {
           <button v-if="!locationFor(location)" type="button" class="quiet" @click="addLocation(location)">Set availability for {{ location }}</button>
         </section>
       </details>
+      <details>
+        <summary>Equipment and availability</summary>
+        <div class="production-toolbar">
+          <label>Equipment name <input v-model="equipmentName" maxlength="100" @keydown.enter.prevent="addEquipment"></label>
+          <button type="button" class="quiet" :disabled="!canAddEquipment" @click="addEquipment">Add equipment</button>
+        </div>
+        <ProductionWindows v-for="item in schedule.equipment" :key="item.name"
+          v-model="item.availability" :label="`${item.name} availability`" />
+      </details>
       <details ref="sceneSetup">
-        <summary>Scene estimates and looks</summary>
+        <summary>Scene estimates, looks and equipment</summary>
         <label>Scene
           <select v-model="sceneId">
             <option v-for="scene in scenes" :key="scene.id" :value="scene.id">{{ sceneLabel(scene) }}</option>
@@ -387,6 +416,14 @@ function setLook(actor: string, event: Event) {
           <label v-for="actor in sceneActors" :key="actor">{{ actor }} look
             <input :value="readLook(actor)" maxlength="200" @change="setLook(actor, $event)">
           </label>
+          <fieldset v-if="schedule.equipment?.length" class="scene-equipment">
+            <legend>Required equipment</legend>
+            <label v-for="item in schedule.equipment" :key="item.name">
+              <input type="checkbox" :checked="estimate.equipment?.some((name) => normalized(name) === normalized(item.name))"
+                @change="setEquipment(item.name, $event)">
+              {{ item.name }}
+            </label>
+          </fieldset>
         </template>
       </details>
     </fieldset>
@@ -410,6 +447,8 @@ function setLook(actor: string, event: Event) {
   color: var(--text); background: var(--shell-surface); border: 1px solid var(--shell-line);
   border-radius: 6px; padding: 5px 8px;
 }
+.scene-equipment { border: 0; margin: var(--space-2) 0 0; padding: 0; }
+.scene-equipment label { display: inline-flex; align-items: center; margin-inline-end: var(--space-3); }
 .schedule-table { overflow-x: auto; margin-block: var(--space-3); }
 .schedule-table table { border-collapse: collapse; width: 100%; min-width: 38rem; }
 .schedule-table caption { text-align: start; font-weight: 700; padding-block-end: var(--space-2); }

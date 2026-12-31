@@ -2,8 +2,9 @@
 
 ## Next session
 
-**Production equipment scheduling is next.** Storyboard sheets are
-deferred until the collaborator's frame workflow is ready. Follow the
+**Production equipment scheduling is available.** Shoot-day checklists
+are next. Storyboard sheets are deferred until the collaborator's frame
+workflow is ready. Follow the
 [remaining implementation order](#remaining-implementation-order).
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
@@ -80,7 +81,8 @@ and acceptance checks.
    availability, actor looks and exterior nights. Suggest nearby scenes
    that can reduce actor booking days. Produce a call sheet from the
    confirmed schedule. Rescheduling preserves script and playback order.
-   Equipment scheduling, budgets, checklists and take tracking follow.
+   Equipment assignments and availability checks are implemented.
+   Budgets, checklists and take tracking follow.
    [Detailed implementation plan](PRODUCTION.md)
 8. **Professional delivery.** A confirmed shoot day can be downloaded as
    a printable PDF, and approved shots can be exported as CSV, PDF or XLSX.
@@ -103,8 +105,8 @@ can build an animatic with manual images or placeholders.
 
 ### Remaining implementation order
 
-1. **Production follow-ups.** Start with equipment assignments and
-   availability conflicts. Then add shoot-day checklists, setup and
+1. **Production follow-ups.** Equipment scheduling is implemented.
+   Add shoot-day checklists, setup and
    budget estimates, and take and completion tracking.
 2. **Screenplay tools.** Add formatted writing, character and dialogue
    cues, scene numbering, scene cards and runtime estimates. Follow
