@@ -1,3 +1,5 @@
+import { downloadBlob } from './download'
+
 export interface Project {
   id: number
   name: string
@@ -50,12 +52,7 @@ export const duplicateProject = (id: number) => request<Project>(`/${id}/duplica
 
 async function download(path: string, filename: string) {
   const response = await checkedResponse(path)
-  const url = URL.createObjectURL(await response.blob())
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  downloadBlob(await response.blob(), filename)
 }
 
 export const downloadProjectBackup = (id: number) =>

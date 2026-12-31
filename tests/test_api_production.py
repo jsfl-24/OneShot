@@ -1,9 +1,77 @@
 """Production schedule persistence against disposable project data."""
 
 from contextlib import contextmanager
+from datetime import datetime, timedelta
+
+import pymupdf
+import pytest
 
 from oneshot.db import get_session
 from oneshot.db_models import ProductionSchedule, Shot
+
+
+@pytest.mark.parametrize("count", [2, 48])
+def test_call_sheet_pdf_preserves_confirmed_overnight_shooting_order(client, count):
+    project_id = client.post("/projects", json={"name": "Kitchen & Courtyard"}).json()["id"]
+    script = "\n\n".join(f"EXT. COURTYARD {index} - NIGHT\nJo waits." for index in range(1, count + 1))
+    upload = client.post(
+        f"/screenplays/projects/{project_id}/upload",
+        files={"file": ("revised.txt", script.encode(), "text/plain")},
+    )
+    assert upload.status_code == 200, upload.text
+    revision_id = upload.json()["id"]
+    production_url = f"/screenplays/{revision_id}/production"
+    export_url = production_url + "/call-sheet.pdf"
+    scene_url = f"/screenplays/{revision_id}/scenes"
+    before_scenes = client.get(scene_url).json()
+    ids = [scene["id"] for scene in reversed(before_scenes["scenes"])]
+    start = datetime.fromisoformat("2026-08-25T22:00:00+05:30")
+    wrap = start + timedelta(hours=12)
+    day = {"id": "night", "name": "Night / Day 1", "call": start.isoformat(), "scene_ids": ids, "confirmed": False}
+    schedule = {"days": [day]}
+    assert client.put(production_url, json={"version": 0, "schedule": schedule}).status_code == 200
+
+    rows = []
+    for index, scene_id in enumerate(ids):
+        rows.append({
+            "scene_id": scene_id, "start": (start + timedelta(minutes=index * 10)).isoformat(),
+            "end": (start + timedelta(minutes=(index + 1) * 10)).isoformat(),
+            "location": "Courtyard behind the kitchen with a long access path",
+            "cast": [{"name": "Jo", "look": f"Look note {index + 1} · Blue jacket with wet cuffs and mud on boots"}],
+            "exterior_night": True,
+        })
+    payload = {
+        "version": 1, "day_id": "night", "time_zone": "Asia/Kolkata", "call": start.isoformat(),
+        "wrap": wrap.isoformat(), "actor_calls": [{"name": "Jo", "time": start.isoformat()}], "scenes": rows,
+    }
+    assert client.post(export_url, json=payload).status_code == 409
+    day["confirmed"] = True
+    assert client.put(production_url, json={"version": 1, "schedule": schedule}).status_code == 200
+    assert client.post(export_url, json=payload).status_code == 409
+    payload["version"] = 2
+    bad_order = client.post(export_url, json={**payload, "scenes": list(reversed(rows))})
+    assert bad_order.status_code == 409
+    before_schedule = client.get(production_url).json()
+
+    response = client.post(export_url, json=payload)
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "application/pdf"
+    assert f"oneshot-project-{project_id}-Night-Day-1-call-sheet.pdf" in response.headers["content-disposition"]
+    with pymupdf.open(stream=response.content, filetype="pdf") as pdf:
+        pages = [page.get_text(flags=pymupdf.TEXTFLAGS_TEXT & ~pymupdf.TEXT_PRESERVE_LIGATURES) for page in pdf]
+        assert len(pages) > 1 if count > 2 else len(pages) == 1
+        assert all("Scene and location" in page for page in pages)
+        text = " ".join(" ".join(pages).split())
+        for from_plan in (
+            "Kitchen & Courtyard", "revised.txt", "Asia/Kolkata", "Tue 2026-08-25 22:00",
+            "Wed 2026-08-26 10:00", "Actor calls", "Jo", "Exterior night",
+            f"Look note {count} · Blue jacket with wet cuffs and mud on boots",
+        ):
+            assert from_plan in text
+        assert text.index(f"Scene {count} ·") < text.index("Scene 1 ·")
+
+    assert client.get(production_url).json() == before_schedule
+    assert client.get(scene_url).json() == before_scenes
 
 
 def test_schedule_persists_by_revision_without_changing_scene_or_shot_order(client):

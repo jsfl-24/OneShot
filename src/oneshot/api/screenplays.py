@@ -2,15 +2,17 @@
 
 import asyncio
 import json
+import re
 from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, File, HTTPException, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
 from oneshot.api.deps import DbSession
 from oneshot.api.errors import http_error
 from oneshot.schemas import (
+    CallSheetRequest,
     ProductionState,
     RevisionCarryRequest,
     SceneListResponse,
@@ -47,6 +49,19 @@ def save_production_schedule(screenplay_id: int, payload: ProductionState, sessi
         return production.save_schedule(screenplay_id, payload, session)
     except (ConflictError, InvalidDataError, NotFoundError) as exc:
         raise http_error(exc) from exc
+
+
+@router.post("/{screenplay_id}/production/call-sheet.pdf", response_class=Response)
+def download_call_sheet(screenplay_id: int, payload: CallSheetRequest, session: DbSession):
+    try:
+        document, project_id, day_name = production.call_sheet_pdf(screenplay_id, payload, session)
+    except (ConflictError, InvalidDataError, NotFoundError) as exc:
+        raise http_error(exc) from exc
+    label = re.sub(r"[^a-zA-Z0-9_-]+", "-", day_name).strip("-") or "shoot-day"
+    filename = f"oneshot-project-{project_id}-{label}-call-sheet.pdf"
+    return Response(document, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="{filename}"',
+    })
 
 
 @router.post("/{screenplay_id}/carry-forward")

@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Production shoot scheduling implemented**
+> Current phase: **Printable Production call sheets implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,16 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Printable call sheets
+
+- Production downloads a PDF for the saved, confirmed shoot day. It
+  includes call and wrap dates, time zone, actor calls, shooting order,
+  locations, look notes and exterior-night cues.
+- Four focused API cases and two focused Vue checks passed on disposable
+  data. They covered overnight and multi-page PDFs, stale schedules,
+  download retry and existing exports. Vue type checking and targeted
+  Ruff passed. No migration or test server was needed.
 
 ## Production shoot scheduling
 

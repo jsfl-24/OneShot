@@ -1,10 +1,13 @@
 """Persist the shoot schedule independently from screenplay and shot order."""
 
+from datetime import timedelta
+
 from sqlmodel import Session, select
 
 from oneshot.db_models import ProductionSchedule, Project, Scene, Screenplay
-from oneshot.schemas import ProductionDocument, ProductionState
+from oneshot.schemas import CallSheetRequest, ProductionDocument, ProductionState
 from oneshot.services.errors import ConflictError, InvalidDataError, NotFoundError
+from oneshot.services.export_service import render_call_sheet
 
 
 def _screenplay(screenplay_id: int, session: Session) -> Screenplay:
@@ -47,3 +50,40 @@ def save_schedule(screenplay_id: int, payload: ProductionState, session: Session
             saved.data = data
             saved.version = version + 1
     return ProductionState(version=version + 1, schedule=payload.schedule)
+
+
+def call_sheet_pdf(screenplay_id: int, payload: CallSheetRequest, session: Session) -> tuple[bytes, int, str]:
+    with session.begin():
+        session.connection().exec_driver_sql("BEGIN")
+        screenplay = _screenplay(screenplay_id, session)
+        saved = session.get(ProductionSchedule, screenplay_id)
+        if saved is None or saved.version != payload.version:
+            raise ConflictError("This schedule changed elsewhere. Reload it before exporting.")
+        schedule = ProductionDocument.model_validate(saved.data)
+        day = next((item for item in schedule.days if item.id == payload.day_id), None)
+        if day is None or not day.confirmed:
+            raise ConflictError("Save and confirm this shoot day before exporting.")
+        if [row.scene_id for row in payload.scenes] != day.scene_ids:
+            raise ConflictError("The call sheet no longer matches the saved shooting order.")
+        if payload.call != day.call or payload.wrap - payload.call != timedelta(hours=12):
+            raise InvalidDataError("Call and wrap must match the saved 12-hour shoot day.")
+        start = payload.call
+        for row in payload.scenes:
+            if row.start != start or not row.start < row.end <= payload.wrap:
+                raise InvalidDataError("Scene slots must be in shooting order and within call and wrap.")
+            start = row.end
+        if any(not payload.call <= actor.time < payload.wrap for actor in payload.actor_calls):
+            raise InvalidDataError("Actor calls must be within the shoot day.")
+
+        project = session.get(Project, screenplay.project_id)
+        rows = session.exec(select(Scene).where(
+            Scene.screenplay_id == screenplay_id, Scene.project_id == screenplay.project_id,
+            Scene.id.in_(day.scene_ids),
+        ))
+        scenes = {scene.id: (scene.scene_number, scene.heading) for scene in rows}
+        if project is None or scenes.keys() != set(day.scene_ids):
+            raise ConflictError("The saved schedule references missing project data.")
+        title = (project.name, screenplay.filename, day.name)
+        project_id = screenplay.project_id
+
+    return render_call_sheet(*title, scenes, payload), project_id, day.name

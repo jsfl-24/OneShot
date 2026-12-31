@@ -1,27 +1,29 @@
-import type { ProductionSchedule } from './production-schedule'
+import { downloadBlob } from './download'
+import { exteriorNight, sceneLocation, type DayReview, type ProductionSchedule } from './production-schedule'
 
 export interface SavedProduction {
   version: number
   schedule: ProductionSchedule
 }
 
-async function request(screenplayId: number, options: RequestInit): Promise<SavedProduction> {
-  const response = await fetch(`/api/screenplays/${screenplayId}/production`, options)
-  if (response.ok) return response.json()
+async function checkedResponse(screenplayId: number, options: RequestInit, suffix = '') {
+  const response = await fetch(`/api/screenplays/${screenplayId}/production${suffix}`, options)
+  if (response.ok) return response
   const body = await response.json().catch(() => ({}))
   const detail = body.detail
-  throw new Error(typeof detail === 'string' ? detail : detail?.message ?? detail?.[0]?.msg ?? 'Could not load or save the schedule.')
+  throw new Error(typeof detail === 'string' ? detail : detail?.message ?? detail?.[0]?.msg
+    ?? (suffix ? 'Could not download the call sheet.' : 'Could not load or save the schedule.'))
 }
 
-export function getProduction(screenplayId: number, signal: AbortSignal) {
-  return request(screenplayId, { signal })
+export async function getProduction(screenplayId: number, signal: AbortSignal): Promise<SavedProduction> {
+  return (await checkedResponse(screenplayId, { signal })).json()
 }
 
-export function saveProduction(screenplayId: number, snapshot: SavedProduction, signal: AbortSignal) {
-  return request(screenplayId, {
+export async function saveProduction(screenplayId: number, snapshot: SavedProduction, signal: AbortSignal): Promise<SavedProduction> {
+  return (await checkedResponse(screenplayId, {
     method: 'PUT', signal,
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapshot),
-  })
+  })).json()
 }
 
 function twoDigits(value: number) {
@@ -37,4 +39,34 @@ export function localDateTime(value: string | Date) {
 export function savedDateTime(value: string) {
   const date = new Date(value)
   return Number.isFinite(date.getTime()) ? date.toISOString() : ''
+}
+
+function localTimestamp(time: Date) {
+  const offset = -time.getTimezoneOffset()
+  const hours = twoDigits(Math.floor(Math.abs(offset) / 60))
+  const minutes = twoDigits(Math.abs(offset) % 60)
+  const seconds = `${twoDigits(time.getSeconds())}.${String(time.getMilliseconds()).padStart(3, '0')}`
+  return `${localDateTime(time)}:${seconds}${offset < 0 ? '-' : '+'}${hours}:${minutes}`
+}
+
+export async function downloadCallSheet(
+  screenplayId: number, version: number, dayId: string, review: DayReview, timeZone: string, signal: AbortSignal,
+) {
+  const response = await checkedResponse(screenplayId, {
+    method: 'POST', signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      version, day_id: dayId, time_zone: timeZone, call: localTimestamp(review.call), wrap: localTimestamp(review.wrap),
+      actor_calls: review.actorCalls.map(({ actor, time }) => ({ name: actor, time: localTimestamp(time) })),
+      scenes: review.slots.map((slot) => ({
+        scene_id: slot.scene.id, start: localTimestamp(slot.start), end: localTimestamp(slot.end),
+        location: sceneLocation(slot.scene), exterior_night: exteriorNight(slot.scene),
+        cast: slot.actors.map((actor) => ({ name: actor, look: slot.looks[actor] })),
+      })),
+    }),
+  }, '/call-sheet.pdf')
+  const filename = /filename="([^"]+)"/i.exec(response.headers.get('Content-Disposition') ?? '')?.[1]
+  const blob = await response.blob()
+  signal.throwIfAborted()
+  downloadBlob(blob, filename ?? `oneshot-screenplay-${screenplayId}-call-sheet.pdf`)
 }

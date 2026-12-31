@@ -2,6 +2,7 @@
 
 import csv
 import json
+from datetime import datetime
 from html import escape
 from io import BytesIO, StringIO
 
@@ -10,7 +11,8 @@ from sqlalchemy import func
 from sqlmodel import Session, select
 
 from oneshot.db_models import Project, Scene, Screenplay, Shot
-from oneshot.services.errors import NotFoundError
+from oneshot.schemas import CallSheetRequest
+from oneshot.services.errors import InvalidDataError, NotFoundError
 
 
 def _spreadsheet_text(value: str | None) -> str:
@@ -119,3 +121,86 @@ def export_json(shots: list[dict], metadata: dict | None = None) -> str:
         "shots": shots,
     }
     return json.dumps(output, indent=2)
+
+
+def render_call_sheet(
+    project: str, revision: str, day: str, scenes: dict[int, tuple[int, str]], payload: CallSheetRequest,
+) -> bytes:
+    def time(value: datetime) -> str:
+        return value.strftime("%a %Y-%m-%d %H:%M")
+
+    def table(rows: list[list[str]], widths: tuple[int, ...], tag: str = "td") -> str:
+        return "<table>" + "".join(
+            "<tr>" + "".join(
+                f'<{tag} width="{width}%">{cell}</{tag}>' for cell, width in zip(row, widths, strict=True)
+            ) + "</tr>" for row in rows
+        ) + "</table>"
+
+    actors = [[escape(actor.name), time(actor.time)] for actor in payload.actor_calls] or [["No actor calls", ""]]
+    shooting = []
+    for row in payload.scenes:
+        number, heading = scenes[row.scene_id]
+        where = f"<b>Scene {number} · {escape(heading)}</b><br/>{escape(row.location)}"
+        if row.exterior_night:
+            where += "<br/>Exterior night"
+        slot = f"{time(row.start)}<br/>{time(row.end)}"
+        looks = [f"{escape(actor.name)} · {escape(actor.look)}" for actor in row.cast] or [""]
+        shooting.append([slot, where, looks[0]])
+        shooting.extend(["", "", look] for look in looks[1:])
+
+    paper = pymupdf.paper_rect("a4")
+    frame = paper + (42, 42, -42, -42)
+    css = (
+        "body {font-family:sans-serif; font-size:10pt; color:#222220; margin:0;}"
+        "h1 {font-size:22pt; margin:0 0 6pt;} h2 {font-size:14pt; margin:0 0 4pt;}"
+        "p {margin:3pt 0;} table {width:100%; border-collapse:collapse;}"
+        "td,th {text-align:left; padding:5pt; border:0.5pt solid #a0a09a; vertical-align:top;}"
+        "th {background:#e8e8e4;}"
+    )
+    output = BytesIO()
+    writer = pymupdf.DocumentWriter(output)
+    device = writer.begin_page(paper)
+    top = frame.y0
+
+    def new_page():
+        nonlocal device, top
+        writer.end_page()
+        device = writer.begin_page(paper)
+        top = frame.y0
+
+    def draw_story(story):
+        nonlocal top
+        more, filled = story.place(pymupdf.Rect(frame.x0, top, frame.x1, frame.y1))
+        bottom = filled[3]
+        if bottom <= top and more:
+            raise InvalidDataError("The call sheet contains a row that cannot fit on a page.")
+        story.draw(device)
+        top = bottom
+        return more
+
+    try:
+        intro = pymupdf.Story(html=(
+            f"<h1>Call sheet · {escape(day)}</h1><p>{escape(project)} · {escape(revision)}</p>"
+            f"<p>Time zone: {escape(payload.time_zone)}</p>"
+            f"<p><b>Call:</b> {time(payload.call)} · <b>Wrap:</b> {time(payload.wrap)} · 12 hours</p>"
+        ), user_css=css)
+        while draw_story(intro):
+            new_page()
+        for title, headers, rows, widths in (
+            ("Actor calls", ["Actor", "Call time"], actors, (55, 45)),
+            ("Shooting order", ["Slot", "Scene and location", "Cast and looks"], shooting, (25, 40, 35)),
+        ):
+            body = pymupdf.Story(html=table(rows, widths), user_css=css)
+            while True:
+                if frame.y1 - top < 125:
+                    new_page()
+                top += 8
+                header = f"<h2>{title}</h2>{table([headers], widths, 'th')}"
+                draw_story(pymupdf.Story(html=header, user_css=css))
+                if not draw_story(body):
+                    break
+                new_page()
+    finally:
+        writer.end_page()
+        writer.close()
+    return output.getvalue()

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
-import { getProduction, localDateTime, savedDateTime, saveProduction, type SavedProduction } from '../../services/production'
+import { downloadCallSheet, getProduction, localDateTime, savedDateTime, saveProduction, type SavedProduction } from '../../services/production'
 import {
   exteriorNight, reviewDay, reviewSceneCandidates, sceneLocation,
   type ProductionSchedule,
@@ -16,6 +16,8 @@ const schedule = ref(empty())
 const version = ref<number>()
 const loading = ref(true)
 const saving = ref(false)
+const downloading = ref(false)
+const downloadError = ref('')
 const error = ref('')
 const notice = ref('')
 const dayId = ref<string>()
@@ -89,6 +91,23 @@ const locations = computed(() => distinctNames(props.scenes.map(sceneLocation)))
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
 })
+const timeZone = dateFormatter.resolvedOptions().timeZone
+const canDownload = computed(() => !saving.value && !downloading.value && !needsSave.value
+  && !recovery.stale.value && (version.value ?? 0) > 0 && day.value?.confirmed
+  && review.value.slots.length > 0 && review.value.issues.length === 0)
+
+async function exportCallSheet() {
+  if (!canDownload.value || version.value === undefined || !day.value) return
+  downloading.value = true
+  downloadError.value = ''
+  try {
+    await downloadCallSheet(props.screenplayId, version.value, day.value.id, review.value, timeZone, request.signal)
+  } catch (cause) {
+    if (!request.signal.aborted) downloadError.value = cause instanceof Error ? cause.message : 'Could not download the call sheet.'
+  } finally {
+    downloading.value = false
+  }
+}
 const format = (time: Date) => Number.isNaN(time.getTime()) ? 'Unconfirmed' : dateFormatter.format(time)
 const sceneLabel = (scene: Scene) => `Scene ${scene.scene_number} · ${scene.heading}`
 const actorFor = (character: string) => schedule.value.actors.find(({ characters }) =>
@@ -97,7 +116,10 @@ const locationFor = (name: string) => schedule.value.locations.find((item) => no
 const sceneActors = computed(() => [...new Set((pickedScene.value?.characters ?? [])
   .map((character) => actorFor(character)?.name).filter((name): name is string => Boolean(name)))])
 const assignedDay = (id: number) => schedule.value.days.find((item) => item.scene_ids.includes(id))
-watch(dayId, () => { assignment.value = undefined })
+watch(dayId, () => {
+  assignment.value = undefined
+  downloadError.value = ''
+})
 
 // Editing a saved day's inputs invalidates its confirmation until reviewed again.
 const scheduleInputs = computed(() => JSON.stringify({
@@ -107,6 +129,7 @@ watch(scheduleInputs, () => {
   if (loading.value || saving.value) return
   for (const item of schedule.value.days) item.confirmed = false
   notice.value = ''
+  downloadError.value = ''
 }, { flush: 'sync' })
 
 function addDay() {
@@ -204,7 +227,7 @@ function setLook(actor: string, event: Event) {
   <template v-else>
     <p v-if="error" role="alert">{{ error }}</p>
     <button v-if="version === undefined" type="button" @click="load">Retry</button>
-    <fieldset v-else class="production" :disabled="saving || recovery.stale.value">
+    <fieldset v-else class="production" :disabled="saving || downloading || recovery.stale.value">
       <div class="production-toolbar">
         <h3>Shoot days</h3>
         <select v-model="dayId" aria-label="Shoot day">
@@ -298,13 +321,18 @@ function setLook(actor: string, event: Event) {
           :disabled="!review.slots.length || !!review.issues.length" @click="day.confirmed = true">Confirm shoot day</button>
         <section v-else class="call-sheet" aria-label="Call sheet">
           <h4>Call sheet · {{ day.name }}</h4>
-          <p>Call {{ format(review.call) }} · Wrap {{ format(review.wrap) }}</p>
+          <p>Call {{ format(review.call) }} · Wrap {{ format(review.wrap) }} ({{ timeZone }})</p>
+          <button type="button" :disabled="!canDownload" @click="exportCallSheet">
+            {{ downloading ? 'Preparing PDF…' : 'Download call sheet PDF' }}
+          </button>
+          <p v-if="needsSave">Save the schedule before downloading the call sheet.</p>
+          <p v-if="downloadError" role="alert">{{ downloadError }}</p>
           <h5>Actor calls</h5>
           <ul><li v-for="{ actor, time } in review.actorCalls" :key="actor">{{ actor }} · {{ format(time) }}</li></ul>
           <h5>Shooting order</h5>
           <ol>
             <li v-for="slot in review.slots" :key="slot.scene.id">
-              {{ format(slot.start) }} · {{ sceneLabel(slot.scene) }} · {{ sceneLocation(slot.scene) }}
+              {{ format(slot.start) }} – {{ format(slot.end) }} · {{ sceneLabel(slot.scene) }} · {{ sceneLocation(slot.scene) }}
               <strong v-if="exteriorNight(slot.scene)"> · Exterior night</strong>
               <p v-if="slot.actors.length">{{ slot.actors.map((actor) => `${actor}: ${slot.looks[actor]}`).join(' · ') }}</p>
             </li>

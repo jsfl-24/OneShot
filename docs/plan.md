@@ -2,8 +2,8 @@
 
 ## Next session
 
-**Production scheduling is available.** Review the
-[shoot schedule workflow](ONESHOT.md#production) with the director.
+**Printable call sheets are available in Production.** Review the
+[call sheet PDF workflow](ONESHOT.md#production) with the assistant director.
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.
@@ -81,7 +81,8 @@ and acceptance checks.
    confirmed schedule. Rescheduling preserves script and playback order.
    Equipment scheduling, budgets, checklists and take tracking follow.
    [Detailed implementation plan](PRODUCTION.md)
-8. **Professional delivery.** Extend approved-shot CSV and PDF with XLSX,
+8. **Professional delivery.** A confirmed shoot day can be downloaded as
+   a printable PDF. Extend approved-shot CSV and PDF with XLSX,
    storyboard sheets, production books, structured JSON and a portable
    OneShot archive. Add OpenTimelineIO and FCPXML for editorial handoff.
    Verify supported fields, frame rates, media paths and round trips with

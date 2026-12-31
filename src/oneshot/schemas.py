@@ -170,6 +170,35 @@ class ProductionState(BaseModel, extra="forbid"):
     schedule: ProductionDocument
 
 
+class CallSheetActorCall(BaseModel, extra="forbid"):
+    name: ProductionName
+    time: AwareDatetime
+
+
+class CallSheetLook(BaseModel, extra="forbid"):
+    name: ProductionName
+    look: ProductionText
+
+
+class CallSheetScene(BaseModel, extra="forbid"):
+    scene_id: Annotated[int, Field(strict=True, ge=1)]
+    start: AwareDatetime
+    end: AwareDatetime
+    location: ProductionName
+    cast: list[CallSheetLook] = Field(max_length=500)
+    exterior_night: StrictBool
+
+
+class CallSheetRequest(BaseModel, extra="forbid"):
+    version: Annotated[int, Field(strict=True, ge=0, le=2**63 - 1)]
+    day_id: ProductionName
+    time_zone: ProductionName
+    call: AwareDatetime
+    wrap: AwareDatetime
+    actor_calls: list[CallSheetActorCall] = Field(max_length=500)
+    scenes: list[CallSheetScene] = Field(min_length=1, max_length=2000)
+
+
 # --- Film Bible and scene breakdown ---
 
 BibleCategory = Literal[

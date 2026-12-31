@@ -49,6 +49,11 @@ opening its call sheet. Suggestions check the slot after the last assigned scene
 prioritize scenes that need fewer additional actor bookings, nearby
 locations and fewer look changes. Confirm assignments yourself.
 
+For a saved, confirmed day with a clean review, choose **Download call
+sheet PDF**. The printable copy includes call and wrap with the time
+zone, actor calls, shooting order, locations, looks and exterior-night
+cues. Save pending changes before downloading.
+
 Schedules are saved per revision in the local project database. They
 are currently outside portable project backups and project duplication.
 Scheduling preserves screenplay order, shot approvals and playback timing.
