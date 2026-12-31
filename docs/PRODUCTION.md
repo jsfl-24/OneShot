@@ -43,6 +43,15 @@ saved with the day and are separate from day confirmation. After
 rescheduling, unchanged items retain their ticks and changed items
 start unchecked. The checklist has a print view with call and wrap times.
 
+## Setup and budget estimates
+
+Time totals use the planned scene slots, with separate shooting, setup,
+travel and applicable look-change minutes. The day shows missing scene
+estimates and time remaining or over wrap. Enter daily estimates for cast
+and crew, locations, equipment and other expenses. The schedule uses one
+currency and shows day and revision totals. Blank costs are unestimated,
+while zero records an explicit estimate.
+
 ## Acceptance example
 
 Day 1 runs 22:00 Tuesday to 10:00 Wednesday. Three kitchen scenes use

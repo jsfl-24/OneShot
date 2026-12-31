@@ -18,13 +18,23 @@ export type ProductionScene = {
   looks: Record<string, string>
   equipment?: string[]
 }
-export type ProductionDay = { id: string; name: string; call: string; scene_ids: number[]; confirmed: boolean; checklist?: string[] }
+export const budgetCurrencies = ['USD', 'EUR', 'GBP', 'INR', 'CAD', 'AUD'] as const
+export const budgetCategories = {
+  cast_crew: 'Cast and crew', locations: 'Locations', equipment: 'Equipment', other: 'Other expenses',
+} as const
+export type BudgetCategory = keyof typeof budgetCategories
+export type DayBudget = Record<BudgetCategory, number | null>
+export type ProductionDay = {
+  id: string; name: string; call: string; scene_ids: number[]; confirmed: boolean; checklist?: string[]
+  budget?: DayBudget | null
+}
 export type ProductionSchedule = {
   actors: ProductionActor[]
   locations: ProductionLocation[]
   scenes: ProductionScene[]
   days: ProductionDay[]
   equipment?: ProductionEquipment[]
+  budget_currency?: typeof budgetCurrencies[number] | null
 }
 
 export type ProductionIssue = { kind: 'conflict' | 'unconfirmed'; message: string }
@@ -44,6 +54,7 @@ export type DayReview = {
   slots: ProductionSlot[]
   actorCalls: { actor: string; time: Date }[]
   issues: ProductionIssue[]
+  time: { shooting: number; setup: number; travel: number; lookChange: number; missing: number }
 }
 export type SceneSuggestion = {
   slot: ProductionSlot
@@ -85,7 +96,8 @@ function buildDayReview(schedule: ProductionSchedule, scenes: Scene[], dayIndex:
   const day = schedule.days[dayIndex]
   const call = new Date(day?.call ?? '')
   const wrap = new Date(call.getTime() + 12 * 60 * minute)
-  const review: DayReview = { call, wrap, slots: [], actorCalls: [], issues: [] }
+  const time = { shooting: 0, setup: 0, travel: 0, lookChange: 0, missing: 0 }
+  const review: DayReview = { call, wrap, slots: [], actorCalls: [], issues: [], time }
   if (Number.isNaN(call.getTime())) {
     review.issues.push({ kind: 'unconfirmed', message: 'Set a valid call date and time.' })
     return review
@@ -102,11 +114,13 @@ function buildDayReview(schedule: ProductionSchedule, scenes: Scene[], dayIndex:
     const scene = source.get(id)
     if (!scene) {
       review.issues.push({ kind: 'unconfirmed', message: `Scene #${id} is missing from this revision.` })
+      time.missing++
       continue
     }
     const issues: ProductionIssue[] = []
     const estimate = details.get(id)
-    if (!estimate || estimate.minutes <= 0) {
+    const shooting = estimate?.minutes ?? 0
+    if (shooting <= 0) {
       issues.push({ kind: 'unconfirmed', message: 'Scene time is unconfirmed.' })
     }
     if (!scene.analyzed) issues.push({ kind: 'unconfirmed', message: 'Scene characters are unconfirmed.' })
@@ -132,10 +146,16 @@ function buildDayReview(schedule: ProductionSchedule, scenes: Scene[], dayIndex:
     if (lookChanges.length && !estimate?.look_change_minutes) {
       issues.push({ kind: 'unconfirmed', message: `Allow look-change time for ${lookChanges.join(', ')}.` })
     }
-    const prep = (estimate?.setup_minutes ?? 0) + (estimate?.travel_minutes ?? 0)
-      + (lookChanges.length ? estimate?.look_change_minutes ?? 0 : 0)
-    const shootStart = start + prep * minute
-    const end = shootStart + (estimate?.minutes ?? 0) * minute
+    const setup = estimate?.setup_minutes ?? 0
+    const travel = estimate?.travel_minutes ?? 0
+    const lookChange = lookChanges.length ? estimate?.look_change_minutes ?? 0 : 0
+    time.shooting += shooting
+    time.setup += setup
+    time.travel += travel
+    time.lookChange += lookChange
+    if (shooting <= 0 || (lookChanges.length && !lookChange)) time.missing++
+    const shootStart = start + (setup + travel + lookChange) * minute
+    const end = shootStart + shooting * minute
     if (end > wrap.getTime()) issues.push({ kind: 'conflict', message: 'This scene runs past the 12-hour wrap.' })
     for (const actor of actors) {
       checkWindows(issues, actor.availability, `${actor.name}’s availability`, start, end)

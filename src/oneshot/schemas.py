@@ -138,6 +138,16 @@ class ProductionScene(BaseModel, extra="forbid"):
     equipment: list[ProductionName] = Field(default_factory=list, max_length=500)
 
 
+ProductionCost = Annotated[int, Field(strict=True, ge=0, le=1_000_000_000_000)]
+
+
+class ProductionBudget(BaseModel, extra="forbid"):
+    cast_crew: ProductionCost | None = None
+    locations: ProductionCost | None = None
+    equipment: ProductionCost | None = None
+    other: ProductionCost | None = None
+
+
 class ProductionDay(BaseModel, extra="forbid"):
     id: ProductionName
     name: ProductionName
@@ -147,6 +157,7 @@ class ProductionDay(BaseModel, extra="forbid"):
     checklist: list[Annotated[str, StringConstraints(min_length=1, max_length=4096)]] = Field(
         default_factory=list, max_length=10000,
     )
+    budget: ProductionBudget | None = None
 
 
 class ProductionDocument(BaseModel, extra="forbid"):
@@ -155,6 +166,7 @@ class ProductionDocument(BaseModel, extra="forbid"):
     scenes: list[ProductionScene] = Field(default_factory=list, max_length=2000)
     days: list[ProductionDay] = Field(default_factory=list, max_length=1000)
     equipment: list[ProductionEquipment] = Field(default_factory=list, max_length=500)
+    budget_currency: Literal["USD", "EUR", "GBP", "INR", "CAD", "AUD"] | None = None
 
     @model_validator(mode="after")
     def validate_unique_entries(self):
@@ -179,6 +191,10 @@ class ProductionDocument(BaseModel, extra="forbid"):
             if len(assigned) != len(set(assigned)) or any(name not in equipment_names for name in assigned):
                 raise ValueError("Assign distinct equipment from this schedule to each scene.")
             scene.equipment = [equipment_names[name] for name in assigned]
+        if self.budget_currency is None and any(
+            day.budget is not None and day.budget.model_dump(exclude_none=True) for day in self.days
+        ):
+            raise ValueError("Choose a budget currency before entering costs.")
         return self
 
 

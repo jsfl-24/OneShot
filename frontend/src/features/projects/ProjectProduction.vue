@@ -2,8 +2,8 @@
 import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { downloadCallSheet, getProduction, localDateTime, savedDateTime, saveProduction, type SavedProduction } from '../../services/production'
 import {
-  exteriorNight, reviewDay, reviewSceneCandidates, sceneLocation,
-  type DayReview, type ProductionSchedule,
+  budgetCategories, budgetCurrencies, exteriorNight, reviewDay, reviewSceneCandidates, sceneLocation,
+  type BudgetCategory, type DayReview, type ProductionDay, type ProductionSchedule,
 } from '../../services/production-schedule'
 import type { Scene } from '../../services/screenplays'
 import ProductionWindows from './ProductionWindows.vue'
@@ -91,6 +91,48 @@ onMounted(load)
 const dayIndex = computed(() => schedule.value.days.findIndex((item) => item.id === dayId.value))
 const day = computed(() => schedule.value.days[dayIndex.value])
 const review = computed(() => reviewDay(schedule.value, props.scenes, dayIndex.value))
+const plannedMinutes = computed(() => {
+  const { shooting, setup, travel, lookChange } = review.value.time
+  return shooting + setup + travel + lookChange
+})
+const remainingMinutes = computed(() => (+review.value.wrap - +review.value.call) / 60_000 - plannedMinutes.value)
+const formatMinutes = (minutes: number) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+const budgetKeys = Object.keys(budgetCategories) as BudgetCategory[]
+const dayBudget = computed(() => summarizeBudget(day.value ? [day.value] : []))
+const revisionBudget = computed(() => summarizeBudget(schedule.value.days))
+
+function summarizeBudget(days: ProductionDay[]) {
+  let amount = 0
+  let missing = 0
+  for (const item of days) {
+    for (const key of budgetKeys) {
+      const cost = item.budget?.[key]
+      if (cost == null) missing++
+      else amount += cost
+    }
+  }
+  return { amount, missing, hasEstimates: missing < days.length * budgetKeys.length }
+}
+
+function formatBudget({ amount, missing, hasEstimates }: ReturnType<typeof summarizeBudget>) {
+  const currency = schedule.value.budget_currency
+  if (!currency || !hasEstimates) return 'Unestimated'
+  const cost = new Intl.NumberFormat(undefined, { style: 'currency', currency, currencyDisplay: 'code' }).format(amount / 100)
+  return missing ? `${cost} (partial)` : cost
+}
+
+function setBudgetCost(key: BudgetCategory, event: Event) {
+  const input = event.target as HTMLInputElement
+  if (!day.value || !schedule.value.budget_currency) return
+  const previous = day.value.budget?.[key]
+  if (!input.validity.valid) {
+    input.value = previous == null ? '' : String(previous / 100)
+    return
+  }
+  const budget = day.value.budget ?? { cast_crew: null, locations: null, equipment: null, other: null }
+  day.value.budget = { ...budget, [key]: input.value === '' ? null : Math.round(input.valueAsNumber * 100) }
+  notice.value = ''
+}
 const candidates = computed(() => reviewSceneCandidates(schedule.value, props.scenes, dayIndex.value))
 const suggestions = computed(() => candidates.value.filter(({ slot }) => !slot.issues.length))
 const rejected = computed(() => candidates.value.filter(({ slot }) => slot.issues.length))
@@ -226,7 +268,9 @@ watch(dayId, () => {
 
 // Editing a saved day's inputs invalidates its confirmation until reviewed again.
 const scheduleInputs = computed(() => JSON.stringify({
-  ...schedule.value, days: schedule.value.days.map(({ id, name, call, scene_ids }) => ({ id, name, call, scene_ids })),
+  actors: schedule.value.actors, locations: schedule.value.locations, scenes: schedule.value.scenes,
+  equipment: schedule.value.equipment,
+  days: schedule.value.days.map(({ id, name, call, scene_ids }) => ({ id, name, call, scene_ids })),
 }))
 watch(scheduleInputs, () => {
   if (loading.value || saving.value) return
@@ -365,6 +409,32 @@ function setLook(actor: string, event: Event) {
           <p>Wrap <strong>{{ format(review.wrap) }}</strong> · 12 hours</p>
           <button type="button" class="quiet" :disabled="!!day.scene_ids.length" @click="removeDay">Remove empty day</button>
         </div>
+        <section v-if="review.slots.length || review.time.missing" class="time-estimate" aria-label="Time estimate">
+          <h4>Time estimate</h4>
+          <p>Shooting {{ formatMinutes(review.time.shooting) }} · Setup {{ formatMinutes(review.time.setup) }} · Travel {{ formatMinutes(review.time.travel) }} · Look changes {{ formatMinutes(review.time.lookChange) }}</p>
+          <p><strong>{{ review.time.missing ? 'Estimated so far' : 'Total estimated time' }}</strong> · {{ formatMinutes(plannedMinutes) }}</p>
+          <p v-if="review.time.missing">Missing time estimates for {{ review.time.missing }} {{ review.time.missing === 1 ? 'scene' : 'scenes' }}.</p>
+          <p v-if="remainingMinutes < 0" class="conflict">{{ formatMinutes(-remainingMinutes) }} past wrap</p>
+          <p v-else-if="!review.time.missing">{{ formatMinutes(remainingMinutes) }} remaining until wrap</p>
+        </section>
+        <details class="budget-estimate">
+          <summary>Budget estimates</summary>
+          <label>Schedule currency
+            <select v-model="schedule.budget_currency" :disabled="revisionBudget.hasEstimates">
+              <option :value="null">Choose currency</option>
+              <option v-for="currency in budgetCurrencies" :key="currency" :value="currency">{{ currency }}</option>
+            </select>
+          </label>
+          <p v-if="revisionBudget.hasEstimates">Clear entered costs before changing currency.</p>
+          <div v-if="schedule.budget_currency" class="budget-fields">
+            <label v-for="(label, key) in budgetCategories" :key="key">{{ label }}
+              <input type="number" min="0" max="10000000000" step="0.01"
+                :value="day.budget?.[key] == null ? '' : day.budget[key] / 100" @change="setBudgetCost(key, $event)">
+            </label>
+          </div>
+          <p><strong>Day estimate</strong> · {{ formatBudget(dayBudget) }}</p>
+          <p><strong>Revision estimate</strong> · {{ formatBudget(revisionBudget) }}</p>
+        </details>
         <p v-if="dayEquipment.length"><strong>Day equipment</strong> · {{ dayEquipment.join(', ') }}</p>
         <p v-if="!review.slots.length">Assign a scene to plan this day.</p>
         <div v-else class="schedule-table">
@@ -550,7 +620,7 @@ function setLook(actor: string, event: Event) {
 .production { border: 0; margin: 0; padding: 0; min-width: 0; }
 .production h3, .production h4, .production h5 { margin-block: 0; }
 .production p { margin-block: 4px; }
-.production-toolbar, .day-time, .cast-map { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.production-toolbar, .day-time, .cast-map, .budget-fields { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
 .save-schedule { margin-inline-start: auto; }
 .day-time { align-items: center; }
 .day-plan, .production > details { padding-block: var(--space-3); border-block-end: 1px solid var(--shell-line); }
@@ -575,4 +645,6 @@ function setLook(actor: string, event: Event) {
 .call-sheet { padding: var(--space-3); background: var(--shell-surface); border-inline-start: 2px solid var(--accent); }
 .day-checklist ul { padding: 0; list-style: none; }
 .day-checklist label { display: flex; align-items: baseline; gap: var(--space-2); }
+.time-estimate, .budget-fields { margin-block-start: var(--space-2); }
+.budget-fields input { width: 9rem; }
 </style>

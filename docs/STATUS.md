@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Production shoot-day checklists implemented**
+> Current phase: **Production setup and budget estimates implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,14 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Production setup and budget estimates
+
+- Production shows time breakdowns, missing scene estimates and remaining
+  or over-wrap time. Daily costs roll up across the selected revision,
+  with partial totals marked and blank amounts distinct from zero.
+- Focused API and Vue checks passed on disposable data, along with
+  Vue type checking and targeted Ruff. No SQLite migration was needed.
 
 ## Production shoot-day checklists
 

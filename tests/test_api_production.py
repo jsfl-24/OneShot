@@ -105,15 +105,18 @@ def test_schedule_persists_by_revision_without_changing_scene_or_shot_order(clie
     shot_endpoint = f"/scenes/{first}/shots"
     initial_shots = client.get(shot_endpoint).json()
     assert len(initial_shots) == 2
-    empty = {"version": 0, "schedule": {"actors": [], "locations": [], "scenes": [], "days": [], "equipment": []}}
+    empty = {"version": 0, "schedule": {
+        "actors": [], "locations": [], "scenes": [], "days": [], "equipment": [], "budget_currency": None,
+    }}
     assert client.get(endpoint).json() == empty
 
     window = {"start": "2026-08-25T22:00:00Z", "end": "2026-08-26T10:00:00Z"}
-    day = {"id": "night-1", "name": "Day 1", "call": window["start"], "confirmed": True, "checklist": []}
+    day = {"id": "night-1", "name": "Day 1", "call": window["start"], "confirmed": True, "checklist": [], "budget": None}
     schedule = {
         "actors": [{"name": "Jo", "characters": ["Julie"], "availability": [window]}],
         "locations": [{"name": "Courtyard", "group": "House", "availability": [window], "night_windows": [window]}],
         "equipment": [{"name": "Camera A", "availability": [window]}],
+        "budget_currency": None,
         "scenes": [{"scene_id": second, "minutes": 45, "setup_minutes": 10, "travel_minutes": 0,
                     "look_change_minutes": 5, "looks": {"Jo": "Wet jacket"}, "equipment": ["Camera A"]}],
         "days": [{**day, "scene_ids": [second, first]}],
@@ -139,6 +142,13 @@ def test_schedule_persists_by_revision_without_changing_scene_or_shot_order(clie
     assert response.status_code == 200, response.text
     assert client.get(endpoint).json() == {"version": 2, "schedule": progress}
     assert client.get(revision_endpoint).json() == empty
+    budget_day = {**checked_day, "budget": {"cast_crew": 125050, "locations": None, "equipment": 0, "other": None}}
+    budget = {**progress, "days": [budget_day]}
+    assert client.put(endpoint, json={"version": 2, "schedule": budget}).status_code == 422
+    budget["budget_currency"] = "INR"
+    response = client.put(endpoint, json={"version": 2, "schedule": budget})
+    assert response.status_code == 200, response.text
+    assert client.get(endpoint).json() == {"version": 3, "schedule": budget}
     assert client.get(scene_endpoint).json() == initial_scenes
     assert client.get(shot_endpoint).json() == initial_shots
 

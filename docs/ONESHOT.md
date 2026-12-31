@@ -63,6 +63,12 @@ then use **Save schedule** to keep progress for that day. After schedule
 changes are saved, unchanged items keep their ticks. Use **Print checklist**
 for a copy with call and wrap times and the current check marks.
 
+The day’s **Time estimate** totals shooting, setup, travel and applicable
+look-change minutes. It flags missing scene estimates and shows time
+remaining or over the 12-hour wrap. **Budget estimates** use one schedule
+currency and show day and revision totals. Blank costs are unestimated.
+Save costs with the schedule. Cost edits preserve day confirmation.
+
 For a saved, confirmed day with a clean review, choose **Download call
 sheet PDF**. The printable copy includes call and wrap with the time
 zone, actor calls, shooting order, locations, looks and exterior-night

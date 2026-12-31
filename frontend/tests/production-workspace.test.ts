@@ -6,6 +6,77 @@ import { localDateTime } from '../src/services/production'
 import type { ProductionSchedule } from '../src/services/production-schedule'
 import type { Scene } from '../src/services/screenplays'
 
+test('totals shoot-day estimates and saves partial budgets without changing confirmation', async () => {
+  const availability = [{ start: '2027-04-06T06:00:00Z', end: '2027-04-07T18:00:00Z' }]
+  const scenes: Scene[] = [1, 2, 3].map((id) => ({
+    id, scene_number: id, heading: 'INT. STUDIO', main_location: 'Studio', setting: 'INT', time_of_day: 'DAY',
+    analyzed: true, characters: ['Jo'], actions: [], dialogue: [], narrative_context: null,
+  }))
+  const initial: ProductionSchedule = {
+    actors: [{ name: 'Sam', characters: ['Jo'], availability }],
+    locations: [{ name: 'Studio', group: '', availability, night_windows: null }],
+    scenes: [1, 2].map((id) => ({
+      scene_id: id, minutes: 30, setup_minutes: 10, travel_minutes: 5, look_change_minutes: 15,
+      looks: { Sam: `Coat ${id}` },
+    })),
+    days: [
+      { id: 'day-1', name: 'Day 1', call: availability[0].start, scene_ids: [1, 2], confirmed: true },
+      { id: 'day-2', name: 'Day 2', call: '2027-04-07T06:00:00Z', scene_ids: [3], confirmed: false },
+    ],
+  }
+  let saved = { version: 1, schedule: initial }
+  vi.stubGlobal('fetch', vi.fn(async (_path: string, options: RequestInit) => {
+    if (options.method === 'PUT') {
+      saved = { version: saved.version + 1, schedule: JSON.parse(String(options.body)).schedule }
+    }
+    return Response.json(saved)
+  }))
+  const wrapper = mount(ProjectProduction, { props: { screenplayId: 4, scenes } })
+  const time = () => wrapper.get('.time-estimate').text()
+  const budget = () => wrapper.get('.budget-estimate')
+  const currency = () => budget().get<HTMLSelectElement>('select')
+  const cost = (label: string) => budget().findAll('label').find((item) => item.text() === label)!.get('input')
+  const day = () => wrapper.get('select[aria-label="Shoot day"]')
+  const money = (amount: number) => new Intl.NumberFormat(undefined, {
+    style: 'currency', currency: 'USD', currencyDisplay: 'code',
+  }).format(amount)
+  try {
+    await flushPromises()
+    expect(time()).toContain('Shooting 1h 0m · Setup 20 min · Travel 10 min · Look changes 15 min')
+    expect(time()).toContain('Total estimated time · 1h 45m')
+    expect(time()).toContain('10h 15m remaining until wrap')
+    expect(budget().text()).toContain('Day estimate · Unestimated')
+
+    await currency().setValue('USD')
+    await cost('Cast and crew').setValue('25.23')
+    await cost('Equipment').setValue('0')
+    expect(currency().element.disabled).toBe(true)
+    expect(budget().text()).toContain(`Day estimate · ${money(25.23)} (partial)`)
+    await day().setValue('day-2')
+    expect(time()).toContain('Missing time estimates for 1 scene.')
+    expect(time()).not.toContain('remaining until wrap')
+    expect(budget().text()).toContain('Day estimate · Unestimated')
+    await cost('Locations').setValue('12.50')
+    expect(budget().text()).toContain(`Revision estimate · ${money(37.73)} (partial)`)
+
+    await wrapper.get('button.save-schedule').trigger('click')
+    await flushPromises()
+    expect(saved.schedule.budget_currency).toBe('USD')
+    expect(saved.schedule.days[0].budget).toEqual({ cast_crew: 2523, equipment: 0, locations: null, other: null })
+    expect(saved.schedule.days[0].confirmed).toBe(true)
+    expect(saved.schedule.days[1].budget?.locations).toBe(1250)
+    await day().setValue('day-1')
+    expect((cost('Cast and crew').element as HTMLInputElement).value).toBe('25.23')
+
+    await wrapper.findAll('button').find((item) => item.text() === 'Scene 1 · INT. STUDIO')!.trigger('click')
+    await wrapper.findAll('label').find((item) => item.text() === 'Scene minutes')!.get('input').setValue(750)
+    expect(time()).toContain('1h 45m past wrap')
+  } finally {
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  }
+})
+
 test('saves and prints checklist ticks, retaining only unchanged items after schedule edits', async () => {
   const scene: Scene = {
     id: 1, scene_number: 1, heading: 'INT. STUDIO', main_location: 'Studio', setting: 'INT', time_of_day: 'DAY',
