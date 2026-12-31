@@ -2,8 +2,9 @@
 
 ## Next session
 
-**Approved shot lists can be downloaded as XLSX.** Review the
-[export workflow](ONESHOT.md#from-screenplay-to-shot-plan) before starting storyboard sheets.
+**Production equipment scheduling is next.** Storyboard sheets are
+deferred until the collaborator's frame workflow is ready. Follow the
+[remaining implementation order](#remaining-implementation-order).
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.
@@ -83,10 +84,11 @@ and acceptance checks.
    [Detailed implementation plan](PRODUCTION.md)
 8. **Professional delivery.** A confirmed shoot day can be downloaded as
    a printable PDF, and approved shots can be exported as CSV, PDF or XLSX.
-   Follow with storyboard sheets, production books, structured JSON and a portable
+   Follow with production books, structured JSON and a portable
    OneShot archive. Add OpenTimelineIO and FCPXML for editorial handoff.
    Verify supported fields, frame rates, media paths and round trips with
-   sample files. Report unsupported features before export.
+   sample files. Report unsupported features before export. Storyboard
+   sheets follow the collaborator's frame workflow.
 9. **Release and polish.** Resume settings and diagnostics cleanup, finish
    accessibility, startup, visual design and workspace layouts. Verify
    [Windows delivery](#83-windows-desktop-delivery), offline startup, updates,
@@ -98,6 +100,35 @@ reference sheets, manual frame imports, grid and filmstrip views, composition
 and aspect-ratio guides, drawing, annotations, variants, approval history
 and continuity review. Preserve shot links across frame versions. A director
 can build an animatic with manual images or placeholders.
+
+### Remaining implementation order
+
+1. **Production follow-ups.** Start with equipment assignments and
+   availability conflicts. Then add shoot-day checklists, setup and
+   budget estimates, and take and completion tracking.
+2. **Screenplay tools.** Add formatted writing, character and dialogue
+   cues, scene numbering, scene cards and runtime estimates. Follow
+   with Fountain and FDX exchange.
+3. **Continuity and change review.** Record which screenplay revision
+   and approved facts each generated result used. Then flag affected
+   work and allow selective refresh while preserving approved shots
+   and manual edits.
+4. **2D Blocking follow-ups.** Add movement paths and sight lines, then
+   flag possible 180-degree crossings for review.
+5. **Delivery and project recovery.** Add structured JSON, then extend
+   the portable archive to carry schedules, alternate plans, blocking
+   setups and assets. Add project templates and named restore points.
+   Build production books from the available crew documents. Add
+   OpenTimelineIO and FCPXML after the timing and media contracts settle.
+6. **Windows release and polish.** Finish workspace and accessibility
+   work, package the local services, and verify upgrades, recovery,
+   offline operation and shutdown on a clean Windows installation.
+
+**Storyboard dependency.** Pick up storyboard workspace follow-ups and
+printable storyboard sheets when the collaborator's persisted frame
+workflow is ready. Verify frame selection, shot links and playback
+order before exporting. Add the sheets to production books when ready.
+The implementation order above can proceed while this work is pending.
 
 **Shared engineering work.** Extend draft recovery and undo as each editor
 lands. Add cancellable background jobs with progress, retry and safe resume
