@@ -18,7 +18,7 @@ export type ProductionScene = {
   looks: Record<string, string>
   equipment?: string[]
 }
-export type ProductionDay = { id: string; name: string; call: string; scene_ids: number[]; confirmed: boolean }
+export type ProductionDay = { id: string; name: string; call: string; scene_ids: number[]; confirmed: boolean; checklist?: string[] }
 export type ProductionSchedule = {
   actors: ProductionActor[]
   locations: ProductionLocation[]

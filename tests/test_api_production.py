@@ -109,7 +109,7 @@ def test_schedule_persists_by_revision_without_changing_scene_or_shot_order(clie
     assert client.get(endpoint).json() == empty
 
     window = {"start": "2026-08-25T22:00:00Z", "end": "2026-08-26T10:00:00Z"}
-    day = {"id": "night-1", "name": "Day 1", "call": window["start"], "confirmed": False}
+    day = {"id": "night-1", "name": "Day 1", "call": window["start"], "confirmed": True, "checklist": []}
     schedule = {
         "actors": [{"name": "Jo", "characters": ["Julie"], "availability": [window]}],
         "locations": [{"name": "Courtyard", "group": "House", "availability": [window], "night_windows": [window]}],
@@ -132,6 +132,13 @@ def test_schedule_persists_by_revision_without_changing_scene_or_shot_order(clie
     foreign = {**schedule, "days": [{**day, "scene_ids": [foreign_scene]}]}
     assert client.put(endpoint, json={"version": 1, "schedule": foreign}).status_code == 400
     assert client.get(endpoint).json() == saved
+
+    checked_day = {**schedule["days"][0], "checklist": ["equipment:Camera A"]}
+    progress = {**schedule, "days": [checked_day]}
+    response = client.put(endpoint, json={"version": 1, "schedule": progress})
+    assert response.status_code == 200, response.text
+    assert client.get(endpoint).json() == {"version": 2, "schedule": progress}
+    assert client.get(revision_endpoint).json() == empty
     assert client.get(scene_endpoint).json() == initial_scenes
     assert client.get(shot_endpoint).json() == initial_shots
 

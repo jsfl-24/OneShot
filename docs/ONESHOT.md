@@ -57,6 +57,12 @@ equipment list. Review flags unavailable units, unconfirmed availability,
 and overlapping equipment bookings across shoot days in the selected revision.
 The same checks apply to scene suggestions and day confirmation.
 
+Open **Shoot-day checklist** for a saved day to review its scenes, actor
+calls, locations, look changes and equipment. Tick items as you go,
+then use **Save schedule** to keep progress for that day. After schedule
+changes are saved, unchanged items keep their ticks. Use **Print checklist**
+for a copy with call and wrap times and the current check marks.
+
 For a saved, confirmed day with a clean review, choose **Download call
 sheet PDF**. The printable copy includes call and wrap with the time
 zone, actor calls, shooting order, locations, looks and exterior-night

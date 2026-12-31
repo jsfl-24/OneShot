@@ -35,6 +35,14 @@ scene slot, including prep, against availability and against assignments
 on other shoot days in the same revision. Adjacent slots can share a unit.
 Use the same checks for suggested scenes and when confirming a day.
 
+## Shoot-day checklists
+
+Each saved day builds its checklist from existing scene slots, actor
+calls, locations, look changes and equipment. Checklist ticks are
+saved with the day and are separate from day confirmation. After
+rescheduling, unchanged items retain their ticks and changed items
+start unchecked. The checklist has a print view with call and wrap times.
+
 ## Acceptance example
 
 Day 1 runs 22:00 Tuesday to 10:00 Wednesday. Three kitchen scenes use

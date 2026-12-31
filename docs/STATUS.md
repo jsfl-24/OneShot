@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Production equipment scheduling implemented**
+> Current phase: **Production shoot-day checklists implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,15 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Production shoot-day checklists
+
+- Build a checklist from a saved shoot day and store progress per day.
+  Unchanged items retain ticks after rescheduling. The print view shows
+  call and wrap times, items and tick marks.
+- Focused disposable API and Vue checks covered saving progress,
+  rescheduling and print content. Targeted Ruff passed. No SQLite
+  migration was needed.
 
 ## Production equipment scheduling
 

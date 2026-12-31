@@ -6,6 +6,78 @@ import { localDateTime } from '../src/services/production'
 import type { ProductionSchedule } from '../src/services/production-schedule'
 import type { Scene } from '../src/services/screenplays'
 
+test('saves and prints checklist ticks, retaining only unchanged items after schedule edits', async () => {
+  const scene: Scene = {
+    id: 1, scene_number: 1, heading: 'INT. STUDIO', main_location: 'Studio', setting: 'INT', time_of_day: 'DAY',
+    analyzed: true, characters: ['Jo'], actions: [], dialogue: [], narrative_context: null,
+  }
+  const availability = [{ start: '2027-04-06T06:00:00Z', end: '2027-04-06T18:00:00Z' }]
+  const initial: ProductionSchedule = {
+    actors: [{ name: 'Sam', characters: ['Jo'], availability }],
+    locations: [{ name: 'Studio', group: '', availability, night_windows: null }],
+    equipment: [{ name: 'Camera A', availability }],
+    scenes: [{ scene_id: 1, minutes: 30, setup_minutes: 0, travel_minutes: 0, look_change_minutes: 0,
+      looks: { Sam: 'Coat A' }, equipment: ['Camera A'] }],
+    days: [{ id: 'day-1', name: 'Day 1', call: availability[0].start, scene_ids: [1], confirmed: true }],
+  }
+  let saved = { version: 1, schedule: initial }
+  vi.stubGlobal('fetch', vi.fn(async (_path: string, options: RequestInit) => {
+    if (options.method === 'PUT') {
+      saved = { version: saved.version + 1, schedule: JSON.parse(String(options.body)).schedule }
+    }
+    return Response.json(saved)
+  }))
+  const wrapper = mount(ProjectProduction, { props: { screenplayId: 4, scenes: [scene] } })
+  const button = (label: string) => wrapper.findAll('button').find((item) => item.text() === label)!
+  const checkbox = (label: string) => wrapper.get('.day-checklist').findAll('label')
+    .find((item) => item.text().includes(label))!.get<HTMLInputElement>('input')
+  const append = document.body.append.bind(document.body)
+  let printed = ''
+  const print = vi.fn()
+  const appendMock = vi.spyOn(document.body, 'append').mockImplementation((...nodes) => {
+    append(...nodes)
+    const frame = nodes[0]
+    if (!(frame instanceof HTMLIFrameElement)) return
+    frame.contentWindow!.print = () => {
+      print()
+      printed = frame.contentDocument!.body.textContent!
+      frame.contentWindow!.dispatchEvent(new Event('afterprint'))
+    }
+  })
+  try {
+    await flushPromises()
+    const sceneTick = checkbox('Scene 1')
+    expect(sceneTick.element.checked).toBe(false)
+    await sceneTick.setValue(true)
+    await checkbox('Check equipment').setValue(true)
+    await button('Save schedule').trigger('click')
+    await flushPromises()
+    expect(saved.schedule.days[0].checklist).toHaveLength(2)
+    expect(saved.schedule.days[0].confirmed).toBe(true)
+    expect(checkbox('Scene 1').element.checked).toBe(true)
+
+    await button('Scene 1 · INT. STUDIO').trigger('click')
+    const estimate = wrapper.findAll('label').find((item) => item.text() === 'Scene minutes')!
+    await estimate.get('input').setValue(45)
+    expect(checkbox('Scene 1').element.checked).toBe(true)
+    await button('Save schedule').trigger('click')
+    await flushPromises()
+    expect(saved.schedule.days[0].checklist).toHaveLength(1)
+    expect(checkbox('Scene 1').element.checked).toBe(false)
+    expect(checkbox('Check equipment').element.checked).toBe(true)
+    await button('Print checklist').trigger('click')
+    expect(print).toHaveBeenCalledOnce()
+    expect(printed).toContain('Checklist · Day 1')
+    expect(printed).toContain('Wrap')
+    expect(printed).toContain('☐ Scene 1')
+    expect(printed).toContain('☑ Check equipment · Camera A')
+  } finally {
+    wrapper.unmount()
+    appendMock.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
 test('assigns equipment and shows availability and double-booking in the day review', async () => {
   const window = { start: '2027-04-06T22:00:00Z', end: '2027-04-07T06:00:00Z' }
   const scenes: Scene[] = [1, 2].map((id) => ({

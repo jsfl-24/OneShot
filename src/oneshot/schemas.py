@@ -144,6 +144,9 @@ class ProductionDay(BaseModel, extra="forbid"):
     call: AwareDatetime
     scene_ids: list[Annotated[int, Field(strict=True, ge=1, le=2**63 - 1)]] = Field(max_length=2000)
     confirmed: StrictBool
+    checklist: list[Annotated[str, StringConstraints(min_length=1, max_length=4096)]] = Field(
+        default_factory=list, max_length=10000,
+    )
 
 
 class ProductionDocument(BaseModel, extra="forbid"):

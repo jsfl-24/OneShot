@@ -3,7 +3,7 @@ import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { downloadCallSheet, getProduction, localDateTime, savedDateTime, saveProduction, type SavedProduction } from '../../services/production'
 import {
   exteriorNight, reviewDay, reviewSceneCandidates, sceneLocation,
-  type ProductionSchedule,
+  type DayReview, type ProductionSchedule,
 } from '../../services/production-schedule'
 import type { Scene } from '../../services/screenplays'
 import ProductionWindows from './ProductionWindows.vue'
@@ -20,6 +20,7 @@ const downloading = ref(false)
 const downloadError = ref('')
 const error = ref('')
 const notice = ref('')
+const printError = ref(false)
 const dayId = ref<string>()
 const sceneId = ref(props.scenes[0]?.id)
 const sceneSetup = ref<HTMLDetailsElement>()
@@ -27,7 +28,11 @@ const actorName = ref('')
 const equipmentName = ref('')
 const assignment = ref<number>()
 const request = new AbortController()
-onScopeDispose(() => request.abort())
+let printFrame: HTMLIFrameElement | undefined
+onScopeDispose(() => {
+  request.abort()
+  printFrame?.remove()
+})
 
 const recovery = useRecoveryDraft(
   () => `production:${props.screenplayId}`, () => version.value,
@@ -63,7 +68,14 @@ async function save() {
   error.value = notice.value = ''
   try {
     loadSnapshot(await saveProduction(props.screenplayId, {
-      version: version.value, schedule: schedule.value,
+      version: version.value, schedule: {
+        ...schedule.value,
+        days: schedule.value.days.map((item, index) => {
+          if (!item.checklist?.length) return item
+          const keys = new Set(checklistItems(reviewDay(schedule.value, props.scenes, index)).map(({ key }) => key))
+          return { ...item, checklist: item.checklist.filter((key) => keys.has(key)) }
+        }),
+      },
     }, request.signal))
     recovery.clear()
     notice.value = 'Schedule saved.'
@@ -114,6 +126,92 @@ async function exportCallSheet() {
 }
 const format = (time: Date) => Number.isNaN(time.getTime()) ? 'Unconfirmed' : dateFormatter.format(time)
 const sceneLabel = (scene: Scene) => `Scene ${scene.scene_number} · ${scene.heading}`
+const savedChecklistDay = computed(() => {
+  if (!savedSnapshot.value) return
+  const saved: ProductionSchedule = JSON.parse(savedSnapshot.value)
+  const index = saved.days.findIndex((item) => item.id === dayId.value)
+  if (index >= 0) return { name: saved.days[index].name, review: reviewDay(saved, props.scenes, index) }
+})
+
+function checklistItems(dayReview: DayReview) {
+  const items: { key: string; label: string }[] = []
+  const add = (key: unknown[], label: string) => items.push({ key: JSON.stringify(key), label })
+  for (const slot of dayReview.slots) {
+    const location = sceneLocation(slot.scene)
+    add(['scene', slot.scene.id, slot.scene.heading, location, slot.start, slot.end],
+      `${sceneLabel(slot.scene)} · ${format(slot.start)} – ${format(slot.end)}`)
+  }
+  for (const { actor, time } of dayReview.actorCalls) {
+    add(['call', actor, time], `Actor call · ${actor} · ${format(time)}`)
+  }
+  for (const location of distinctNames(dayReview.slots.map((slot) => sceneLocation(slot.scene)))) {
+    add(['location', location], `Prepare location · ${location}`)
+  }
+  for (const slot of dayReview.slots) {
+    for (const actor of slot.lookChanges) {
+      const look = slot.looks[actor]
+      add(['look', slot.scene.id, actor, look], `Look change · ${actor} · ${look} · Scene ${slot.scene.scene_number}`)
+    }
+  }
+  for (const name of distinctNames(dayReview.slots.flatMap((slot) => slot.equipment))) {
+    add(['equipment', name], `Check equipment · ${name}`)
+  }
+  return items
+}
+const checklist = computed(() => savedChecklistDay.value ? checklistItems(savedChecklistDay.value.review) : [])
+
+function tickChecklist(key: string, event: Event) {
+  if (!day.value) return
+  const checked = new Set(day.value.checklist ?? [])
+  if ((event.target as HTMLInputElement).checked) checked.add(key)
+  else checked.delete(key)
+  day.value.checklist = [...checked]
+}
+
+function printChecklist() {
+  const savedDay = savedChecklistDay.value
+  if (!savedDay || !day.value) return
+  printError.value = false
+  printFrame?.remove()
+  const frame = printFrame = document.createElement('iframe')
+  frame.title = 'Print shoot-day checklist'
+  frame.tabIndex = -1
+  frame.style.cssText = 'position:fixed;width:0;height:0;border:0'
+  document.body.append(frame)
+  const paper = frame.contentDocument
+  const view = frame.contentWindow
+  const closeFrame = () => {
+    frame.remove()
+    if (printFrame === frame) printFrame = undefined
+  }
+  if (!paper || !view) {
+    closeFrame()
+    printError.value = true
+    return
+  }
+  paper.title = `Checklist · ${savedDay.name}`
+  const style = paper.createElement('style')
+  style.textContent = 'body{font:12pt sans-serif;margin:12mm;color:black}li{list-style:none;break-inside:avoid;margin:0 0 8pt}ul{padding:0}'
+  paper.head.append(style)
+  const heading = paper.createElement('h1')
+  heading.textContent = paper.title
+  const timing = paper.createElement('p')
+  timing.textContent = `Call ${format(savedDay.review.call)} · Wrap ${format(savedDay.review.wrap)} (${timeZone})`
+  const rows = paper.createElement('ul')
+  for (const item of checklist.value) {
+    const row = paper.createElement('li')
+    row.textContent = `${day.value.checklist?.includes(item.key) ? '☑' : '☐'} ${item.label}`
+    rows.append(row)
+  }
+  paper.body.append(heading, timing, rows)
+  view.addEventListener('afterprint', closeFrame, { once: true })
+  try {
+    view.print()
+  } catch {
+    closeFrame()
+    printError.value = true
+  }
+}
 const actorFor = (character: string) => schedule.value.actors.find(({ characters }) =>
   characters.some((name) => normalized(name) === normalized(character)))
 const locationFor = (name: string) => schedule.value.locations.find((item) => normalized(item.name) === normalized(name))
@@ -123,6 +221,7 @@ const assignedDay = (id: number) => schedule.value.days.find((item) => item.scen
 watch(dayId, () => {
   assignment.value = undefined
   downloadError.value = ''
+  printError.value = false
 })
 
 // Editing a saved day's inputs invalidates its confirmation until reviewed again.
@@ -337,6 +436,22 @@ function setLook(actor: string, event: Event) {
             </ul>
           </details>
         </details>
+        <details v-if="savedChecklistDay" class="day-checklist">
+          <summary>Shoot-day checklist</summary>
+          <p v-if="!checklist.length">Assign scenes and save the schedule to build the checklist.</p>
+          <template v-else>
+            <ul>
+              <li v-for="item in checklist" :key="item.key">
+                <label>
+                  <input type="checkbox" :checked="day.checklist?.includes(item.key)" @change="tickChecklist(item.key, $event)">
+                  {{ item.label }}
+                </label>
+              </li>
+            </ul>
+            <button type="button" class="quiet" @click="printChecklist">Print checklist</button>
+            <p v-if="printError" role="alert">Could not open the print dialog.</p>
+          </template>
+        </details>
         <button v-if="!day.confirmed || review.issues.length" type="button"
           :disabled="!review.slots.length || !!review.issues.length" @click="day.confirmed = true">Confirm shoot day</button>
         <section v-else class="call-sheet" aria-label="Call sheet">
@@ -458,4 +573,6 @@ function setLook(actor: string, event: Event) {
 .conflict { color: var(--accent); }
 .day-plan > details, .day-plan > button, .call-sheet, .cast-map, .location-settings { margin-block-start: var(--space-3); }
 .call-sheet { padding: var(--space-3); background: var(--shell-surface); border-inline-start: 2px solid var(--accent); }
+.day-checklist ul { padding: 0; list-style: none; }
+.day-checklist label { display: flex; align-items: baseline; gap: var(--space-2); }
 </style>
