@@ -58,7 +58,9 @@ async function download(path: string, filename: string) {
 export const downloadProjectBackup = (id: number) =>
   download(`/${id}/backup`, `oneshot-project-${id}.json`)
 
-export const downloadApprovedShots = (id: number, format: 'csv' | 'pdf') =>
+export type ApprovedShotExportFormat = 'csv' | 'pdf' | 'xlsx'
+
+export const downloadApprovedShots = (id: number, format: ApprovedShotExportFormat) =>
   download(`/${id}/approved-shots.${format}`, `oneshot-project-${id}-approved-shots.${format}`)
 
 export function restoreProjectBackup(file: File) {

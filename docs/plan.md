@@ -2,8 +2,8 @@
 
 ## Next session
 
-**Printable call sheets are available in Production.** Review the
-[call sheet PDF workflow](ONESHOT.md#production) with the assistant director.
+**Approved shot lists can be downloaded as XLSX.** Review the
+[export workflow](ONESHOT.md#from-screenplay-to-shot-plan) before starting storyboard sheets.
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.
@@ -82,8 +82,8 @@ and acceptance checks.
    Equipment scheduling, budgets, checklists and take tracking follow.
    [Detailed implementation plan](PRODUCTION.md)
 8. **Professional delivery.** A confirmed shoot day can be downloaded as
-   a printable PDF. Extend approved-shot CSV and PDF with XLSX,
-   storyboard sheets, production books, structured JSON and a portable
+   a printable PDF, and approved shots can be exported as CSV, PDF or XLSX.
+   Follow with storyboard sheets, production books, structured JSON and a portable
    OneShot archive. Add OpenTimelineIO and FCPXML for editorial handoff.
    Verify supported fields, frame rates, media paths and round trips with
    sample files. Report unsupported features before export.

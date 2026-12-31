@@ -1,10 +1,21 @@
 import csv
-from io import StringIO
+from io import BytesIO, StringIO
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 import pymupdf
 from sqlmodel import Session, create_engine, select
 
 from oneshot.db_models import Project, Scene, Screenplay, Shot
+
+_XLSX_NS = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+
+
+def _read_sheet(content):
+    with ZipFile(BytesIO(content)) as workbook:
+        sheet = ElementTree.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
+        styles = ElementTree.fromstring(workbook.read("xl/styles.xml"))
+    return sheet, styles
 
 
 def test_exports_only_project_approvals_in_playback_order(client, tmp_path):
@@ -66,6 +77,11 @@ def test_exports_only_project_approvals_in_playback_order(client, tmp_path):
         empty = client.get(f"/projects/{empty_id}/approved-shots.csv")
         assert empty.status_code == 200
         assert not list(csv.DictReader(StringIO(empty.content.decode("utf-8-sig"))))
+        empty_xlsx = client.get(f"/projects/{empty_id}/approved-shots.xlsx")
+        assert empty_xlsx.status_code == 200
+        sheet, _ = _read_sheet(empty_xlsx.content)
+        assert len(sheet.findall(".//s:row", _XLSX_NS)) == 1
+        assert sheet.find("s:autoFilter", _XLSX_NS).get("ref") == "A1:Q1"
 
         with Session(engine) as session:
             session.get(Shot, foreign_shot_id).status = "approved"
@@ -82,6 +98,30 @@ def test_exports_only_project_approvals_in_playback_order(client, tmp_path):
         assert rows[0]["Action"] == '\'=HYPERLINK("x")\nHold'
         assert rows[0]["Visual description"] == "Wide, then hold."
         assert client.get("/projects/999999/approved-shots.csv").status_code == 404
+
+        xlsx = client.get(f"/projects/{project_id}/approved-shots.xlsx")
+        assert xlsx.status_code == 200
+        assert xlsx.headers["content-type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        assert "approved-shots.xlsx" in xlsx.headers["content-disposition"]
+        sheet, styles = _read_sheet(xlsx.content)
+        sheet_rows = sheet.findall(".//s:row", _XLSX_NS)
+        assert [cell.text for cell in sheet_rows[0].findall(".//s:t", _XLSX_NS)] == list(rows[0])
+        for spreadsheet_row, csv_row in zip(sheet_rows[1:], rows, strict=True):
+            cells = spreadsheet_row.findall("s:c", _XLSX_NS)
+            assert cells[0].find(".//s:t", _XLSX_NS).text == csv_row["Screenplay"]
+            assert [cells[i].find("s:v", _XLSX_NS).text for i in (1, 3, 9)] == [
+                csv_row["Scene"], csv_row["Shot"], csv_row["Duration (s)"],
+            ]
+        action = sheet_rows[1].find("s:c[@r='M2']", _XLSX_NS)
+        assert action.get("t") == "inlineStr"
+        assert action.find(".//s:t", _XLSX_NS).text == '=HYPERLINK("x")\nHold'
+        assert not sheet.findall(".//s:f", _XLSX_NS)
+        assert styles.findall("s:cellXfs/s:xf", _XLSX_NS)[int(action.get("s"))].find(
+            "s:alignment", _XLSX_NS,
+        ).get("wrapText") == "1"
+        assert sheet.find(".//s:pane", _XLSX_NS).get("topLeftCell") == "A2"
+        assert sheet.find("s:autoFilter", _XLSX_NS).get("ref") == "A1:Q5"
+        assert client.get("/projects/999999/approved-shots.xlsx").status_code == 404
 
         with Session(engine) as session:
             long_shot = session.exec(select(Shot).where(Shot.action == "Second script")).one()

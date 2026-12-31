@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Printable Production call sheets implemented**
+> Current phase: **Approved-shot XLSX export implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,14 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Approved-shot XLSX export
+
+- Export downloads one worksheet with the CSV columns and approved
+  shots in saved playback order. It has a frozen header, filters,
+  numeric durations and wrapped notes. Shot text is stored literally.
+- The focused disposable export test, Vue type checking and targeted
+  Ruff passed. No migration or dependency was added.
 
 ## Printable call sheets
 

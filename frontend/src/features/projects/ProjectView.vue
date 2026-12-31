@@ -5,7 +5,7 @@ import ControlIcon from '../../components/ControlIcon.vue'
 import { draftAutosaveKey, requestDraftLeaveKey } from '../../app/draftAutosave'
 import { useWorkspace } from '../../app/workspace'
 import { projectKey, readLibraryState, writeLibraryState } from '../../app/projectLibraryState'
-import { downloadApprovedShots, getProject, type Project } from '../../services/projects'
+import { downloadApprovedShots, getProject, type ApprovedShotExportFormat, type Project } from '../../services/projects'
 import ProjectScreenplays from './ProjectScreenplays.vue'
 import ProjectConstraints from './ProjectConstraints.vue'
 import ProjectAssetsDialog from './ProjectAssetsDialog.vue'
@@ -21,7 +21,7 @@ const project = ref<Project>()
 provide(recoveryProjectScope, () => `workspace:${project.value?.id}:${project.value?.created_at ?? ''}:`)
 const archivedProject = ref<Project>()
 const failed = ref(false)
-const exporting = ref<'csv' | 'pdf'>()
+const exporting = ref<ApprovedShotExportFormat>()
 const exportError = ref('')
 const constraintsReady = ref(false)
 const screenplays = ref<InstanceType<typeof ProjectScreenplays>>()
@@ -46,7 +46,7 @@ async function navigateHistory(direction: 'back' | 'forward') {
   if (await requestDraftLeave()) workspace[direction]()
 }
 
-async function exportShots(format: 'csv' | 'pdf') {
+async function exportShots(format: ApprovedShotExportFormat) {
   const id = project.value?.id
   if (id === undefined || exporting.value || draftAutosave?.busy()) return
   exporting.value = format
@@ -248,6 +248,7 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
             <div class="export-actions">
               <button type="button" :disabled="!!exporting || draftAutosave?.busy()" @click="exportShots('csv')">Download CSV</button>
               <button type="button" :disabled="!!exporting || draftAutosave?.busy()" @click="exportShots('pdf')">Download PDF</button>
+              <button type="button" :disabled="!!exporting || draftAutosave?.busy()" @click="exportShots('xlsx')">Download XLSX</button>
             </div>
             <p v-if="exporting" role="status">Preparing {{ exporting.toUpperCase() }}…</p>
             <p v-if="exportError" role="alert">{{ exportError }}</p>

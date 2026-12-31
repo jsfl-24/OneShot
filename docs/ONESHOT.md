@@ -22,7 +22,9 @@ for development conventions.
 5. Open Storyboard to preview approved shots for the selected scene and
    generate individual still-frame prompts. Open Animatic to play the
    approved shots as timed stills with subtitles. Open Export to download the
-   project's approved shots in playback order as CSV or PDF.
+   project's approved shots in playback order as CSV, PDF or XLSX.
+   The XLSX worksheet uses the CSV columns, with a frozen header,
+   filters, numeric durations and wrapped notes.
 
 **Shot boundaries** follow shifts in subject, action, narrative beat, dialogue,
 visual information or camera coverage needed for continuity. Sentence boundaries

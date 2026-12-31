@@ -13,6 +13,14 @@ from sqlmodel import Session, select
 from oneshot.db_models import Project, Scene, Screenplay, Shot
 from oneshot.schemas import CallSheetRequest
 from oneshot.services.errors import InvalidDataError, NotFoundError
+from oneshot.services.xlsx_export import shot_workbook
+
+_SHOT_COLUMNS = (
+    "Screenplay", "Scene", "Scene heading", "Shot", "Playback position",
+    "Shot size", "Camera angle", "Lens", "Movement", "Duration (s)",
+    "Establishing", "Characters", "Action", "Visual description", "Dialogue",
+    "Continuity notes", "Director notes",
+)
 
 
 def _spreadsheet_text(value: str | None) -> str:
@@ -43,26 +51,30 @@ def _approved_shots(project_id: int, session: Session):
     return project, rows
 
 
-def approved_shots_csv(project_id: int, session: Session) -> str:
-    _, rows = _approved_shots(project_id, session)
-    output = StringIO(newline="")
-    writer = csv.writer(output)
-    writer.writerow([
-        "Screenplay", "Scene", "Scene heading", "Shot", "Playback position",
-        "Shot size", "Camera angle", "Lens", "Movement", "Duration (s)",
-        "Establishing", "Characters", "Action", "Visual description", "Dialogue",
-        "Continuity notes", "Director notes",
-    ])
+def _shot_cells(rows):
     for screenplay, scene, shot in rows:
-        cells = [
+        yield (
             screenplay.filename, scene.scene_number, scene.heading, shot.shot_number,
             shot.position, shot.shot_type, shot.camera_angle, shot.lens, shot.camera_movement,
             shot.duration, {True: "Yes", False: "No", None: ""}[shot.is_establishing],
             ", ".join(shot.characters or []), shot.action, shot.visual_description,
             shot.dialogue, shot.continuity_notes, shot.director_notes,
-        ]
+        )
+
+
+def approved_shots_csv(project_id: int, session: Session) -> str:
+    _, rows = _approved_shots(project_id, session)
+    output = StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(_SHOT_COLUMNS)
+    for cells in _shot_cells(rows):
         writer.writerow([cell if isinstance(cell, int) else _spreadsheet_text(cell) for cell in cells])
     return "\ufeff" + output.getvalue()
+
+
+def approved_shots_xlsx(project_id: int, session: Session) -> bytes:
+    _, rows = _approved_shots(project_id, session)
+    return shot_workbook(_SHOT_COLUMNS, _shot_cells(rows))
 
 
 def approved_shots_pdf(project_id: int, session: Session) -> bytes:
