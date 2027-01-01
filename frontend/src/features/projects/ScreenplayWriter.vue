@@ -78,8 +78,18 @@ const suggestions = computed(() => {
   }
   return [...matches.values()]
 })
-const headings = computed(() => lines.value.filter(({ kind, text }) => kind === 'heading' && text.trim()))
-const hasScene = computed(() => headings.value.some(({ text }) => headingPattern.test(text.trim())))
+const cards = computed(() => {
+  const source = lines.value
+  const starts = source.flatMap((item, index) =>
+    item.kind === 'heading' && headingPattern.test(item.text.trim()) ? [index] : [])
+  return starts.map((start, index) => {
+    const end = starts[index + 1] ?? source.length
+    const action = source.slice(start + 1, end)
+      .find(({ kind, text }) => kind === 'action' && text.trim())
+    return { heading: source[start], start, end, preview: action?.text.trim() }
+  })
+})
+const hasScene = computed(() => cards.value.length > 0)
 const indent: Partial<Record<Kind, number>> = { character: 24, dialogue: 12, parenthetical: 16, transition: 36 }
 let releaseTab = false
 
@@ -106,6 +116,17 @@ async function focus(item: Line) {
   activeId.value = item.id
   await nextTick()
   form.value?.querySelector<HTMLTextAreaElement>(`[data-line="${item.id}"]`)?.focus()
+}
+
+function moveScene(index: number, direction: -1 | 1) {
+  const left = cards.value[Math.min(index, index + direction)]
+  const right = cards.value[Math.max(index, index + direction)]
+  if (!left || !right || saving.value) return
+  const source = lines.value
+  lines.value = [
+    ...source.slice(0, left.start), ...source.slice(right.start, right.end),
+    ...source.slice(left.start, left.end), ...source.slice(right.end),
+  ]
 }
 
 function keydown(event: KeyboardEvent, item: Line, index: number) {
@@ -184,11 +205,20 @@ async function saveRevision() {
       <p v-if="error" role="alert">{{ error }}</p>
       <p class="writer-help">Start a scene with INT. or EXT. Enter adds the next element. Use ↑ or ↓ and Enter to choose a character. Tab changes type. Press Escape, then Tab, to leave the editor.</p>
       <div class="writer-layout">
-        <nav aria-label="Draft scenes" class="writer-scenes">
-          <h3>Draft scenes</h3>
-          <p v-if="!headings.length">Add a scene heading to jump to it here.</p>
+        <nav aria-label="Scene cards" class="writer-scenes">
+          <h3>Scene cards</h3>
+          <p v-if="!cards.length">Add a scene heading to create a card.</p>
           <ol v-else>
-            <li v-for="item in headings" :key="item.id"><button type="button" class="quiet" @click="focus(item)">{{ item.text }}</button></li>
+            <li v-for="(card, index) in cards" :key="card.heading.id" class="scene-card">
+              <button type="button" class="quiet" @click="focus(card.heading)">{{ index + 1 }}. {{ card.heading.text }}</button>
+              <p v-if="card.preview">{{ card.preview }}</p>
+              <div v-if="cards.length > 1" class="scene-card-controls">
+                <button type="button" class="quiet" :disabled="index === 0"
+                  :aria-label="`Move scene ${index + 1} earlier`" @click="moveScene(index, -1)">↑</button>
+                <button type="button" class="quiet" :disabled="index === cards.length - 1"
+                  :aria-label="`Move scene ${index + 1} later`" @click="moveScene(index, 1)">↓</button>
+              </div>
+            </li>
           </ol>
         </nav>
         <div ref="form" class="writer-page">
@@ -223,8 +253,14 @@ async function saveRevision() {
 .writer-help { font-size: .875rem; }
 .writer-layout { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(0, 4fr); gap: var(--space-3); margin-block: var(--space-3); }
 .writer-scenes h3 { margin-block-start: 0; }
-.writer-scenes ol { padding-inline-start: 1.25rem; }
+.writer-scenes ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .writer-scenes button { text-align: start; overflow-wrap: anywhere; }
+.scene-card { border: 1px solid var(--shell-line); background: var(--shell-surface); padding: var(--space-2); border-radius: 8px; }
+.scene-card p {
+  margin: var(--space-1) 0; font-size: .875rem; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.scene-card-controls { display: flex; gap: var(--space-1); }
 .writer-page { background: var(--shell-surface); border: 1px solid var(--shell-line); padding: clamp(.75rem, 3vw, 2rem); min-height: 16rem; }
 .writer-page textarea {
   display: block; box-sizing: border-box; width: 100%; field-sizing: content;

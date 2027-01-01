@@ -44,6 +44,11 @@ revision's scene breakdown. Accept a suggestion or type a new name.
 Enter after a completed character cue opens a dialogue element. Name
 suggestions retain their original spelling, including Malayalam.
 
+**Scene cards** number draft scenes in order and show the first action
+line. Select a card to jump to its heading or use its arrows to move the
+whole scene. The card order is saved with the draft and becomes the
+scene order of the new revision.
+
 English and Malayalam can share the same draft. Local draft recovery
 uses the existing autosave settings. **Save as new revision** creates a
 new screenplay from the formatted text. Original scenes, manual edits,

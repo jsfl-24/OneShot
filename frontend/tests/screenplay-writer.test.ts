@@ -58,3 +58,49 @@ test('formats keyboard elements, recovers the draft and saves mixed-script text 
     vi.unstubAllGlobals()
   }
 })
+
+test('renumbers moved scene cards and saves complete scenes as a new revision', async () => {
+  const kitchen = ['INT. KITCHEN - NIGHT', 'Maya waits at the stove.', 'MAYA', 'Is anyone there?']
+  const garden = ['EXT. GARDEN - DAY', 'Jo closes the gate.', 'JO', 'I am out here.']
+  const props = {
+    projectId: 14, screenplayId: 8, filename: 'Garden.txt',
+    source: ['A SHORT FILM', '', ...kitchen, '', ...garden].join('\n'),
+  }
+  const request = vi.fn(async (_url: string, _options: RequestInit) => Response.json({ id: 9, filename: 'Garden revision.txt' }))
+  vi.stubGlobal('fetch', request)
+  let wrapper = mount(ScreenplayWriter, { props, attachTo: document.body })
+  const cards = () => wrapper.get('[aria-label="Scene cards"]')
+  const headings = () => cards().findAll('button').map((button) => button.text()).filter((label) => /^\d+\./.test(label))
+  const button = (label: string) => wrapper.findAll('button').find((item) => item.text() === label)!
+  try {
+    expect(headings()).toEqual(['1. INT. KITCHEN - NIGHT', '2. EXT. GARDEN - DAY'])
+    expect(cards().text()).toContain('Jo closes the gate.')
+    await cards().get('[aria-label="Move scene 2 earlier"]').trigger('click')
+    const reordered = ['1. EXT. GARDEN - DAY', '2. INT. KITCHEN - NIGHT']
+    expect(headings()).toEqual(reordered)
+    await button(reordered[1]).trigger('click')
+    expect(document.activeElement).toBe(wrapper.findAll<HTMLTextAreaElement>('textarea[data-kind="heading"]')[1].element)
+    await button('Save draft').trigger('click')
+    wrapper.unmount()
+    wrapper = mount(ScreenplayWriter, { props, attachTo: document.body })
+    await flushPromises()
+    expect(headings()).toEqual(reordered)
+
+    await button('Save as new revision').trigger('click')
+    await flushPromises()
+    expect(request.mock.calls.map(([url]) => url)).toEqual(['/api/screenplays/projects/14/upload'])
+    const file = (request.mock.calls[0][1].body as FormData).get('file') as File
+    const content = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.onerror = reject
+      reader.readAsText(file)
+    })
+    expect(content.split('\n').map((line) => line.trim()).filter(Boolean)).toEqual(['A SHORT FILM', ...garden, ...kitchen])
+    expect(wrapper.emitted('saved')).toEqual([[{ id: 9, filename: 'Garden revision.txt' }]])
+  } finally {
+    wrapper.unmount()
+    localStorage.clear()
+    vi.unstubAllGlobals()
+  }
+})

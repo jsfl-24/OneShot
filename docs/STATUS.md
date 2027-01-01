@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Screenplay character autocomplete implemented**
+> Current phase: **Screenplay scene cards implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,14 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Screenplay scene cards
+
+- Draft cards show automatic numbering and an action preview. Jump to
+  a heading or move a complete scene with the arrow controls.
+- Focused Vue and API tests passed on disposable data, covering numbering,
+  moving whole scenes, draft recovery, and saving a separate revision
+  without changing approved shots. Vue type checking passed.
 
 ## Screenplay character autocomplete
 
