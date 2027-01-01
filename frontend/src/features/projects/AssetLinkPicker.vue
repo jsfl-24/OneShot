@@ -11,6 +11,7 @@ const props = defineProps<{
   sceneId?: number
   links: AssetLink[]
   busy: boolean
+  allowStoryboard?: boolean
 }>()
 const emit = defineEmits<{ link: [kind: AssetTargetKind, targetId: number]; cancel: [] }>()
 const kind = shallowRef<AssetTargetKind>('bible_entry')
@@ -41,6 +42,7 @@ const options = computed(() => {
 })
 const loading = computed(() => loadingTargets.value || loadingScenes.value || loadingShots.value)
 const error = computed(() => targetError.value || sceneError.value || shotError.value)
+const targetKinds = computed(() => Object.entries(assetTargetKinds).filter(([key]) => key !== 'storyboard' || props.allowStoryboard))
 
 watch([() => kind.value === 'bible_entry', retry], async ([useBible], _, onCleanup) => {
   const controller = new AbortController()
@@ -113,7 +115,7 @@ watch([kind, scene], () => { target.value = undefined })
       <label>
         Link to
         <select v-model="kind">
-          <option v-for="(label, targetKind) in assetTargetKinds" :key="targetKind" :value="targetKind">{{ label }}</option>
+          <option v-for="[targetKind, label] in targetKinds" :key="targetKind" :value="targetKind">{{ label }}</option>
         </select>
       </label>
       <template v-if="kind !== 'bible_entry'">

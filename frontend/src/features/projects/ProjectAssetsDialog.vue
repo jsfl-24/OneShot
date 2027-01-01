@@ -9,6 +9,7 @@ import AssetLinkPicker from './AssetLinkPicker.vue'
 import AssetPreview from './AssetPreview.vue'
 
 const props = defineProps<{ projectId: number; screenplayId?: number; sceneId?: number }>()
+const emit = defineEmits<{ changed: [] }>()
 const dialog = useTemplateRef('dialog')
 const importInput = useTemplateRef('importInput')
 const relinkInput = useTemplateRef('relinkInput')
@@ -111,6 +112,7 @@ async function perform(operation: () => Promise<void>, message: string) {
   try {
     await operation()
     status.value = message
+    emit('changed')
   } catch (cause) {
     actionError.value = cause instanceof Error ? cause.message : 'Couldn’t update the asset.'
   } finally {
@@ -257,7 +259,8 @@ function unlink(asset: Asset, linkId: number) {
             </template>
             <AssetLinkPicker
               v-if="mode === 'link'" :key="selected.id" :project-id="projectId" :screenplay-id="screenplayId" :scene-id="sceneId"
-              :links="selected.links" :busy="busy" @link="(targetKind, id) => selected && link(selected, targetKind, id)"
+              :links="selected.links" :busy="busy" :allow-storyboard="kind(selected) === 'Image'"
+              @link="(targetKind, id) => selected && link(selected, targetKind, id)"
               @cancel="mode = undefined"
             />
             <button v-else type="button" :disabled="busy || selected.missing" @click="mode = 'link'">Link asset</button>

@@ -20,7 +20,9 @@ import {
   analyzeScenes, getScreenplaySource, listScenes, listScreenplays, reorderScenes, uploadScreenplay, type Scene, type Screenplay,
 } from '../../services/screenplays'
 
-const props = defineProps<{ projectId: number; constraintsReady: boolean; inspectorOpen?: boolean; editorTarget?: HTMLElement }>()
+const props = defineProps<{
+  projectId: number; constraintsReady: boolean; inspectorOpen?: boolean; editorTarget?: HTMLElement; assetRevision?: number
+}>()
 const emit = defineEmits<{ 'open-constraints': [event: MouseEvent] }>()
 const lifetime = new AbortController()
 onUnmounted(() => lifetime.abort())
@@ -655,12 +657,15 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
         <SceneStoryboard
           v-if="tool === 'storyboard'"
           :key="selectedScene.id"
+          :project-id="projectId"
+          :asset-revision="assetRevision"
           :scene-id="selectedScene.id"
           :updating="batchRegenerating || shotBusyIds.has(selectedScene.id)"
         />
         <SceneAnimatic
           v-if="tool === 'animatic'"
           :project-id="projectId"
+          :asset-revision="assetRevision"
           :scene-id="selectedScene.id"
           :scenes="orderedScenes"
         />

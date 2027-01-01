@@ -138,6 +138,25 @@ def test_asset_links_are_project_scoped_and_protect_asset_removal(client):
     assert list((settings.UPLOAD_DIR / "assets").iterdir()) == []
 
 
+def test_storyboard_frame_links_require_an_image(client):
+    project = _project(client)
+    path = f"/projects/{project}/assets"
+    shot_id = _draft_shot(client, project)
+    with contextmanager(client.app.dependency_overrides[get_session])() as session:
+        session.get(Shot, shot_id).status = "approved"
+        session.commit()
+
+    note = _upload(client, path, "notes.txt", b"Production note").json()
+    image = _upload(client, path).json()
+    frame = {"target_kind": "storyboard", "target_id": shot_id}
+    rejected = client.post(f"{path}/{note['id']}/links", json=frame)
+    assert rejected.status_code == 422, rejected.text
+    assert client.get(f"{path}/{note['id']}").json()["links"] == []
+    linked = client.post(f"{path}/{image['id']}/links", json=frame)
+    assert linked.is_success, linked.text
+    assert linked.json()["links"][0]["target_kind"] == "storyboard"
+
+
 def test_shot_planning_links_previews_and_unlinks_draft_references(client):
     project = _project(client)
     draft = _draft_shot(client, project)

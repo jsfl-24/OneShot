@@ -141,3 +141,25 @@ test('relinks a missing local file without losing usage and confirms removal aft
     wrapper.unmount()
   }
 })
+
+test('offers the storyboard frame link only for images', async () => {
+  const document = { ...photo, id: 8, name: 'Schedule', filename: 'schedule.pdf', media_type: 'application/pdf' }
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === path) return Response.json([document, photo])
+    if (url === '/api/projects/5/bible/entries') return Response.json([])
+    throw new Error(`Unexpected request ${url}`)
+  }))
+  const wrapper = openLibrary()
+  const click = (label: string) => wrapper.findAll('button').find((button) => button.text() === label)!.trigger('click')
+  const kinds = () => wrapper.get('.asset-link-form select').findAll('option').map((option) => option.element.value)
+  try {
+    await flushPromises()
+    await click('Link asset')
+    expect(kinds()).toEqual(['bible_entry', 'shot'])
+    await wrapper.findAll('button').find((button) => button.text().includes('Station'))!.trigger('click')
+    await click('Link asset')
+    expect(kinds()).toContain('storyboard')
+  } finally {
+    wrapper.unmount()
+  }
+})

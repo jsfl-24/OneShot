@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import { listShots, type Shot } from '../../services/shots'
 import StoryboardFrames from './StoryboardFrames.vue'
 
-const props = defineProps<{ sceneId: number; updating: boolean }>()
+const props = defineProps<{ sceneId: number; updating: boolean; projectId: number; assetRevision?: number }>()
 const shots = ref<Shot[]>([])
 const loading = ref(true)
 const failed = ref(false)
@@ -34,6 +34,6 @@ watch([() => props.updating, retry], async ([updating], _previous, onCleanup) =>
       <button type="button" @click="retry++">Retry</button>
     </div>
     <p v-else-if="!shots.length">No approved shots for this scene. Approve a shot in Shot Planning to see it here.</p>
-    <StoryboardFrames v-else :shots="shots" />
+    <StoryboardFrames v-else :shots="shots" :project-id="projectId" :asset-revision="assetRevision" />
   </div>
 </template>

@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue'
-import { assetContentUrl, listAssets, type Asset } from '../../services/assets'
 import type { Scene } from '../../services/screenplays'
 import { listShots, type Shot } from '../../services/shots'
+import { useStoryboardImages } from './useStoryboardImages'
 
-const props = defineProps<{ projectId: number; scenes: Scene[]; sceneId: number }>()
+const props = defineProps<{ projectId: number; scenes: Scene[]; sceneId: number; assetRevision?: number }>()
 const sceneShots = ref<Shot[][]>([])
-const assets = ref<Asset[]>([])
 const loading = ref(true)
 const failed = ref(false)
-const assetsFailed = ref(false)
 const retry = ref(0)
 const elapsed = ref(0)
 const playing = ref(false)
 const noShotsFromScene = ref(false)
-const brokenImages = ref(new Set<number>())
+const { forShot, failed: assetsFailed, retry: retryImages, markBroken } = useStoryboardImages(
+  () => props.projectId, () => props.assetRevision ?? 0,
+)
 let clock: ReturnType<typeof setInterval> | undefined
 let startedAt = 0
 
@@ -33,7 +33,7 @@ const timeline = computed(() => {
         && (lines.length > 1 || /^FADE\s+IN\b/i.test(firstLine)) ? firstLine : ''
       const lastCue = shotIndex === shots.length - 1 && lastLine && transitionLine.test(lastLine)
         && (lines.length > 1 || !firstCue) ? lastLine : ''
-      const entry = { scene, sceneDuration, shot, start, end: start + shot.duration, firstCue, lastCue }
+      const entry = { scene, sceneDuration, shot, start, end: start + shot.duration, firstCue, lastCue, lines }
       start = entry.end
       return entry
     })
@@ -47,21 +47,24 @@ const transitionCue = computed(() => {
   if (entry.lastCue && elapsed.value >= entry.end - 1) return entry.lastCue
   return elapsed.value < entry.start + 1 ? entry.firstCue : ''
 })
-const image = computed(() => assets.value.find((asset) => !asset.missing && !brokenImages.value.has(asset.id)
-  && asset.media_type.startsWith('image/')
-  && asset.links.some((link) => link.target_kind === 'storyboard' && link.target_id === current.value?.shot.id)))
+const image = computed(() => forShot(current.value?.shot.id))
 
-const normalize = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-function subtitle(text: string | null, sources: string[], dialogue = false) {
+const normalize = (text: string) => text.normalize().toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+function subtitle(text: string | null, lines: string[], speakers?: string[]) {
   const words = normalize(text ?? '')
   if (!words) return ''
-  const line = sources.find((source) => normalize(source) === words
-    || (dialogue && normalize(source.replace(/^[^:\n]+:/, '')) === words))
-  return (line ?? text ?? '').trim()
+  const index = lines.findIndex((line) => normalize(line) === words)
+  if (index < 0) return ''
+  const cue = lines[index - 1]
+  if (cue && speakers?.some((name) => normalize(name) === normalize(cue.replace(/\s*\([^)]*\)$/, '')))) {
+    return `${cue}: ${lines[index]}`
+  }
+  return lines[index]
 }
 
-const action = computed(() => current.value ? subtitle(current.value.shot.action, current.value.scene.actions ?? []) : '')
-const dialogue = computed(() => current.value ? subtitle(current.value.shot.dialogue, current.value.scene.dialogue ?? [], true) : '')
+const action = computed(() => current.value ? subtitle(current.value.shot.action, current.value.lines) : '')
+const dialogue = computed(() => current.value
+  ? subtitle(current.value.shot.dialogue, current.value.lines, current.value.scene.characters) : '')
 
 function time(seconds: number) {
   const whole = Math.floor(seconds)
@@ -109,27 +112,18 @@ function seekScene() {
   seek(first?.start ?? total.value)
 }
 
-watch([() => props.projectId, () => props.scenes, retry], async ([projectId, scenes], _old, onCleanup) => {
+watch([() => props.projectId, () => props.scenes, retry], async ([, scenes], _old, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   pause()
   elapsed.value = 0
   loading.value = true
   failed.value = false
-  assetsFailed.value = false
-  brokenImages.value.clear()
   sceneShots.value = []
   try {
-    const [shots, imageAssets] = await Promise.all([
-      Promise.all(scenes.map((scene) => listShots(scene.id, controller.signal))),
-      listAssets(projectId, controller.signal).catch(() => {
-        if (!controller.signal.aborted) assetsFailed.value = true
-        return []
-      }),
-    ])
+    const shots = await Promise.all(scenes.map((scene) => listShots(scene.id, controller.signal)))
     if (controller.signal.aborted) return
     sceneShots.value = shots.map((list) => list.filter((shot) => shot.status === 'approved'))
-    assets.value = imageAssets
     seekScene()
   } catch {
     if (!controller.signal.aborted) failed.value = true
@@ -162,12 +156,12 @@ onScopeDispose(pause)
       </div>
       <p v-if="assetsFailed" role="status">
         Storyboard files couldn’t be checked. Playing with placeholders.
-        <button type="button" class="quiet" @click="retry++">Retry files</button>
+        <button type="button" class="quiet" @click="retryImages++">Retry files</button>
       </p>
       <figure class="frame">
         <div class="frame-image">
-          <img v-if="image" :key="image.id" :src="assetContentUrl(projectId, image.id)" :alt="image.name"
-            @error="brokenImages.add(image.id)" />
+          <img v-if="image" :key="image.src" :src="image.src" :alt="image.name"
+            @error="markBroken(image.id)" />
           <p v-else>Storyboard frame missing</p>
         </div>
         <figcaption v-if="action || dialogue || transitionCue" class="captions">

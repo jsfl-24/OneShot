@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Screenplay v1 UX fixes implemented**
+> Current phase: **Storyboard-to-Animatic v1 UX fixes implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,15 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Storyboard-to-Animatic v1 UX fixes
+
+- Storyboard previews linked local images. The asset picker and API allow
+  only image files as new storyboard frames.
+- Animatic refreshes linked images after relinking without moving the
+  playhead. Subtitles display matching screenplay source lines.
+- Three focused Vue checks and one focused asset API test passed on
+  disposable data.
 
 ## Screenplay v1 UX fixes
 

@@ -364,6 +364,8 @@ def link_asset(
                 session, project_id, payload.target_kind, payload.target_id, new=True, draft_only=draft_only,
             )
         if existing is None:
+            if payload.target_kind == "storyboard" and not asset.media_type.startswith("image/"):
+                raise InvalidDataError("Choose an image for the storyboard frame.")
             session.add(AssetLink(asset_id=asset_id, **payload.model_dump()))
         return _detail(session, asset)
 

@@ -34,6 +34,7 @@ const inspectorButton = ref<HTMLButtonElement>()
 const settingsButton = ref<HTMLButtonElement>()
 const assetsButton = ref<HTMLButtonElement>()
 const assetsDialog = ref<InstanceType<typeof ProjectAssetsDialog>>()
+const assetRevision = ref(0)
 const settingsDialog = ref<InstanceType<typeof ProjectSettingsDialog>>()
 let inspectorTrigger: HTMLElement | null = null
 let sceneSummary: HTMLElement | null = null
@@ -213,6 +214,7 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
       <ProjectAssetsDialog
         :key="project.id" ref="assetsDialog" :project-id="project.id"
         :screenplay-id="workspace.screenplayId" :scene-id="workspace.sceneId"
+        @changed="assetRevision++"
       />
       <ProjectSettingsDialog
         :key="project.id"
@@ -259,6 +261,7 @@ watch(() => props.id, async (id, _previous, onCleanup) => {
             :key="`screenplays-${project.id}`"
             :project-id="project.id"
             :constraints-ready="constraintsReady"
+            :asset-revision="assetRevision"
             :inspector-open="inspectorOpen"
             @open-constraints="openInspector"
           />

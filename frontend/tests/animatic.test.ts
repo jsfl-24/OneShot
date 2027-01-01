@@ -49,7 +49,7 @@ test('plays approved shots at saved durations with subtitles, missing frames and
     await vi.advanceTimersByTimeAsync(2000)
     expect(current()).toBe('02A · 3 s')
     expect(wrapper.get('.frame-image').text()).toBe('Storyboard frame missing')
-    expect(wrapper.get('figcaption').text()).toBe('Maya looks at the window.')
+    expect(wrapper.find('figcaption').exists()).toBe(false)
     await vi.advanceTimersByTimeAsync(2000)
     expect(wrapper.get('figcaption .transition').text()).toBe('CUT TO:')
     await vi.advanceTimersByTimeAsync(1000)

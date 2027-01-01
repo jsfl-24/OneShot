@@ -2,11 +2,10 @@
 
 ## Next session
 
-**Production, Change Review and Screenplay v1 UX fixes are implemented.**
-Next, fix the Storyboard-to-Animatic handoff, then verify Export.
-Pause new features
-through v1 verification. The [remaining implementation order](#remaining-implementation-order)
-records future work.
+**Production, Change Review, Screenplay and Storyboard-to-Animatic v1 UX
+fixes are implemented.** Next, verify Export and run the Windows release
+smoke test. Pause new features through v1 verification. The
+[remaining implementation order](#remaining-implementation-order) records future work.
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.

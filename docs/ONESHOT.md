@@ -127,9 +127,10 @@ in director order. It uses a local image linked as a storyboard frame,
 or a placeholder for the same approved duration. Play, pause, scrub,
 or jump to a shot. Project runtime reflects the selected revision.
 
-Action and dialogue subtitles use the approved shot text, with matching
-screenplay wording when available. Written transition cues at scene
-boundaries take no additional time. Playback is silent and read-only.
+Action and dialogue subtitles use matching lines from the screenplay
+source. Shots without a matching line play without that subtitle.
+Written transition cues at scene boundaries take no additional time.
+Playback is silent and read-only.
 
 Breakdown shows the current scene's screenplay source, resolved location,
 setting, time of day and unreviewed character mentions. The Film Bible
@@ -290,6 +291,10 @@ order are preserved. Generation history stays in the local database.
   future research option only if evaluation shows a need.
 
 ### Storyboard prompt handoff
+
+Link a local image to an approved shot as a **Storyboard frame** from
+Assets. The Storyboard card previews the frame, and Animatic updates
+after a file is relinked without moving the playhead.
 
 `POST /shots/{shot_id}/storyboard` generates one still-frame prompt from an
 approved shot. See the [sample JSON response](storyboard-prompt.example.json).
