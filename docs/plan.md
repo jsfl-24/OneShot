@@ -2,8 +2,8 @@
 
 ## Next session
 
-**Take and completion tracking are available in Production.** Screenplay
-tools are next. Storyboard sheets are deferred until the collaborator's
+**Formatted writing is available in Screenplay.** Character and dialogue
+cue tools are next. Storyboard sheets are deferred until the collaborator's
 frame workflow is ready. Follow the
 [remaining implementation order](#remaining-implementation-order).
 
@@ -107,8 +107,9 @@ can build an animatic with manual images or placeholders.
 
 1. **Production follow-ups.** Equipment scheduling, checklists,
    estimates and take and completion tracking are implemented.
-2. **Screenplay tools.** Add formatted writing, character and dialogue
-   cues, scene numbering, scene cards and runtime estimates. Follow
+2. **Screenplay tools.** Formatted writing and save-as-revision are
+   implemented. Add character and dialogue cue tools, scene numbering,
+   scene cards and runtime estimates. Follow
    with Fountain and FDX exchange.
 3. **Continuity and change review.** Record which screenplay revision
    and approved facts each generated result used. Then flag affected

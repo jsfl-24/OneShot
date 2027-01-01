@@ -60,6 +60,50 @@ def _create_project(client, name="Test Project"):
     return client.post("/projects", json={"name": name}).json()
 
 
+def test_writer_source_and_new_revision_preserve_original_shots(client, tmp_path):
+    project_id = _create_project(client)["id"]
+    upload = f"/screenplays/projects/{project_id}/upload"
+    source = "THE KITCHEN\n\nINT. KITCHEN - NIGHT\nMaya holds a cup.\n"
+    original = client.post(upload, files={"file": ("original.txt", source.encode(), "text/plain")}).json()
+    original_id = original["id"]
+    scenes_url = f"/screenplays/{original_id}/scenes"
+    original_scenes = client.get(scenes_url).json()
+    original_scene_id = original_scenes["scenes"][0]["id"]
+    engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    try:
+        with Session(engine) as session:
+            session.add(Shot(
+                scene_id=original_scene_id, shot_number=7, position=2, status="approved",
+                shot_type="Wide", camera_angle="Eye Level", lens="35 mm", camera_movement="Static",
+                duration=5, action="Hold", visual_description="Wide frame", manually_edited=True,
+            ))
+            session.commit()
+        shots_url = f"/scenes/{original_scene_id}/shots"
+        original_shots = client.get(shots_url).json()
+        assert original_shots[0]["status"] == "approved"
+
+        source_url = f"/screenplays/projects/{project_id}/{original_id}/source"
+        assert client.get(source_url).json() == {"text": source}
+        other_project = _create_project(client, "Another project")["id"]
+        assert client.get(f"/screenplays/projects/{other_project}/{original_id}/source").status_code == 404
+        edited = source + "\nMAYA\nനമസ്കാരം, Jo.\n"
+        response = client.post(upload, files={"file": ("revision.txt", edited.encode(), "text/plain")})
+        assert response.status_code == 200, response.text
+        revision_id = response.json()["id"]
+        assert revision_id != original_id
+        assert client.get(f"/screenplays/projects/{project_id}/{revision_id}/source").json() == {"text": edited}
+        new_scene = client.get(f"/screenplays/{revision_id}/scenes").json()["scenes"][0]
+        assert new_scene["id"] != original_scene_id
+        assert client.get(f"/scenes/{new_scene['id']}/shots").json() == []
+        assert client.get(source_url).json() == {"text": source}
+        assert client.get(scenes_url).json() == original_scenes
+        assert client.get(shots_url).json() == original_shots
+        with Session(engine) as session:
+            assert session.exec(select(Shot)).one().manually_edited is True
+    finally:
+        engine.dispose()
+
+
 def test_upload_txt_screenplay(client, sample_screenplay_path):
     project = _create_project(client)
     with sample_screenplay_path.open("rb") as f:

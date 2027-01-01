@@ -139,6 +139,14 @@ def get_screenplay(screenplay_id: int, session: DbSession):
     return _screenplay_response(screenplay)
 
 
+@router.get("/projects/{project_id}/{screenplay_id}/source")
+def screenplay_source(project_id: int, screenplay_id: int, session: DbSession) -> dict[str, str]:
+    screenplay = screenplay_service.get_screenplay(screenplay_id, session)
+    if screenplay is None or screenplay.project_id != project_id:
+        raise HTTPException(status_code=404, detail=f"Screenplay {screenplay_id} not found")
+    return {"text": screenplay.extracted_text}
+
+
 @router.get("/{screenplay_id}/scenes", response_model=SceneListResponse)
 def list_scenes(screenplay_id: int, session: DbSession):
     screenplay = screenplay_service.get_screenplay(screenplay_id, session)

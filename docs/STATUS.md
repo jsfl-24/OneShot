@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Production take and completion tracking implemented**
+> Current phase: **Formatted Screenplay writer implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,16 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Formatted Screenplay writer
+
+- Start a blank draft or open the selected revision's extracted text.
+  Choose screenplay elements, move between them with Enter and Tab,
+  and jump through draft scene headings. Drafts use local recovery.
+- Save writing as a new revision. A focused API test and Vue test
+  passed on disposable data for formatting, recovery, mixed-script
+  saves, and protecting existing scenes and approved shots. Vue type
+  checking and targeted Ruff passed. No migration was needed.
 
 ## Production take and completion tracking
 

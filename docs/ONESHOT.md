@@ -31,6 +31,19 @@ visual information or camera coverage needed for continuity. Sentence boundaries
 alone are insufficient. Preserve scene context and the previous shot's visual
 relationships when choosing coverage.
 
+### Screenplay writing
+
+Use **New screenplay draft** or **Write from selected revision** in
+Screenplay. The writer formats scene headings, action, character cues,
+dialogue, parentheticals and transitions. **Enter** adds the next
+element, **Tab** changes the element type, and **Escape** followed by
+**Tab** leaves the writing area. Draft scenes let you jump to a heading.
+
+English and Malayalam can share the same draft. Local draft recovery
+uses the existing autosave settings. **Save as new revision** creates a
+new screenplay from the formatted text. Original scenes, manual edits,
+approved shots and playback order stay with the original revision.
+
 ## Application boundaries
 
 The bottom dock opens Projects, Screenplay, Breakdown, Shot Planning,

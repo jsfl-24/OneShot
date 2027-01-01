@@ -37,6 +37,11 @@ export function listScreenplays(projectId: number, signal: AbortSignal) {
   return request<Screenplay[]>(`/projects/${projectId}`, { signal })
 }
 
+export async function getScreenplaySource(projectId: number, screenplayId: number, signal: AbortSignal) {
+  const result = await request<{ text: string }>(`/projects/${projectId}/${screenplayId}/source`, { signal })
+  return result.text
+}
+
 export function uploadScreenplay(projectId: number, file: File, signal: AbortSignal) {
   const body = new FormData()
   body.append('file', file)

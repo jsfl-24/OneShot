@@ -11,12 +11,13 @@ import SceneAnimatic from './SceneAnimatic.vue'
 import ProjectProduction from './ProjectProduction.vue'
 import SceneStoryboard from './SceneStoryboard.vue'
 import ScreenplayComparison from './ScreenplayComparison.vue'
+import ScreenplayWriter from './ScreenplayWriter.vue'
 import SceneLocationForm from './SceneLocationForm.vue'
 import ScreenplayRegenerate from './ScreenplayRegenerate.vue'
 import type { ScreenplayReplacementResult } from '../../services/shot-replacement'
 import type { ShotList } from '../../services/shots'
 import {
-  analyzeScenes, listScenes, listScreenplays, reorderScenes, uploadScreenplay, type Scene, type Screenplay,
+  analyzeScenes, getScreenplaySource, listScenes, listScreenplays, reorderScenes, uploadScreenplay, type Scene, type Screenplay,
 } from '../../services/screenplays'
 
 const props = defineProps<{ projectId: number; constraintsReady: boolean; inspectorOpen?: boolean; editorTarget?: HTMLElement }>()
@@ -36,6 +37,9 @@ const bibleVisible = computed(() => tool.value === 'breakdown' && breakdownView.
 const breakdownHeading = ref<HTMLHeadingElement>()
 const fileInput = ref<HTMLInputElement>()
 const revisionOpen = ref(false)
+const writer = ref<{ screenplayId?: number; filename?: string; source?: string }>()
+const writerLoading = ref(false)
+const writerError = ref('')
 const file = ref<File>()
 const uploading = ref(false)
 const uploadError = ref('')
@@ -176,7 +180,8 @@ async function reorderScene(scene: Scene, direction: -1 | 1) {
 }
 
 function onSceneNavigationKey(event: KeyboardEvent) {
-  if (tool.value === 'export' || tool.value === 'production' || bibleVisible.value) return
+  if (tool.value === 'export' || tool.value === 'production' || bibleVisible.value
+    || (tool.value === 'screenplay' && writer.value)) return
   if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing
     && !event.repeat && !(event.target instanceof HTMLElement
       && (event.target.matches('input, textarea, select') || event.target.isContentEditable))) {
@@ -294,11 +299,7 @@ async function upload() {
     if (!await requestDraftLeave()) return
     const screenplay = await uploadScreenplay(props.projectId, file.value, lifetime.signal)
     if (lifetime.signal.aborted) return
-    screenplays.value.push(screenplay)
-    screenplayQuery.value = ''
-    revisionOpen.value = false
-    sceneId.value = undefined
-    selectedId.value = screenplay.id
+    selectNewRevision(screenplay)
     if (fileInput.value) fileInput.value.value = ''
     file.value = undefined
   } catch (error) {
@@ -309,6 +310,39 @@ async function upload() {
   } finally {
     uploading.value = false
   }
+}
+
+function selectNewRevision(screenplay: Screenplay) {
+  screenplays.value.push(screenplay)
+  screenplayQuery.value = ''
+  revisionOpen.value = false
+  sceneId.value = undefined
+  selectedId.value = screenplay.id
+}
+
+async function openWriter(screenplay?: Screenplay) {
+  if (writerLoading.value || scriptBusy.value || !await requestDraftLeave()) return
+  writerError.value = ''
+  writerLoading.value = true
+  try {
+    const source = screenplay ? await getScreenplaySource(props.projectId, screenplay.id, lifetime.signal) : undefined
+    if (tool.value === 'screenplay' && !lifetime.signal.aborted) {
+      writer.value = { screenplayId: screenplay?.id, filename: screenplay?.filename, source }
+    }
+  } catch (error) {
+    if (!lifetime.signal.aborted) writerError.value = error instanceof Error ? error.message : 'Couldn’t open the screenplay.'
+  } finally {
+    writerLoading.value = false
+  }
+}
+
+async function closeWriter() {
+  if (await requestDraftLeave()) writer.value = undefined
+}
+
+function revisionWritten(screenplay: Screenplay) {
+  writer.value = undefined
+  selectNewRevision(screenplay)
 }
 
 async function runAnalysis() {
@@ -375,12 +409,23 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
 <template>
   <section v-show="tool === 'screenplay'" class="screenplays" aria-labelledby="screenplays-heading">
     <h2 id="screenplays-heading">Screenplay</h2>
-    <p v-if="loading" role="status">Loading screenplays…</p>
+    <template v-if="writer && tool === 'screenplay'">
+      <button type="button" class="quiet" @click="closeWriter">Back to screenplays</button>
+      <ScreenplayWriter :project-id="projectId" v-bind="writer" @saved="revisionWritten" />
+    </template>
+    <p v-else-if="loading" role="status">Loading screenplays…</p>
     <div v-else-if="listFailed">
       <p role="alert">Couldn’t load screenplays.</p>
       <button type="button" @click="loadScreenplays">Retry</button>
     </div>
     <template v-else>
+      <div class="script-toolbar">
+        <button type="button" class="quiet" :disabled="scriptBusy || writerLoading" @click="openWriter()">New screenplay draft</button>
+        <button v-if="selectedId !== undefined" type="button" class="quiet" :disabled="scriptBusy || writerLoading"
+          @click="openWriter(screenplays.find((script) => script.id === selectedId))">Write from selected revision</button>
+      </div>
+      <p v-if="writerLoading" role="status">Opening the screenplay…</p>
+      <p v-if="writerError" role="alert">{{ writerError }}</p>
       <div v-if="screenplays.length" class="script-toolbar">
         <strong v-if="screenplays.length === 1">{{ screenplays[0].filename }}</strong>
         <template v-else>
@@ -507,7 +552,8 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
     </template>
   </section>
 
-  <section v-if="selectedId !== undefined" v-show="tool !== 'export' && tool !== 'production' && !bibleVisible"
+  <section v-if="selectedId !== undefined"
+    v-show="tool !== 'export' && tool !== 'production' && (tool !== 'screenplay' || !writer) && !bibleVisible"
     class="screenplays" aria-labelledby="scenes-heading">
     <h2 id="scenes-heading">Scenes</h2>
     <ScreenplayRegenerate
