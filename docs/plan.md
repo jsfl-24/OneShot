@@ -2,8 +2,8 @@
 
 ## Next session
 
-**Production v1 UX fixes are implemented.** Next, open the exact alternate
-plan saved by Change Review. Continue with the Screenplay editor,
+**Production and Change Review v1 UX fixes are implemented.** Next, fix
+the Screenplay editor revision and scene-heading flows. Follow with the
 Storyboard-to-Animatic handoff and Export checks. Pause new features
 through v1 verification. The [remaining implementation order](#remaining-implementation-order)
 records future work.

@@ -56,6 +56,7 @@ const scriptBusy = computed(() => analyzing.value || uploading.value || batchReg
 const shotRefresh = ref(0)
 const batchPlans = ref(new Map<number, ShotList>())
 const visitedShotScenes = ref(new Set<number>())
+const requestedShotPlan = ref<{ sceneId: number; planId: number }>()
 const screenplayQuery = ref('')
 const sceneQuery = ref('')
 const sceneFilter = ref<'all' | 'analyzed' | 'needs-analysis'>('all')
@@ -254,12 +255,13 @@ async function openScreenplay() {
   if (await requestDraftLeave()) workspace.openTool('screenplay')
 }
 
-async function openReviewWorkspace(target: 'shots' | 'storyboard', screenplayId: number, id: number) {
+async function openReviewWorkspace(target: 'shots' | 'storyboard', screenplayId: number, id: number, planId?: number) {
   if (!await requestDraftLeave()) return
   selectedId.value = screenplayId
   sceneId.value = id
   sceneQuery.value = ''
   sceneFilter.value = 'all'
+  requestedShotPlan.value = planId === undefined ? undefined : { sceneId: id, planId }
   workspace.openTool(target)
 }
 
@@ -694,6 +696,7 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
             v-show="scene.id === sceneId"
             :key="scene.id"
             :scene-id="scene.id"
+            :requested-plan-id="requestedShotPlan?.sceneId === scene.id ? requestedShotPlan.planId : undefined"
             :scene-characters="scene.characters"
             :scene-dialogue="scene.dialogue"
             :constraints-ready="constraintsReady"
@@ -704,6 +707,7 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
             :batch-busy="batchRegenerating || analyzing"
             :batch-result="batchPlans.get(scene.id)"
             @busy-state="setShotBusy(scene.id, $event)"
+            @plan-request-handled="requestedShotPlan = undefined"
             @open-constraints="emit('open-constraints', $event)"
           />
         </div>

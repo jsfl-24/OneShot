@@ -13,7 +13,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   openBible: [entryId: number]
-  openWorkspace: [tool: 'shots' | 'storyboard', screenplayId: number, sceneId: number]
+  openWorkspace: [tool: 'shots' | 'storyboard', screenplayId: number, sceneId: number, planId?: number]
 }>()
 const expanded = shallowRef(false)
 const compareScreenplayId = shallowRef<number | null>(null)
@@ -28,7 +28,7 @@ const error = shallowRef('')
 const refreshLifetime = new AbortController()
 onScopeDispose(() => refreshLifetime.abort())
 const refreshingScene = shallowRef<number>()
-const refreshed = shallowRef<{ sceneId: number; name: string }>()
+const refreshed = shallowRef<{ sceneId: number; name: string; planId: number }>()
 const refreshError = shallowRef<{ sceneId: number; message: string }>()
 const generationReload = shallowRef(0)
 const generationScenes = computed(() => {
@@ -69,10 +69,10 @@ function resetComparison() {
   sceneOptionsError.value = false
 }
 
-function openShotWorkspace(tool: 'shots' | 'storyboard', sceneId: number) {
+function openShotWorkspace(tool: 'shots' | 'storyboard', sceneId: number, ...plan: [planId?: number]) {
   const context = result.value
   const target = sceneId === props.sceneId ? context?.scene : context?.comparison
-  if (target?.scene_id === sceneId) emit('openWorkspace', tool, target.screenplay_id, sceneId)
+  if (target?.scene_id === sceneId) emit('openWorkspace', tool, target.screenplay_id, sceneId, ...plan)
 }
 
 async function refreshDraftPlan(sceneId: number) {
@@ -84,7 +84,7 @@ async function refreshDraftPlan(sceneId: number) {
   try {
     const plan = await refreshShotPlan(sceneId, signal)
     if (!signal.aborted) {
-      refreshed.value = { sceneId, name: plan.name }
+      refreshed.value = { sceneId, name: plan.name, planId: plan.id }
       generationReload.value++
     }
   } catch (err) {
@@ -302,7 +302,7 @@ watch([expanded, selectedComparisonId, refresh, generationReload, () => props.re
             <div v-if="refreshed?.sceneId === scene.scene_id">
               <p role="status">Saved “{{ refreshed.name }}” as a separate draft plan.</p>
               <button type="button" class="quiet source-button"
-                @click="openShotWorkspace('shots', scene.scene_id)">Open Shot Planning</button>
+                @click="openShotWorkspace('shots', scene.scene_id, refreshed.planId)">Open refreshed plan</button>
             </div>
           </section>
         </template>

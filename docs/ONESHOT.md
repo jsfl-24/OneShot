@@ -270,7 +270,8 @@ scenes under review. It uses current comparisons and approval state.
 Shot generation records the screenplay revision, scene text and approved
 Film Bible facts it used. Change Review shows which inputs changed and labels
 plans without recorded history **Unknown**. Refresh one flagged scene to save
-new shots in a separate alternate plan. Existing shots and their playback
+new shots in a separate alternate plan. **Open refreshed plan** opens that
+plan in Shot Planning. Existing shots and their playback
 order are preserved. Generation history stays in the local database.
 
 ### Private inference and retrieval

@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { afterEach, expect, test, vi } from 'vitest'
+import { useWorkspace } from '../src/app/workspace'
 import BreakdownContextPreview from '../src/features/projects/BreakdownContextPreview.vue'
+import ProjectScreenplays from '../src/features/projects/ProjectScreenplays.vue'
 import type { ApprovedSceneContext, ContextFact } from '../src/services/bible'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -37,6 +40,81 @@ const scenes = [scene, comparison].map(({ scene_id, scene_number, heading }) => 
 const contextUrl = '/api/projects/3/scenes/21/breakdown/change-review'
 const props = { projectId: 3, sceneId: 21, screenplayId: 4, scenes, revision: 0, scripts: [] }
 const review = { scene, comparison: null, script_changed: false, cross_revision: false, affected_shots: [] }
+
+test('opens the exact refreshed draft after the shot plan list was cached', async () => {
+  const pinia = createPinia()
+  const workspace = useWorkspace(pinia)
+  workspace.openTool('shots')
+  const plansUrl = '/api/shots/scenes/21/plans'
+  const older = { id: 7, scene_id: 21, name: 'Refreshed drafts' }
+  const refreshed = { ...older, id: 8 }
+  let didRefresh = false
+  const request = vi.fn(async (url: string, options?: RequestInit) => {
+    switch (url) {
+      case '/api/screenplays/projects/3':
+        return Response.json([{ id: 4, filename: 'script.txt' }])
+      case '/api/screenplays/4/scenes':
+        return Response.json({ scenes })
+      case '/api/projects/3/bible/entries':
+      case '/api/projects/3/scenes/21/breakdown':
+      case '/api/scenes/21/shots':
+        return Response.json([])
+      case contextUrl:
+        return Response.json({
+          ...review, generation_review: [{
+            scene_id: 21, plan_id: null, plan_name: 'Main plan', status: 'stale', reasons: ['Film Bible changed'],
+          }],
+        })
+      case plansUrl:
+        return Response.json(didRefresh ? [older, refreshed] : [older])
+      case `${plansUrl}/refresh`:
+        expect(options?.method).toBe('POST')
+        didRefresh = true
+        return Response.json(refreshed, { status: 201 })
+      case `${plansUrl}/8`:
+        return Response.json([{
+          id: -1, ref: 'Fresh shot', status: 'draft', shot_type: 'Wide', duration: 4,
+          camera_angle: 'Eye Level', camera_movement: 'Static', lens: '35mm', characters: [],
+          action: 'She pockets the key.', visual_description: 'A wide station view.', constraint_warnings: [],
+        }])
+      default:
+        throw new Error(`Unexpected request ${url}`)
+    }
+  })
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(ProjectScreenplays, {
+    props: { projectId: 3, constraintsReady: true },
+    global: { plugins: [pinia] },
+  })
+  const button = (text: string) => wrapper.findAll('button').find((item) => item.text() === text)!
+  const planPicker = () => wrapper.get<HTMLSelectElement>('.shot-plans select')
+  try {
+    await flushPromises()
+    await button('Alternate plans').trigger('click')
+    await flushPromises()
+    expect([...planPicker().element.options].map(({ value }) => value)).toEqual(['', '7'])
+
+    workspace.openTool('breakdown')
+    await flushPromises()
+    const disclosure = wrapper.get<HTMLDetailsElement>('.breakdown-context')
+    disclosure.element.open = true
+    await disclosure.trigger('toggle')
+    await flushPromises()
+    await button('Refresh as new draft plan').trigger('click')
+    await flushPromises()
+    await button('Open refreshed plan').trigger('click')
+    await flushPromises()
+
+    expect(workspace.tool).toBe('shots')
+    expect(planPicker().element.value).toBe('8')
+    expect([...planPicker().element.options].map(({ value }) => value)).toEqual(['', '7', '8'])
+    expect(wrapper.text()).toContain('Fresh shot')
+    expect(request.mock.calls.filter(([url]) => url.startsWith(plansUrl)).map(([url]) => url))
+      .toEqual([plansUrl, `${plansUrl}/refresh`, plansUrl, `${plansUrl}/8`])
+  } finally {
+    wrapper.unmount()
+  }
+})
 
 test('lazily shows included and excluded facts and compares only the chosen scene', async () => {
   const fetch = vi.fn(async (url: string) => Response.json({

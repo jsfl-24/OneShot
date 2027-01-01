@@ -20,6 +20,7 @@ const recoveryKey = useRecoveryKey()
 
 const props = withDefaults(defineProps<{
   sceneId: number
+  requestedPlanId?: number
   projectId?: number
   active?: boolean
   editorTarget?: HTMLElement
@@ -33,7 +34,11 @@ const props = withDefaults(defineProps<{
   batchBusy?: boolean
   batchResult?: ShotList
 }>(), { active: true })
-const emit = defineEmits<{ 'open-constraints': [event: MouseEvent]; 'busy-state': [busy: boolean] }>()
+const emit = defineEmits<{
+  'open-constraints': [event: MouseEvent]
+  'busy-state': [busy: boolean]
+  'plan-request-handled': []
+}>()
 const lifetime = new AbortController()
 onUnmounted(() => {
   lifetime.abort()
@@ -486,6 +491,16 @@ async function showPlan(id: number | undefined) {
   planLoadFailed.value = false
   planAction.value = undefined
 }
+
+watch([() => props.requestedPlanId, () => props.active, controlsLocked], ([id, active, locked]) => {
+  if (id === undefined || !active || locked) return
+  emit('plan-request-handled')
+  void act(async () => {
+    plans.value = await listShotPlans(props.sceneId, lifetime.signal)
+    if (!plans.value.some((plan) => plan.id === id)) throw new Error('The refreshed plan is no longer available.')
+    await showPlan(id)
+  }, '')
+}, { immediate: true })
 
 function selectPlan(event: Event) {
   const select = event.target as HTMLSelectElement

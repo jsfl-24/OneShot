@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Production v1 UX fixes implemented**
+> Current phase: **Change Review v1 handoff implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,13 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Change Review v1 handoff
+
+- **Open refreshed plan** reloads the scene's alternate plan list and
+  selects the exact saved draft by ID.
+- One focused Vue test passed with disposable data, a cached plan list
+  and duplicate plan names. Vue type checking passed.
 
 ## Production v1 UX fixes
 
