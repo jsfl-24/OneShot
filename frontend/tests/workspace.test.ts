@@ -4,6 +4,7 @@ import { createPinia } from 'pinia'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import App from '../src/app/App.vue'
+import { useWorkspace } from '../src/app/workspace'
 import ProjectLibrary from '../src/features/projects/ProjectLibrary.vue'
 import ProjectView from '../src/features/projects/ProjectView.vue'
 
@@ -50,17 +51,12 @@ test('shares scenes across tools and resumes a project from the library', async 
     '/api/projects/8/scenes/21/breakdown': [],
   }
   let finishShotSave: ((response: Response) => void) | undefined
-  let failPdf = true
   const request = vi.fn(async (url: string, options?: RequestInit) => {
     if (url === '/api/shots/1' && options?.method === 'PATCH') {
       return new Promise<Response>((resolve) => { finishShotSave = resolve })
     }
     if (url === '/api/shots/7/storyboard') {
       return Response.json({ shot_id: 7, prompt: 'A wide studio frame', negative_prompt: null })
-    }
-    if (url === '/api/projects/8/approved-shots.csv') return new Response('approved shots')
-    if (url === '/api/projects/8/approved-shots.pdf') {
-      return failPdf ? Response.json({ detail: 'Export unavailable.' }, { status: 503 }) : new Response('%PDF')
     }
     if (!(url in responses)) throw new Error(`Unexpected request ${url}`)
     return Response.json(responses[url])
@@ -209,31 +205,6 @@ test('shares scenes across tools and resumes a project from the library', async 
     expect(reopened.get('.scene-body').isVisible()).toBe(false)
     const exports = reopened.get('.project-export')
     expect(exports.text()).toContain('all project scenes in playback order')
-    await exports.get('button:last-child').trigger('click')
-    await flushPromises()
-    expect(exports.get('[role="alert"]').text()).toBe('Export unavailable.')
-    failPdf = false
-
-    const filenames: string[] = []
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-      filenames.push(this.download)
-    })
-    vi.stubGlobal('URL', class extends URL {
-      static createObjectURL() { return 'blob:approved-shots' }
-      static revokeObjectURL() {}
-    })
-    vi.useFakeTimers({ toFake: ['setTimeout'] })
-    try {
-      for (const button of exports.findAll('button')) {
-        await button.trigger('click')
-        await flushPromises()
-      }
-      vi.runAllTimers()
-    } finally {
-      vi.useRealTimers()
-    }
-    expect(filenames).toEqual(['oneshot-project-8-approved-shots.csv', 'oneshot-project-8-approved-shots.pdf'])
-    expect(exports.find('[role="alert"]').exists()).toBe(false)
     await reopened.get('button[aria-label="Back"]').trigger('click')
     await flushPromises()
     expect(storyboard.attributes('aria-current')).toBe('page')
@@ -270,5 +241,68 @@ test('shares scenes across tools and resumes a project from the library', async 
     expect(restored.get('.scene-breakdown').text()).toContain('Script for scene 21')
   } finally {
     restored.unmount()
+  }
+})
+
+test('downloads CSV, PDF and XLSX from the Export workspace', async () => {
+  const pinia = createPinia()
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/projects/:id', component: ProjectView, props: true }],
+  })
+  await router.push('/projects/8')
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const prefix = '/api/projects/8/approved-shots.'
+  let failPdf = true
+  const request = vi.fn(async (url: string) => {
+    switch (url) {
+      case '/api/projects/8': return Response.json({ id: 8, name: 'Export fixture' })
+      case '/api/projects/8/constraints': return Response.json({ confirmed: true })
+      case '/api/screenplays/projects/8': return Response.json([])
+      case prefix + 'csv': return new Response('approved shots')
+      case prefix + 'pdf':
+        return failPdf ? Response.json({ detail: 'Export unavailable.' }, { status: 503 }) : new Response('%PDF')
+      case prefix + 'xlsx': return new Response('xlsx fixture')
+      default: throw new Error(`Unexpected request ${url}`)
+    }
+  })
+  vi.stubGlobal('fetch', request)
+  const filenames: string[] = []
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    filenames.push(this.download)
+  })
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL() { return 'blob:approved-shots' }
+    static revokeObjectURL() {}
+  })
+  const wrapper = mount(ProjectView, { props: { id: '8' }, global: { plugins: [router, pinia] } })
+  try {
+    await flushPromises()
+    useWorkspace(pinia).openTool('export')
+    await flushPromises()
+    const panel = wrapper.get('.project-export')
+    async function download(format: 'CSV' | 'PDF' | 'XLSX') {
+      const button = panel.findAll('button').find((item) => item.text() === `Download ${format}`)
+      expect(button).toBeDefined()
+      await button!.trigger('click')
+      await flushPromises()
+    }
+
+    await download('PDF')
+    expect(panel.get('[role="alert"]').text()).toBe('Export unavailable.')
+    expect(filenames).toEqual([])
+    failPdf = false
+
+    await download('CSV')
+    await download('PDF')
+    expect(filenames).toEqual(['oneshot-project-8-approved-shots.csv', 'oneshot-project-8-approved-shots.pdf'])
+    expect(panel.find('[role="alert"]').exists()).toBe(false)
+
+    await download('XLSX')
+    expect(filenames.at(-1)).toBe('oneshot-project-8-approved-shots.xlsx')
+    expect(request.mock.calls.map(([url]) => url).filter((url) => url.startsWith(prefix)))
+      .toEqual(['pdf', 'csv', 'pdf', 'xlsx'].map((format) => prefix + format))
+  } finally {
+    wrapper.unmount()
   }
 })

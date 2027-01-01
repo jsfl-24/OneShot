@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Storyboard-to-Animatic v1 UX fixes implemented**
+> Current phase: **v1 Export verified**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,13 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## v1 Export verification
+
+- A focused Vue test selects CSV, PDF and XLSX by label and verifies
+  each download, including PDF error recovery.
+- A focused API test confirmed that all three formats export approved
+  shots in playback order on disposable data.
 
 ## Storyboard-to-Animatic v1 UX fixes
 
