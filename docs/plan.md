@@ -2,8 +2,7 @@
 
 ## Next session
 
-**Screenplay scene cards include draft runtime estimates.** Fountain and
-FDX exchange are next. Storyboard sheets are deferred until the collaborator's
+**Screenplay scene cards include draft runtime estimates.** Continuity and change review follow-ups are next. Storyboard sheets are deferred until the collaborator's
 frame workflow is ready. Follow the
 [remaining implementation order](#remaining-implementation-order).
 
@@ -27,7 +26,7 @@ before expanding its scope.
 | Destination | What the filmmaker can do in the target suite |
 | --- | --- |
 | Projects | Create, organize, duplicate, archive and restore films. Start from templates, name snapshots and return to earlier versions. |
-| Screenplay | Import PDF, DOCX and text, write with screenplay formatting, autocomplete characters and dialogue cues, number scenes, reorder index cards, estimate runtime, compare revisions and exchange Fountain and FDX. |
+| Screenplay | Import PDF, DOCX and text, write with screenplay formatting, autocomplete characters and dialogue cues, number scenes, reorder index cards, estimate runtime, and compare revisions. |
 | Breakdown | Review production elements against the script and maintain the project's Film Bible. See every scene that uses a character, location or prop. |
 | Shot Planning | Design coverage, compare alternatives, block cameras and actors, validate production limits and approve shots. |
 | Storyboard | Review frames, references and variations, draw annotations and approve the intended composition. |
@@ -109,7 +108,7 @@ can build an animatic with manual images or placeholders.
    estimates and take and completion tracking are implemented.
 2. **Screenplay tools.** Formatted writing, character autocomplete,
    dialogue cue flow, numbered scene cards, runtime estimates and
-   save-as-revision are implemented. Add Fountain and FDX exchange.
+   save-as-revision are implemented.
 3. **Continuity and change review.** Record which screenplay revision
    and approved facts each generated result used. Then flag affected
    work and allow selective refresh while preserving approved shots
