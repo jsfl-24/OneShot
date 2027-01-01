@@ -98,6 +98,14 @@ def create_plan(scene_id: int, payload: ShotPlanName, session: DbSession):
         raise http_error(exc)
 
 
+@router.post("/scenes/{scene_id}/plans/refresh", response_model=ShotPlanRead, status_code=201)
+async def refresh_plan(scene_id: int, session: DbSession):
+    try:
+        return await shot_service.generate_shots_for_scene(session, scene_id, refresh_draft=True)
+    except (NotFoundError, ConflictError, ValueError, RuntimeError, httpx.HTTPError) as exc:
+        raise http_error(exc)
+
+
 @router.get("/scenes/{scene_id}/plans/{plan_id}", response_model=list[Shot])
 def get_plan_shots(scene_id: int, plan_id: int, session: DbSession):
     try:

@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel import Session, select
 
 from oneshot.ai.shot_generator import generate_shots
-from oneshot.db_models import AssetLink, Project, Scene, Screenplay, Shot
+from oneshot.db_models import AlternateShotPlan, AssetLink, Project, Scene, Screenplay, Shot
 from oneshot.db_models import (
     ProductionConstraints as ProductionConstraintsModel,
 )
@@ -34,7 +34,7 @@ from oneshot.schemas import (
 from oneshot.schemas import (
     Shot as ShotSchema,
 )
-from oneshot.services import locations, replacement, scene_service
+from oneshot.services import bible_context, locations, replacement, scene_service
 from oneshot.services.errors import ConflictError, InvalidDataError, NotFoundError
 
 _EMPTY_CHARACTERS: list[str] = []
@@ -468,6 +468,7 @@ def check_batch_replacement(
 def _generation_inputs(
     session: Session, scene_id: int, constraints: ProductionConstraints | None, expected: str | None,
     location: locations.LocationInfo | None = None,
+    *, preserve_drafts: bool = False,
 ) -> tuple[Scene, list[Shot], dict, dict, dict, str]:
     scene = session.get(Scene, scene_id, populate_existing=True)
     stale = f"Scene {scene_id} changed. Refresh the replacement preview before retrying."
@@ -477,7 +478,7 @@ def _generation_inputs(
         raise NotFoundError(f"Scene {scene_id} not found")
 
     shots = list_shots(scene_id, session)
-    if expected is not None:
+    if expected is not None and not preserve_drafts:
         _require_unlinked_shots(session, [shot.id for shot in shots if shot.status != "approved"])
     location = location or locations.resolve(session, scene)
     snapshot = replacement.scene_digest(scene, shots, location.version)
@@ -489,6 +490,7 @@ def _generation_inputs(
         effective.update(constraints.model_dump(mode="json", exclude_unset=True, exclude_none=True))
     payload = scene_service.to_dict(scene)
     payload["context"] = build_scene_context(session, scene)
+    payload["context"]["approved_film_bible_facts"] = bible_context.approved_facts(session, scene)
     if location.unresolved:
         raise ConflictError(f"Scene {scene_id}: confirm the main location and INT/EXT before generation.")
     approved_opening = False
@@ -521,7 +523,8 @@ async def generate_shots_for_scene(
     confirmed_snapshot_id: str | None = None,
     expected_scene: str | None = None,
     location: locations.LocationInfo | None = None,
-) -> ShotListResponse:
+    refresh_draft: bool = False,
+) -> ShotListResponse | AlternateShotPlan:
     """Validate in memory, then recheck and replace drafts in one short transaction."""
     if replace_existing and expected_scene is None:
         state = replacement.capture(session, scene_id=scene_id)
@@ -531,12 +534,17 @@ async def generate_shots_for_scene(
     scene, existing, saved, effective, payload, snapshot = _generation_inputs(
         session, scene_id, constraints, expected_scene, location
     )
-    if existing and not replace_existing:
+    inputs = bible_context.generation_inputs(scene, payload["context"]["approved_film_bible_facts"])
+    if refresh_draft:
+        review = bible_context.generation_review(session, scene, inputs)
+        if not any(row.status == "stale" for row in review):
+            raise ConflictError("No generated plans have changed inputs for this scene.")
+    if existing and not replace_existing and not refresh_draft:
         raise ConflictError(
             f"Scene {scene_id} already has {len(existing)} shot(s); "
             "pass replace_existing=true to regenerate"
         )
-    replacing = any(s.status != "approved" for s in existing)
+    replacing = refresh_draft or any(s.status != "approved" for s in existing)
 
     try:
         knowledge_chunks = await retrieve_knowledge(
@@ -586,12 +594,31 @@ async def generate_shots_for_scene(
     try:
         session.connection().exec_driver_sql("BEGIN IMMEDIATE")
         current, shots, latest_saved, latest_constraints, latest_payload, _ = _generation_inputs(
-            session, scene_id, constraints, snapshot
+            session, scene_id, constraints, snapshot, preserve_drafts=refresh_draft,
         )
         if latest_saved != saved or latest_constraints != effective or latest_payload != payload:
             raise ConflictError(f"Scene {scene_id} inputs changed. Refresh and retry.")
 
         approved = [s for s in shots if s.status == "approved"]
+        if refresh_draft:
+            # Keep the same draft slots the main plan would use, without touching its rows.
+            approved_slots = {shot.position for shot in approved}
+            position = 0
+            for index, draft in enumerate(new_shots, 1):
+                position += 1
+                if not (context["requires_establishing"] and index == 1):
+                    position = max(position, max(approved_slots, default=0) + 1)
+                draft.id = -index
+                draft.shot_number = index
+                draft.position = position
+            plan = AlternateShotPlan(
+                scene_id=scene_id, name="Refreshed drafts", generation_inputs=inputs,
+                drafts=[to_schema(draft, current.scene_number).model_dump(mode="json") for draft in new_shots],
+            )
+            session.add(plan)
+            session.commit()
+            return plan
+
         for shot in shots:
             if shot.status != "approved":
                 session.delete(shot)
@@ -599,6 +626,7 @@ async def generate_shots_for_scene(
         first_number = max((s.shot_number for s in approved), default=0)
         for number, shot in enumerate(new_shots, start=first_number + 1):
             shot.shot_number = number
+            shot.generation_inputs = inputs
             session.add(shot)
 
         if context["requires_establishing"]:

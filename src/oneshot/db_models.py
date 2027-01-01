@@ -151,6 +151,7 @@ class AlternateShotPlan(SQLModel, table=True):
     scene_id: int = Field(foreign_key="scenes.id", index=True)
     name: str
     drafts: list[dict] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    generation_inputs: dict | None = Field(default=None, sa_column=Column(JSON(none_as_null=True)))
 
 
 class Shot(SQLModel, table=True):
@@ -177,6 +178,7 @@ class Shot(SQLModel, table=True):
     status: str = Field(default="draft")
     # NULL preserves unknown pre-migration history. AI drafts explicitly start False.
     manually_edited: bool | None = None
+    generation_inputs: dict | None = Field(default=None, sa_column=Column(JSON(none_as_null=True)))
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 

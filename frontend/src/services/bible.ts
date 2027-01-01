@@ -105,6 +105,10 @@ interface ChangeReview {
   script_changed: boolean
   cross_revision: boolean
   affected_shots: { id: number; scene_id: number; ref: string; status: 'draft' | 'approved'; storyboard: boolean }[]
+  generation_review?: {
+    scene_id: number; plan_id: number | null; plan_name: string
+    status: 'unknown' | 'current' | 'stale'; reasons: string[]
+  }[]
 }
 
 export class BibleRequestError extends Error {

@@ -2,7 +2,8 @@
 
 ## Next session
 
-**Screenplay scene cards include draft runtime estimates.** Continuity and change review follow-ups are next. Storyboard sheets are deferred until the collaborator's
+**Change Review can refresh a flagged scene into a separate draft plan.**
+2D Blocking follow-ups are next. Storyboard sheets are deferred until the collaborator's
 frame workflow is ready. Follow the
 [remaining implementation order](#remaining-implementation-order).
 
@@ -109,10 +110,8 @@ can build an animatic with manual images or placeholders.
 2. **Screenplay tools.** Formatted writing, character autocomplete,
    dialogue cue flow, numbered scene cards, runtime estimates and
    save-as-revision are implemented.
-3. **Continuity and change review.** Record which screenplay revision
-   and approved facts each generated result used. Then flag affected
-   work and allow selective refresh while preserving approved shots
-   and manual edits.
+3. **Continuity and change review.** Generation history, changed-input
+   flags and selective refresh into separate draft plans are implemented.
 4. **2D Blocking follow-ups.** Add movement paths and sight lines, then
    flag possible 180-degree crossings for review.
 5. **Delivery and project recovery.** Add structured JSON, then extend

@@ -79,7 +79,7 @@ consistent SQLite backup before changing existing data. Verify the backup with
 `PRAGMA integrity_check` and record row counts, shot IDs, scene ordering and
 approval states for comparison. Rehearse on a disposable copy first.
 
-Run `uv run alembic heads` and expect only `755c4ac74520`. For an existing file,
+Run `uv run alembic heads` and expect only `ee08f842b4ee`. For an existing file,
 run `uv run alembic current`. Stop on errors, unexpected revisions or mismatches.
 The first historical revision assumes tables exist. Never replay it on an
 empty database. Startup creates missing tables but cannot upgrade existing ones.
@@ -110,17 +110,20 @@ empty database. Startup creates missing tables but cannot upgrade existing ones.
   with the schema verifier, then run `uv run alembic upgrade head`.
 - **Lighting notes baseline.** Verify the reported `ba23760e7069` revision
   with the schema verifier, then run `uv run alembic upgrade head`.
+- **Production schedules baseline.** Verify `755c4ac74520` with the schema
+  verifier, then run `uv run alembic upgrade head`. The new generation
+  history columns start NULL for existing shots and alternate plans.
 - **Fresh installation only.** Confirm the target is new and empty. Run
   `uv run python -c "import oneshot.db_models; from oneshot.db import init_db; init_db()"`.
-  Run `uv run python tests/verify_migration_schema.py oneshot.db 755c4ac74520`.
+  Run `uv run python tests/verify_migration_schema.py oneshot.db ee08f842b4ee`.
   Only after a match record the exact revision with
-  `uv run alembic stamp 755c4ac74520`.
+  `uv run alembic stamp ee08f842b4ee`.
 - **Already at this revision.** Proceed directly to verification.
 
 ## Verify and recover
 
-Run `uv run alembic current`, confirm `755c4ac74520`, then run
-`uv run python tests/verify_migration_schema.py oneshot.db 755c4ac74520`
+Run `uv run alembic current`, confirm `ee08f842b4ee`, then run
+`uv run python tests/verify_migration_schema.py oneshot.db ee08f842b4ee`
 and `uv run alembic check`. Compare all recorded counts, shot IDs, ordering
 and statuses. Confirm pre-M6.6 markers start NULL and existing edit markers are preserved.
 

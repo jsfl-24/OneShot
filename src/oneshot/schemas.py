@@ -412,10 +412,19 @@ class BreakdownAffectedShot(BaseModel):
     storyboard: bool
 
 
+class GenerationReview(BaseModel):
+    scene_id: PositiveInteger
+    plan_id: PositiveInteger | None
+    plan_name: str
+    status: Literal["unknown", "current", "stale"]
+    reasons: list[str]
+
+
 class BreakdownChangeReview(BreakdownContext):
     script_changed: bool
     cross_revision: bool
     affected_shots: list[BreakdownAffectedShot]
+    generation_review: list[GenerationReview]
 
 
 class SceneElementUpdate(BaseModel, extra="forbid"):

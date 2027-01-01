@@ -142,7 +142,7 @@ draft scene use. If the source changes before saving, rerun suggestions.
 **What this scene will use** previews approved Film Bible context for the
 selected scene and explains exclusions. Compare scenes in the current
 screenplay to review differences in confirmed notes, evidence or quantities.
-The preview is read-only, and generation continues to use its existing inputs.
+The preview is read-only. Shot generation uses the same included Film Bible facts.
 
 Project copies and restores assign fresh IDs to entries and scenes.
 Backups use version 1 for empty catalogues, version 2 for draft catalogues,
@@ -261,7 +261,11 @@ Use Shot Planning or Storyboard to make any changes after review.
 
 The list identifies saved shots and approved storyboard shots in the
 scenes under review. It uses current comparisons and approval state.
-Historic generation inputs and selective refresh are future work.
+Shot generation records the screenplay revision, scene text and approved
+Film Bible facts it used. Change Review shows which inputs changed and labels
+plans without recorded history **Unknown**. Refresh one flagged scene to save
+new shots in a separate alternate plan. Existing shots and their playback
+order are preserved. Generation history stays in the local database.
 
 ### Private inference and retrieval
 

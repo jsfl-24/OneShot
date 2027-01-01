@@ -69,6 +69,48 @@ async def test_generate_shots_persists_and_returns_plan(client, monkeypatch):
     assert persisted[0]["id"] == shot["id"]
 
 
+async def test_change_review_refreshes_only_separate_drafts(client, monkeypatch):
+    prompts = []
+
+    async def fake_generate(prompt, **kwargs):
+        prompts.append(prompt)
+        return json.dumps(SHOTS if len(prompts) == 1 else SHOTS[1:])
+
+    monkeypatch.setattr(shot_generator, "generate", fake_generate)
+    project, upload = _upload(client)
+    scene_id = _first_scene(client, upload)["id"]
+    entries = f"/projects/{project['id']}/bible/entries"
+    review = f"/projects/{project['id']}/scenes/{scene_id}/breakdown/change-review"
+    plans = f"/shots/scenes/{scene_id}/plans"
+    canonical = f"/scenes/{scene_id}/shots"
+    entry = client.post(entries, json={"category": "visual_style", "name": "Blue practical"}).json()
+    generated = client.post("/shots/generate", json={"scene_id": scene_id})
+    assert generated.is_success, generated.text
+    first, second, _ = generated.json()["shots"]
+    assert client.post(f"/shots/{first['id']}/approve").is_success
+    assert client.patch(f"/shots/{second['id']}", json={"director_notes": "Keep this manual edit"}).is_success
+    original = client.get(canonical).json()
+    assert client.get(review).json()["generation_review"][0]["status"] == "current"
+    assert "Blue practical" not in prompts[0]
+    assert client.post(f"{plans}/refresh").status_code == 409
+
+    approved = client.post(f"{entries}/{entry['id']}/approve", json={"expected_version": entry["version"]})
+    assert approved.is_success, approved.text
+    history = client.get(review).json()["generation_review"]
+    assert history[0]["status"] == "stale"
+    assert "Blue practical" in history[0]["reasons"][0]
+    refreshed = client.post(f"{plans}/refresh")
+    assert refreshed.status_code == 201, refreshed.text
+    plan_id = refreshed.json()["id"]
+    assert "Blue practical" in prompts[1]
+    alternate = client.get(f"{plans}/{plan_id}").json()
+    assert [shot["id"] for shot in alternate] == [first["id"], -1, -2]
+    assert client.get(canonical).json() == original
+    assert [(row["plan_id"], row["status"]) for row in client.get(review).json()["generation_review"]] == [
+        (None, "stale"), (plan_id, "current"),
+    ]
+
+
 async def test_generate_shots_404_on_missing_scene(client, monkeypatch):
     await _mock_shots(monkeypatch)
     response = client.post("/shots/generate", json={"scene_id": 999999})

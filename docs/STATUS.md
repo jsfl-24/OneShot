@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Screenplay runtime estimates implemented**
+> Current phase: **Continuity and Change Review follow-up implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,16 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Continuity and Change Review follow-up
+
+- Shot generation records the screenplay revision, scene text and approved
+  Film Bible facts. Change Review reports stale or unknown inputs.
+- A flagged scene can generate a separate alternate draft plan. Approved
+  shots, their playback order and existing manual edits are preserved.
+- The focused API test passed on disposable data with mocked inference.
+  A disposable SQLite upgrade preserved existing rows and matched the
+  verified schema. The local project database was left untouched.
 
 ## Screenplay runtime estimates
 

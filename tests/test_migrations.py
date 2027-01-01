@@ -252,7 +252,7 @@ def test_production_upgrade_preserves_scene_and_shot_order(populated):
     with closing(sqlite3.connect(path)) as conn:
         scenes = conn.execute("SELECT * FROM scenes ORDER BY id").fetchall()
         shots = conn.execute("SELECT * FROM shots ORDER BY position").fetchall()
-    command.upgrade(config, "head")
+    command.upgrade(config, PRODUCTION)
     verify(path, PRODUCTION)
     with closing(sqlite3.connect(path)) as conn:
         assert conn.execute("SELECT * FROM scenes ORDER BY id").fetchall() == scenes

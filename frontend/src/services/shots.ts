@@ -77,6 +77,10 @@ export function listShotPlans(sceneId: number, signal: AbortSignal) {
   return json<AlternateShotPlan[]>(`/shots/scenes/${sceneId}/plans`, { signal })
 }
 
+export function refreshShotPlan(sceneId: number, signal: AbortSignal) {
+  return json<AlternateShotPlan>(`/shots/scenes/${sceneId}/plans/refresh`, { method: 'POST', signal })
+}
+
 export function saveShotPlan(sceneId: number, planId: number | undefined, name: string, signal: AbortSignal) {
   const base = `/shots/scenes/${sceneId}/plans`
   return json<AlternateShotPlan>(planId === undefined ? base : `${base}/${planId}`,

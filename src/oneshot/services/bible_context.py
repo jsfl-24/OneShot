@@ -2,7 +2,7 @@
 
 from sqlmodel import Session, select
 
-from oneshot.db_models import FilmBibleEntry, Scene, SceneElement, Shot
+from oneshot.db_models import AlternateShotPlan, FilmBibleEntry, Scene, SceneElement, Shot
 from oneshot.schemas import (
     BreakdownAffectedShot,
     BreakdownChangeReview,
@@ -12,6 +12,7 @@ from oneshot.schemas import (
     BreakdownExclusionReason,
     BreakdownFact,
     BreakdownSceneContext,
+    GenerationReview,
     shot_ref,
 )
 from oneshot.services.bible_service import _get_project, _get_scene, _link_read, _scene_links
@@ -131,6 +132,55 @@ def _guidance(session: Session, project_id: int) -> list[FilmBibleEntry]:
     ).all())
 
 
+def approved_facts(session: Session, scene: Scene) -> list[dict]:
+    return [
+        fact.model_dump(mode="json")
+        for fact in _scene_context(session, scene, _guidance(session, scene.project_id)).facts
+    ]
+
+
+def generation_inputs(scene: Scene, facts: list[dict]) -> dict:
+    return {
+        "screenplay_id": scene.screenplay_id,
+        "heading": scene.heading,
+        "source": scene.raw_text,
+        "facts": facts,
+    }
+
+
+def generation_review(
+    session: Session, scene: Scene, current: dict,
+) -> list[GenerationReview]:
+    def review(plan_id: int | None, name: str, snapshots: list[dict | None]) -> GenerationReview:
+        known = [snapshot for snapshot in snapshots if snapshot is not None]
+        reasons = []
+        if any(snapshot["screenplay_id"] != current["screenplay_id"] for snapshot in known):
+            reasons.append("Screenplay revision changed.")
+        if any(
+            (snapshot["heading"], snapshot["source"]) != (current["heading"], current["source"])
+            for snapshot in known
+        ):
+            reasons.append("Scene text changed.")
+        facts = {fact["entry_id"]: fact for fact in current["facts"]}
+        changed_names = set()
+        for snapshot in known:
+            previous = {fact["entry_id"]: fact for fact in snapshot["facts"]}
+            for key in previous.keys() | facts.keys():
+                if previous.get(key) != facts.get(key):
+                    changed_names.add((facts.get(key) or previous[key])["name"])
+        reasons.extend(f"Approved Film Bible fact changed: {name}" for name in sorted(changed_names))
+        status = "stale" if reasons else "unknown" if len(known) != len(snapshots) else "current"
+        return GenerationReview(scene_id=scene.id, plan_id=plan_id, plan_name=name, status=status, reasons=reasons)
+
+    snapshots = list(session.exec(select(Shot.generation_inputs).where(Shot.scene_id == scene.id)).all())
+    result = [review(None, "Main plan", snapshots)] if snapshots else []
+    plans = session.exec(
+        select(AlternateShotPlan).where(AlternateShotPlan.scene_id == scene.id).order_by(AlternateShotPlan.id)
+    ).all()
+    result.extend(review(plan.id, plan.name, [plan.generation_inputs]) for plan in plans)
+    return result
+
+
 def preview_context(
     session: Session, project_id: int, scene_id: int, compare_scene_id: int | None = None,
 ) -> BreakdownContext:
@@ -174,8 +224,17 @@ def preview_change_review(
             (cross_revision and script_changed) or _facts_differ(current, other)
         )
         affected_shots = []
+        history = generation_review(session, scene, generation_inputs(
+            scene, [fact.model_dump(mode="json") for fact in current.facts],
+        ))
+        if comparison is not None:
+            history.extend(generation_review(session, comparison, generation_inputs(
+                comparison, [fact.model_dump(mode="json") for fact in other.facts],
+            )))
         for context in contexts:
-            if not pair_needs_review and not any(
+            stale_main = any(row.scene_id == context.scene_id and row.plan_id is None
+                             and row.status == "stale" for row in history)
+            if not stale_main and not pair_needs_review and not any(
                 item.reason in {"needs_review", "location_conflict"} for item in context.excluded
             ):
                 continue
@@ -193,4 +252,5 @@ def preview_change_review(
         return BreakdownChangeReview(
             scene=current, comparison=other, cross_revision=cross_revision,
             script_changed=script_changed, affected_shots=affected_shots,
+            generation_review=history,
         )

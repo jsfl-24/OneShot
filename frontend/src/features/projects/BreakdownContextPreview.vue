@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import {
   bibleCategories, getChangeReview, type ApprovedSceneContext, type ContextFact,
   type ExcludedContextFact,
 } from '../../services/bible'
 import { listScenes, type Scene } from '../../services/screenplays'
+import { refreshShotPlan } from '../../services/shots'
 
 const props = defineProps<{
   projectId: number; sceneId: number; screenplayId: number | undefined; scenes: Scene[]; revision: number
@@ -24,6 +25,21 @@ const refresh = shallowRef(0)
 const result = shallowRef<Awaited<ReturnType<typeof getChangeReview>>>()
 const loading = shallowRef(false)
 const error = shallowRef('')
+const refreshLifetime = new AbortController()
+onScopeDispose(() => refreshLifetime.abort())
+const refreshingScene = shallowRef<number>()
+const refreshed = shallowRef<{ sceneId: number; name: string }>()
+const refreshError = shallowRef<{ sceneId: number; message: string }>()
+const generationReload = shallowRef(0)
+const generationScenes = computed(() => {
+  const preview = result.value
+  if (!preview) return []
+  return [preview.scene, preview.comparison].flatMap((scene) => {
+    const plans = preview.generation_review?.filter((plan) => plan.scene_id === scene?.scene_id) ?? []
+    return scene && plans.length ? [{ scene, plans }] : []
+  })
+})
+const generationStatus = { current: 'Up to date', stale: 'Inputs changed', unknown: 'Unknown' }
 const options = computed(() => compareScreenplayId.value === null
   ? props.scenes.filter((scene) => scene.id !== props.sceneId) : otherScenes.value)
 const selectedComparison = computed(() => options.value.find((scene) => scene.id === compareSceneId.value))
@@ -57,6 +73,27 @@ function openShotWorkspace(tool: 'shots' | 'storyboard', sceneId: number) {
   const context = result.value
   const target = sceneId === props.sceneId ? context?.scene : context?.comparison
   if (target?.scene_id === sceneId) emit('openWorkspace', tool, target.screenplay_id, sceneId)
+}
+
+async function refreshDraftPlan(sceneId: number) {
+  if (refreshingScene.value !== undefined) return
+  refreshingScene.value = sceneId
+  refreshed.value = undefined
+  refreshError.value = undefined
+  const signal = refreshLifetime.signal
+  try {
+    const plan = await refreshShotPlan(sceneId, signal)
+    if (!signal.aborted) {
+      refreshed.value = { sceneId, name: plan.name }
+      generationReload.value++
+    }
+  } catch (err) {
+    if (!signal.aborted) {
+      refreshError.value = { sceneId, message: err instanceof Error ? err.message : 'Couldn’t refresh this scene.' }
+    }
+  } finally {
+    if (!signal.aborted) refreshingScene.value = undefined
+  }
 }
 
 const exclusionReasons: Record<ExcludedContextFact['reason'], string> = {
@@ -114,7 +151,7 @@ const differences = computed(() => {
   return rows
 })
 
-watch([expanded, selectedComparisonId, refresh, () => props.revision], async ([open, comparison], _, onCleanup) => {
+watch([expanded, selectedComparisonId, refresh, generationReload, () => props.revision], async ([open, comparison], _, onCleanup) => {
   if (!open) return
   const request = new AbortController()
   onCleanup(() => request.abort())
@@ -247,6 +284,28 @@ watch([expanded, selectedComparisonId, refresh, () => props.revision], async ([o
           </ul>
         </template>
         <p v-else-if="result.comparison">No saved shots were flagged by this comparison.</p>
+        <template v-if="generationScenes.length">
+          <h4>Shot generation history</h4>
+          <section v-for="{ scene, plans } in generationScenes" :key="scene.scene_id">
+            <h5>Scene {{ scene.scene_number }} · {{ scene.heading }}</h5>
+            <ul class="context-list">
+              <li v-for="plan in plans" :key="plan.plan_id ?? 'main'">
+                <strong>{{ plan.plan_name }}</strong> · {{ generationStatus[plan.status] }}
+                <p v-for="reason in plan.reasons" :key="reason">{{ reason }}</p>
+              </li>
+            </ul>
+            <button v-if="plans.some((plan) => plan.status === 'stale')" type="button" class="quiet source-button"
+              :disabled="refreshingScene !== undefined" @click="refreshDraftPlan(scene.scene_id)">
+              {{ refreshingScene === scene.scene_id ? 'Refreshing draft…' : 'Refresh as new draft plan' }}
+            </button>
+            <p v-if="refreshError?.sceneId === scene.scene_id" role="alert">{{ refreshError.message }}</p>
+            <div v-if="refreshed?.sceneId === scene.scene_id">
+              <p role="status">Saved “{{ refreshed.name }}” as a separate draft plan.</p>
+              <button type="button" class="quiet source-button"
+                @click="openShotWorkspace('shots', scene.scene_id)">Open Shot Planning</button>
+            </div>
+          </section>
+        </template>
       </template>
     </div>
   </details>
