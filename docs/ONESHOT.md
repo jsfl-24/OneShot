@@ -49,6 +49,11 @@ line. Select a card to jump to its heading or use its arrows to move the
 whole scene. The card order is saved with the draft and becomes the
 scene order of the new revision.
 
+Scene cards show an estimated runtime per scene and for the whole draft.
+Estimates update as you write, using about one minute per 55 formatted
+lines. Line wrapping is approximate. Estimates are read-only and do not
+affect approved shot durations.
+
 English and Malayalam can share the same draft. Local draft recovery
 uses the existing autosave settings. **Save as new revision** creates a
 new screenplay from the formatted text. Original scenes, manual edits,

@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Screenplay scene cards implemented**
+> Current phase: **Screenplay runtime estimates implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,13 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Screenplay runtime estimates
+
+- Scene cards show read-only runtime estimates for each scene and the
+  draft total using approximate formatted line counts.
+- One focused Vue test passed with a disposable draft, covering scene
+  estimates, the draft total and live recalculation.
 
 ## Screenplay scene cards
 

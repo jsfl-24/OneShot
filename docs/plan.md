@@ -2,8 +2,8 @@
 
 ## Next session
 
-**Numbered scene cards are available in Screenplay.** Runtime estimates
-are next. Storyboard sheets are deferred until the collaborator's
+**Screenplay scene cards include draft runtime estimates.** Fountain and
+FDX exchange are next. Storyboard sheets are deferred until the collaborator's
 frame workflow is ready. Follow the
 [remaining implementation order](#remaining-implementation-order).
 
@@ -108,9 +108,8 @@ can build an animatic with manual images or placeholders.
 1. **Production follow-ups.** Equipment scheduling, checklists,
    estimates and take and completion tracking are implemented.
 2. **Screenplay tools.** Formatted writing, character autocomplete,
-   dialogue cue flow, numbered scene cards and save-as-revision are
-   implemented. Add runtime estimates, then follow
-   with Fountain and FDX exchange.
+   dialogue cue flow, numbered scene cards, runtime estimates and
+   save-as-revision are implemented. Add Fountain and FDX exchange.
 3. **Continuity and change review.** Record which screenplay revision
    and approved facts each generated result used. Then flag affected
    work and allow selective refresh while preserving approved shots

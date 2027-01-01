@@ -104,3 +104,24 @@ test('renumbers moved scene cards and saves complete scenes as a new revision', 
     vi.unstubAllGlobals()
   }
 })
+
+test('estimates runtime from draft scene lines and updates when a scene is removed', async () => {
+  const wrapper = mount(ScreenplayWriter, {
+    props: {
+      projectId: 15,
+      source: ['A SHORT FILM', 'INT. KITCHEN - NIGHT', ...Array(53).fill('Maya waits.'), 'EXT. GARDEN - DAY', 'Jo closes the gate.'].join('\n'),
+    },
+  })
+  const cards = wrapper.get('[aria-label="Scene cards"]')
+  try {
+    expect(cards.text()).toContain('Estimated runtime: ~1.1 min')
+    expect(cards.text()).toContain('~1.0 min')
+    expect(cards.text()).toContain('~0.1 min')
+    await wrapper.get('textarea[data-kind="heading"]').setValue('')
+    expect(cards.text()).toContain('Estimated runtime: ~0.1 min')
+    expect(cards.text()).not.toContain('~1.0 min')
+  } finally {
+    wrapper.unmount()
+    localStorage.clear()
+  }
+})

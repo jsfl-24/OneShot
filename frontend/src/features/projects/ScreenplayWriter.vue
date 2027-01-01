@@ -78,17 +78,26 @@ const suggestions = computed(() => {
   }
   return [...matches.values()]
 })
+const pageLines = 55
+const elementWidth: Record<Kind, number> = {
+  heading: 60, action: 60, character: 36, dialogue: 36, parenthetical: 30, transition: 24,
+}
+const runtime = (count: number) => `~${Math.max(0.1, count / pageLines).toFixed(1)} min`
 const cards = computed(() => {
   const source = lines.value
   const starts = source.flatMap((item, index) =>
     item.kind === 'heading' && headingPattern.test(item.text.trim()) ? [index] : [])
   return starts.map((start, index) => {
     const end = starts[index + 1] ?? source.length
-    const action = source.slice(start + 1, end)
-      .find(({ kind, text }) => kind === 'action' && text.trim())
-    return { heading: source[start], start, end, preview: action?.text.trim() }
+    const scene = source.slice(start, end)
+    const action = scene.slice(1).find(({ kind, text }) => kind === 'action' && text.trim())
+    // shortcut: estimate wrapping by character count, use real pagination if the writer adds printed pages.
+    const formattedLines = scene.reduce((count, { kind, text }) => count + text.split(/\r?\n/)
+      .reduce((rows, row) => rows + Math.ceil(row.trim().length / elementWidth[kind]), 0), 2)
+    return { heading: source[start], start, end, preview: action?.text.trim(), formattedLines }
   })
 })
+const totalRuntime = computed(() => runtime(cards.value.reduce((sum, card) => sum + card.formattedLines, 0)))
 const hasScene = computed(() => cards.value.length > 0)
 const indent: Partial<Record<Kind, number>> = { character: 24, dialogue: 12, parenthetical: 16, transition: 36 }
 let releaseTab = false
@@ -207,10 +216,12 @@ async function saveRevision() {
       <div class="writer-layout">
         <nav aria-label="Scene cards" class="writer-scenes">
           <h3>Scene cards</h3>
+          <p v-if="cards.length">Estimated runtime: {{ totalRuntime }}</p>
           <p v-if="!cards.length">Add a scene heading to create a card.</p>
           <ol v-else>
             <li v-for="(card, index) in cards" :key="card.heading.id" class="scene-card">
               <button type="button" class="quiet" @click="focus(card.heading)">{{ index + 1 }}. {{ card.heading.text }}</button>
+              <span>{{ runtime(card.formattedLines) }}</span>
               <p v-if="card.preview">{{ card.preview }}</p>
               <div v-if="cards.length > 1" class="scene-card-controls">
                 <button type="button" class="quiet" :disabled="index === 0"
