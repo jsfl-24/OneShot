@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Production setup and budget estimates implemented**
+> Current phase: **Production take and completion tracking implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,14 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Production take and completion tracking
+
+- Saved shoot-day scenes have take logs and completion statuses. Logs
+  and status follow scenes between days in the same screenplay revision.
+- Focused API and Vue tests passed on disposable data, covering take
+  logging, completion, and moving a scene. Vue type checking and
+  targeted Ruff passed. No SQLite migration was needed.
 
 ## Production setup and budget estimates
 

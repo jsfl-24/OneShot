@@ -6,6 +6,64 @@ import { localDateTime } from '../src/services/production'
 import type { ProductionSchedule } from '../src/services/production-schedule'
 import type { Scene } from '../src/services/screenplays'
 
+test('saves takes and completion when a scene moves between shoot days', async () => {
+  const scene: Scene = {
+    id: 1, scene_number: 1, heading: 'INT. STUDIO', main_location: 'Studio', setting: 'INT', time_of_day: 'DAY',
+    analyzed: true, characters: [], actions: [], dialogue: [], narrative_context: null,
+  }
+  const call = '2027-04-06T06:00:00Z'
+  const schedule: ProductionSchedule = {
+    actors: [], locations: [], scenes: [],
+    days: [
+      { id: 'day-1', name: 'Day 1', call, scene_ids: [1], confirmed: true },
+      { id: 'day-2', name: 'Day 2', call, scene_ids: [], confirmed: false },
+    ],
+  }
+  let saved = { version: 1, schedule }
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, options: RequestInit) => {
+    if (options.method === 'PUT') saved = { version: saved.version + 1, schedule: JSON.parse(String(options.body)).schedule }
+    return Response.json(saved)
+  }))
+  const wrapper = mount(ProjectProduction, { props: { screenplayId: 4, scenes: [scene] } })
+  const log = () => wrapper.get('.take-log')
+  const control = (label: string, element: string) =>
+    log().findAll('label').find((item) => item.text().startsWith(label))!.get(element)
+  const openLog = () => wrapper.get('[aria-label="Take log for scene 1"]').trigger('click')
+  const save = async () => {
+    await wrapper.get('.save-schedule').trigger('click')
+    await flushPromises()
+  }
+  try {
+    await flushPromises()
+    await openLog()
+    await control('Shot or slate', 'input').setValue('01A')
+    await control('Result', 'select').setValue('preferred')
+    await control('Note', 'input').setValue('Clean action.')
+    await log().get('form').trigger('submit')
+    await control('Scene status', 'select').setValue('complete')
+    expect(wrapper.text()).toContain('1 of 1 scenes complete')
+    await save()
+    const progress = [{ scene_id: 1, status: 'complete', takes: [
+      { shot_ref: '01A', number: 1, result: 'preferred', note: 'Clean action.' },
+    ] }]
+    expect(saved.schedule.scene_progress).toEqual(progress)
+    expect(saved.schedule.days[0].confirmed).toBe(true)
+    await wrapper.get('[aria-label="Shoot day"]').setValue('day-2')
+    const assignment = wrapper.findAll('label').find((item) => item.text().startsWith('Scene assignment'))!
+    await assignment.get('select').setValue('1')
+    await wrapper.findAll('button').find((item) => item.text() === 'Assign to day')!.trigger('click')
+    await save()
+    expect(saved.schedule.days.map(({ scene_ids }) => scene_ids)).toEqual([[], [1]])
+    expect(saved.schedule.scene_progress).toEqual(progress)
+    await openLog()
+    expect(log().text()).toContain('01A · Take 1 · Preferred')
+    expect((control('Scene status', 'select').element as HTMLSelectElement).value).toBe('complete')
+  } finally {
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  }
+})
+
 test('totals shoot-day estimates and saves partial budgets without changing confirmation', async () => {
   const availability = [{ start: '2027-04-06T06:00:00Z', end: '2027-04-07T18:00:00Z' }]
   const scenes: Scene[] = [1, 2, 3].map((id) => ({

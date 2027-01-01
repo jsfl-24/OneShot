@@ -3,7 +3,7 @@ import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { downloadCallSheet, getProduction, localDateTime, savedDateTime, saveProduction, type SavedProduction } from '../../services/production'
 import {
   budgetCategories, budgetCurrencies, exteriorNight, reviewDay, reviewSceneCandidates, sceneLocation,
-  type BudgetCategory, type DayReview, type ProductionDay, type ProductionSchedule,
+  type BudgetCategory, type DayReview, type ProductionDay, type ProductionSceneProgress, type ProductionSchedule, type ProductionTake,
 } from '../../services/production-schedule'
 import type { Scene } from '../../services/screenplays'
 import ProductionWindows from './ProductionWindows.vue'
@@ -27,6 +27,9 @@ const sceneSetup = ref<HTMLDetailsElement>()
 const actorName = ref('')
 const equipmentName = ref('')
 const assignment = ref<number>()
+const takeSceneId = ref<number>()
+const takeForm = ref<ProductionTake>({ shot_ref: '', number: 1, result: 'usable', note: null })
+const takeError = ref('')
 const request = new AbortController()
 let printFrame: HTMLIFrameElement | undefined
 onScopeDispose(() => {
@@ -168,12 +171,60 @@ async function exportCallSheet() {
 }
 const format = (time: Date) => Number.isNaN(time.getTime()) ? 'Unconfirmed' : dateFormatter.format(time)
 const sceneLabel = (scene: Scene) => `Scene ${scene.scene_number} · ${scene.heading}`
-const savedChecklistDay = computed(() => {
+const savedDay = computed(() => {
   if (!savedSnapshot.value) return
   const saved: ProductionSchedule = JSON.parse(savedSnapshot.value)
   const index = saved.days.findIndex((item) => item.id === dayId.value)
-  if (index >= 0) return { name: saved.days[index].name, review: reviewDay(saved, props.scenes, index) }
+  if (index >= 0) return { day: saved.days[index], review: reviewDay(saved, props.scenes, index) }
 })
+
+const sceneStatuses = { to_shoot: 'To shoot', in_progress: 'In progress', complete: 'Complete' } as const
+const takeResults = { usable: 'Usable', preferred: 'Preferred', retake: 'Retake' } as const
+const progressByScene = computed(() => new Map(schedule.value.scene_progress?.map((item) => [item.scene_id, item])))
+const completedScenes = computed(() => day.value?.scene_ids.filter((id) => progressByScene.value.get(id)?.status === 'complete').length ?? 0)
+const takeScene = computed(() => {
+  const id = takeSceneId.value
+  if (id !== undefined && day.value?.scene_ids.includes(id) && savedDay.value?.day.scene_ids.includes(id)) {
+    return props.scenes.find((scene) => scene.id === id)
+  }
+})
+const takeProgress = computed(() => takeScene.value && progressByScene.value.get(takeScene.value.id))
+
+function openTakeLog(id: number) {
+  takeSceneId.value = id
+  takeForm.value = { shot_ref: '', number: 1, result: 'usable', note: null }
+  takeError.value = ''
+}
+
+function sceneProgress(id: number): ProductionSceneProgress {
+  const current = progressByScene.value.get(id)
+  if (current) return current
+  schedule.value.scene_progress ??= []
+  const progress = schedule.value.scene_progress
+  progress.push({ scene_id: id, status: 'to_shoot', takes: [] })
+  return progress[progress.length - 1]
+}
+
+function setSceneStatus(event: Event) {
+  if (!takeScene.value) return
+  const status = (event.target as HTMLSelectElement).value as ProductionSceneProgress['status']
+  sceneProgress(takeScene.value.id).status = status
+  notice.value = ''
+}
+
+function logTake() {
+  if (!takeScene.value) return
+  const { number, result } = takeForm.value
+  const shot_ref = takeForm.value.shot_ref.trim()
+  if (!shot_ref || !Number.isInteger(number) || number < 1 || number > 9999) return
+  if (takeProgress.value?.takes.some((take) => take.number === number && normalized(take.shot_ref) === normalized(shot_ref))) {
+    takeError.value = 'This shot or slate already has that take number.'
+    return
+  }
+  sceneProgress(takeScene.value.id).takes.push({ shot_ref, number, result, note: takeForm.value.note?.trim() || null })
+  takeForm.value = { shot_ref, number: Math.min(number + 1, 9999), result, note: null }
+  takeError.value = notice.value = ''
+}
 
 function checklistItems(dayReview: DayReview) {
   const items: { key: string; label: string }[] = []
@@ -200,7 +251,7 @@ function checklistItems(dayReview: DayReview) {
   }
   return items
 }
-const checklist = computed(() => savedChecklistDay.value ? checklistItems(savedChecklistDay.value.review) : [])
+const checklist = computed(() => savedDay.value ? checklistItems(savedDay.value.review) : [])
 
 function tickChecklist(key: string, event: Event) {
   if (!day.value) return
@@ -211,8 +262,8 @@ function tickChecklist(key: string, event: Event) {
 }
 
 function printChecklist() {
-  const savedDay = savedChecklistDay.value
-  if (!savedDay || !day.value) return
+  const snapshot = savedDay.value
+  if (!snapshot || !day.value) return
   printError.value = false
   printFrame?.remove()
   const frame = printFrame = document.createElement('iframe')
@@ -231,14 +282,14 @@ function printChecklist() {
     printError.value = true
     return
   }
-  paper.title = `Checklist · ${savedDay.name}`
+  paper.title = `Checklist · ${snapshot.day.name}`
   const style = paper.createElement('style')
   style.textContent = 'body{font:12pt sans-serif;margin:12mm;color:black}li{list-style:none;break-inside:avoid;margin:0 0 8pt}ul{padding:0}'
   paper.head.append(style)
   const heading = paper.createElement('h1')
   heading.textContent = paper.title
   const timing = paper.createElement('p')
-  timing.textContent = `Call ${format(savedDay.review.call)} · Wrap ${format(savedDay.review.wrap)} (${timeZone})`
+  timing.textContent = `Call ${format(snapshot.review.call)} · Wrap ${format(snapshot.review.wrap)} (${timeZone})`
   const rows = paper.createElement('ul')
   for (const item of checklist.value) {
     const row = paper.createElement('li')
@@ -262,6 +313,7 @@ const sceneActors = computed(() => [...new Set((pickedScene.value?.characters ??
 const assignedDay = (id: number) => schedule.value.days.find((item) => item.scene_ids.includes(id))
 watch(dayId, () => {
   assignment.value = undefined
+  takeSceneId.value = undefined
   downloadError.value = ''
   printError.value = false
 })
@@ -436,6 +488,7 @@ function setLook(actor: string, event: Event) {
           <p><strong>Revision estimate</strong> · {{ formatBudget(revisionBudget) }}</p>
         </details>
         <p v-if="dayEquipment.length"><strong>Day equipment</strong> · {{ dayEquipment.join(', ') }}</p>
+        <p v-if="day.scene_ids.length">{{ completedScenes }} of {{ day.scene_ids.length }} scenes complete</p>
         <p v-if="!review.slots.length">Assign a scene to plan this day.</p>
         <div v-else class="schedule-table">
           <table>
@@ -448,6 +501,11 @@ function setLook(actor: string, event: Event) {
                   <button type="button" class="quiet" @click="openEstimate(slot.scene.id)">{{ sceneLabel(slot.scene) }}</button>
                   <p>{{ sceneLocation(slot.scene) || 'Location unconfirmed' }} · {{ exteriorNight(slot.scene) ? 'Exterior night' : slot.scene.time_of_day || 'Time unconfirmed' }}</p>
                   <p v-if="slot.equipment.length">Equipment · {{ slot.equipment.join(', ') }}</p>
+                  <p v-if="savedDay?.day.scene_ids.includes(slot.scene.id)">
+                    {{ sceneStatuses[progressByScene.get(slot.scene.id)?.status ?? 'to_shoot'] }} ·
+                    <button type="button" class="quiet" :aria-label="`Take log for scene ${slot.scene.scene_number}`"
+                      :aria-expanded="takeScene?.id === slot.scene.id" @click="openTakeLog(slot.scene.id)">Take log</button>
+                  </p>
                   <ul v-if="slot.issues.length" class="slot-issues">
                     <li v-for="issue in slot.issues" :key="issue.message" :class="issue.kind">
                       {{ issue.kind === 'conflict' ? 'Conflict' : 'Unconfirmed' }} · {{ issue.message }}
@@ -470,6 +528,36 @@ function setLook(actor: string, event: Event) {
             </tbody>
           </table>
         </div>
+        <section v-if="takeScene" class="take-log" aria-label="Take log">
+          <div class="production-toolbar">
+            <h4>Take log · {{ sceneLabel(takeScene) }}</h4>
+            <button type="button" class="quiet" @click="takeSceneId = undefined">Close take log</button>
+          </div>
+          <label>Scene status
+            <select :value="takeProgress?.status ?? 'to_shoot'" @change="setSceneStatus">
+              <option v-for="(label, status) in sceneStatuses" :key="status" :value="status">{{ label }}</option>
+            </select>
+          </label>
+          <p v-if="!takeProgress?.takes.length">No takes logged.</p>
+          <ul v-else>
+            <li v-for="take in takeProgress.takes" :key="`${take.shot_ref}:${take.number}`">
+              {{ take.shot_ref }} · Take {{ take.number }} · {{ takeResults[take.result] }}
+              <p v-if="take.note">{{ take.note }}</p>
+            </li>
+          </ul>
+          <form class="production-toolbar" @submit.prevent="logTake">
+            <label>Shot or slate <input v-model="takeForm.shot_ref" maxlength="200" required></label>
+            <label>Take number <input v-model.number="takeForm.number" type="number" min="1" max="9999" required></label>
+            <label>Result
+              <select v-model="takeForm.result">
+                <option v-for="(label, result) in takeResults" :key="result" :value="result">{{ label }}</option>
+              </select>
+            </label>
+            <label>Note <input v-model="takeForm.note" maxlength="500"></label>
+            <button type="submit" :disabled="!takeForm.shot_ref.trim()">Log take</button>
+          </form>
+          <p v-if="takeError" role="alert">{{ takeError }}</p>
+        </section>
         <div class="production-toolbar">
           <label>Scene assignment
             <select v-model="assignment">
@@ -506,7 +594,7 @@ function setLook(actor: string, event: Event) {
             </ul>
           </details>
         </details>
-        <details v-if="savedChecklistDay" class="day-checklist">
+        <details v-if="savedDay" class="day-checklist">
           <summary>Shoot-day checklist</summary>
           <p v-if="!checklist.length">Assign scenes and save the schedule to build the checklist.</p>
           <template v-else>
@@ -647,4 +735,7 @@ function setLook(actor: string, event: Event) {
 .day-checklist label { display: flex; align-items: baseline; gap: var(--space-2); }
 .time-estimate, .budget-fields { margin-block-start: var(--space-2); }
 .budget-fields input { width: 9rem; }
+.take-log { margin-block: var(--space-3); padding: var(--space-3); border: 1px solid var(--shell-line); }
+.take-log > label { margin-block: var(--space-2); max-width: max-content; }
+.take-log li { overflow-wrap: anywhere; }
 </style>

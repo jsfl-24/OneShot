@@ -52,6 +52,13 @@ and crew, locations, equipment and other expenses. The schedule uses one
 currency and shows day and revision totals. Blank costs are unestimated,
 while zero records an explicit estimate.
 
+## Take and completion tracking
+
+Log takes by scene and shot or slate reference, with a take number,
+result and optional note. Track scene completion independently of day
+confirmation and shot approval. Moving a scene preserves its takes
+and status. Each day shows its completed scene count.
+
 ## Acceptance example
 
 Day 1 runs 22:00 Tuesday to 10:00 Wednesday. Three kitchen scenes use

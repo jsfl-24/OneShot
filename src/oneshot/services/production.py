@@ -37,6 +37,7 @@ def save_schedule(screenplay_id: int, payload: ProductionState, session: Session
             raise ConflictError("This schedule changed elsewhere. Reload it before editing again.")
 
         referenced = {scene.scene_id for scene in payload.schedule.scenes}
+        referenced.update(progress.scene_id for progress in payload.schedule.scene_progress)
         referenced.update(scene_id for day in payload.schedule.days for scene_id in day.scene_ids)
         if referenced and not referenced.issubset(session.exec(select(Scene.id).where(
             Scene.screenplay_id == screenplay_id, Scene.project_id == screenplay.project_id,

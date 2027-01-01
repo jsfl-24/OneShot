@@ -24,6 +24,12 @@ export const budgetCategories = {
 } as const
 export type BudgetCategory = keyof typeof budgetCategories
 export type DayBudget = Record<BudgetCategory, number | null>
+export type ProductionTake = {
+  shot_ref: string; number: number; result: 'usable' | 'preferred' | 'retake'; note: string | null
+}
+export type ProductionSceneProgress = {
+  scene_id: number; status: 'to_shoot' | 'in_progress' | 'complete'; takes: ProductionTake[]
+}
 export type ProductionDay = {
   id: string; name: string; call: string; scene_ids: number[]; confirmed: boolean; checklist?: string[]
   budget?: DayBudget | null
@@ -35,6 +41,7 @@ export type ProductionSchedule = {
   days: ProductionDay[]
   equipment?: ProductionEquipment[]
   budget_currency?: typeof budgetCurrencies[number] | null
+  scene_progress?: ProductionSceneProgress[]
 }
 
 export type ProductionIssue = { kind: 'conflict' | 'unconfirmed'; message: string }

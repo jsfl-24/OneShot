@@ -160,6 +160,26 @@ class ProductionDay(BaseModel, extra="forbid"):
     budget: ProductionBudget | None = None
 
 
+class ProductionTake(BaseModel, extra="forbid"):
+    shot_ref: ProductionName
+    number: Annotated[int, Field(strict=True, ge=1, le=9999)]
+    result: Literal["usable", "preferred", "retake"]
+    note: ProductionText | None = None
+
+
+class ProductionSceneProgress(BaseModel, extra="forbid"):
+    scene_id: Annotated[int, Field(strict=True, ge=1, le=2**63 - 1)]
+    status: Literal["to_shoot", "in_progress", "complete"] = "to_shoot"
+    takes: list[ProductionTake] = Field(default_factory=list, max_length=2000)
+
+    @model_validator(mode="after")
+    def validate_take_numbers(self):
+        keys = {(" ".join(take.shot_ref.casefold().split()), take.number) for take in self.takes}
+        if len(keys) != len(self.takes):
+            raise ValueError("Take numbers must be unique per shot or slate reference in a scene.")
+        return self
+
+
 class ProductionDocument(BaseModel, extra="forbid"):
     actors: list[ProductionActor] = Field(default_factory=list, max_length=500)
     locations: list[ProductionLocation] = Field(default_factory=list, max_length=500)
@@ -167,6 +187,7 @@ class ProductionDocument(BaseModel, extra="forbid"):
     days: list[ProductionDay] = Field(default_factory=list, max_length=1000)
     equipment: list[ProductionEquipment] = Field(default_factory=list, max_length=500)
     budget_currency: Literal["USD", "EUR", "GBP", "INR", "CAD", "AUD"] | None = None
+    scene_progress: list[ProductionSceneProgress] = Field(default_factory=list, max_length=2000)
 
     @model_validator(mode="after")
     def validate_unique_entries(self):
@@ -179,6 +200,7 @@ class ProductionDocument(BaseModel, extra="forbid"):
             "Characters assigned to actors": [normalized(name) for actor in self.actors for name in actor.characters],
             "Location names": [normalized(location.name) for location in self.locations],
             "Scene details": [scene.scene_id for scene in self.scenes],
+            "Scene progress": [scene.scene_id for scene in self.scene_progress],
             "Shoot day IDs": [day.id for day in self.days],
             "Scene assignments": [scene_id for day in self.days for scene_id in day.scene_ids],
             "Equipment names": [normalized(item.name) for item in self.equipment],

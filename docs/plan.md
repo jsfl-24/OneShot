@@ -2,9 +2,9 @@
 
 ## Next session
 
-**Setup and budget estimates are available in Production.** Take and
-completion tracking are next. Storyboard sheets are deferred until the collaborator's frame
-workflow is ready. Follow the
+**Take and completion tracking are available in Production.** Screenplay
+tools are next. Storyboard sheets are deferred until the collaborator's
+frame workflow is ready. Follow the
 [remaining implementation order](#remaining-implementation-order).
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
@@ -81,8 +81,8 @@ and acceptance checks.
    availability, actor looks and exterior nights. Suggest nearby scenes
    that can reduce actor booking days. Produce a call sheet from the
    confirmed schedule. Rescheduling preserves script and playback order.
-   Equipment assignments, availability checks, shoot-day checklists and
-   estimates are implemented. Take and completion tracking follow.
+   Equipment assignments, availability checks, shoot-day checklists,
+   estimates and take and completion tracking are implemented.
    [Detailed implementation plan](PRODUCTION.md)
 8. **Professional delivery.** A confirmed shoot day can be downloaded as
    a printable PDF, and approved shots can be exported as CSV, PDF or XLSX.
@@ -105,8 +105,8 @@ can build an animatic with manual images or placeholders.
 
 ### Remaining implementation order
 
-1. **Production follow-ups.** Equipment scheduling, checklists and
-   estimates are implemented. Add take and completion tracking.
+1. **Production follow-ups.** Equipment scheduling, checklists,
+   estimates and take and completion tracking are implemented.
 2. **Screenplay tools.** Add formatted writing, character and dialogue
    cues, scene numbering, scene cards and runtime estimates. Follow
    with Fountain and FDX exchange.

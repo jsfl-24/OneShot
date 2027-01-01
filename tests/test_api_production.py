@@ -107,6 +107,7 @@ def test_schedule_persists_by_revision_without_changing_scene_or_shot_order(clie
     assert len(initial_shots) == 2
     empty = {"version": 0, "schedule": {
         "actors": [], "locations": [], "scenes": [], "days": [], "equipment": [], "budget_currency": None,
+        "scene_progress": [],
     }}
     assert client.get(endpoint).json() == empty
 
@@ -117,6 +118,7 @@ def test_schedule_persists_by_revision_without_changing_scene_or_shot_order(clie
         "locations": [{"name": "Courtyard", "group": "House", "availability": [window], "night_windows": [window]}],
         "equipment": [{"name": "Camera A", "availability": [window]}],
         "budget_currency": None,
+        "scene_progress": [],
         "scenes": [{"scene_id": second, "minutes": 45, "setup_minutes": 10, "travel_minutes": 0,
                     "look_change_minutes": 5, "looks": {"Jo": "Wet jacket"}, "equipment": ["Camera A"]}],
         "days": [{**day, "scene_ids": [second, first]}],
@@ -149,6 +151,20 @@ def test_schedule_persists_by_revision_without_changing_scene_or_shot_order(clie
     response = client.put(endpoint, json={"version": 2, "schedule": budget})
     assert response.status_code == 200, response.text
     assert client.get(endpoint).json() == {"version": 3, "schedule": budget}
+    take = {"shot_ref": "02A", "number": 1, "result": "preferred", "note": "Clean action."}
+    logged = {**budget, "scene_progress": [{"scene_id": second, "status": "complete", "takes": [take]}]}
+    response = client.put(endpoint, json={"version": 3, "schedule": logged})
+    assert response.status_code == 200, response.text
+    assert client.get(endpoint).json() == {"version": 4, "schedule": logged}
+
+    moved = {**logged, "days": [
+        {**budget_day, "scene_ids": [first], "confirmed": False},
+        {**day, "id": "night-2", "name": "Day 2", "scene_ids": [second], "confirmed": False},
+    ]}
+    response = client.put(endpoint, json={"version": 4, "schedule": moved})
+    assert response.status_code == 200, response.text
+    assert client.get(endpoint).json() == {"version": 5, "schedule": moved}
+    assert client.get(revision_endpoint).json() == empty
     assert client.get(scene_endpoint).json() == initial_scenes
     assert client.get(shot_endpoint).json() == initial_shots
 

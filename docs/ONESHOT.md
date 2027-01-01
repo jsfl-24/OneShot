@@ -69,6 +69,12 @@ remaining or over the 12-hour wrap. **Budget estimates** use one schedule
 currency and show day and revision totals. Blank costs are unestimated.
 Save costs with the schedule. Cost edits preserve day confirmation.
 
+Open **Take log** on a scheduled scene to record shot or slate references,
+take numbers, results and notes. Mark the scene **To shoot**, **In progress**
+or **Complete** and use **Save schedule**. The shoot day shows the
+completed scene count. The log and status follow a scene when it moves
+to another day in the same revision.
+
 For a saved, confirmed day with a clean review, choose **Download call
 sheet PDF**. The printable copy includes call and wrap with the time
 zone, actor calls, shooting order, locations, looks and exterior-night
