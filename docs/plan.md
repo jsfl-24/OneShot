@@ -2,9 +2,9 @@
 
 ## Next session
 
-**Production and Change Review v1 UX fixes are implemented.** Next, fix
-the Screenplay editor revision and scene-heading flows. Follow with the
-Storyboard-to-Animatic handoff and Export checks. Pause new features
+**Production, Change Review and Screenplay v1 UX fixes are implemented.**
+Next, fix the Storyboard-to-Animatic handoff, then verify Export.
+Pause new features
 through v1 verification. The [remaining implementation order](#remaining-implementation-order)
 records future work.
 

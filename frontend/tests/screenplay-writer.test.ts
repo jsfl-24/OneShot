@@ -3,6 +3,37 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { expect, test, vi } from 'vitest'
 import ScreenplayWriter from '../src/features/projects/ScreenplayWriter.vue'
 
+test('v1 recognizes a scene heading typed in an action row and moves its complete scene', async () => {
+  const wrapper = mount(ScreenplayWriter, {
+    props: { projectId: 16, source: 'INT. KITCHEN - NIGHT\nMaya waits.' },
+  })
+  const rows = () => wrapper.findAll<HTMLTextAreaElement>('textarea')
+  const cards = wrapper.get('[aria-label="Scene cards"]')
+  const appendRow = async () => {
+    const row = rows().at(-1)!
+    row.element.setSelectionRange(row.element.value.length, row.element.value.length)
+    await row.trigger('keydown', { key: 'Enter' })
+    return rows().at(-1)!
+  }
+  try {
+    const heading = await appendRow()
+    expect(heading.attributes('data-kind')).toBe('action')
+    await heading.setValue('EXT. GARDEN - DAY')
+    expect(heading.attributes('data-kind')).toBe('heading')
+    await (await appendRow()).setValue('Jo closes the gate.')
+    const scenes = () => cards.findAll('li')
+    expect(scenes()[1].text()).toContain('2. EXT. GARDEN - DAY')
+    expect(scenes()[1].text()).toContain('Jo closes the gate.')
+    await cards.get('[aria-label="Move scene 2 earlier"]').trigger('click')
+    expect(scenes()[0].text()).toContain('1. EXT. GARDEN - DAY')
+    expect(rows().map(({ element }) => element.value)).toEqual([
+      'EXT. GARDEN - DAY', 'Jo closes the gate.', 'INT. KITCHEN - NIGHT', 'Maya waits.',
+    ])
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('formats keyboard elements, recovers the draft and saves mixed-script text as a new revision', async () => {
   const props = {
     projectId: 13, screenplayId: 6, filename: 'Kitchen.txt',

@@ -21,6 +21,10 @@ const headingPattern = /^(?:INT\.?\/EXT\.?|INT\.?-EXT\.?|I\.?\/E\.?|INT\.?|EXT\.
 let nextId = 0
 const line = (kind: Kind, text = ''): Line => ({ id: ++nextId, kind, text })
 
+function recognizeHeading(item: Line, text = item.text) {
+  if (item.kind === 'action' && headingPattern.test(text.trim())) item.kind = 'heading'
+}
+
 function sourceLines(source: string) {
   let previous: Kind = 'action'
   return source.split(/\r?\n/).map((raw) => {
@@ -51,6 +55,7 @@ const recovery = useRecoveryDraft(
   () => ({ title: title.value, lines: lines.value }),
   (draft) => {
     title.value = draft.title
+    draft.lines.forEach((item) => recognizeHeading(item))
     lines.value = draft.lines
     nextId = Math.max(nextId, ...lines.value.map(({ id }) => id))
     activeId.value = lines.value[0].id
@@ -113,6 +118,11 @@ function resetSuggestions() {
   dismissed.value = false
 }
 
+function editLine(event: Event, item: Line) {
+  if (!composing.value) recognizeHeading(item, (event.target as HTMLTextAreaElement).value)
+  resetSuggestions()
+}
+
 async function chooseName(item: Line, name: string) {
   item.text = name
   highlighted.value = -1
@@ -162,6 +172,7 @@ function keydown(event: KeyboardEvent, item: Line, index: number) {
     const after = item.text.slice(input.selectionEnd)
     item.text = item.text.slice(0, input.selectionStart)
     const following = line(nextKind[item.kind], after)
+    recognizeHeading(following)
     lines.value.splice(index + 1, 0, following)
     void focus(following)
   } else if (event.key === 'Backspace' && !item.text && index > 0) {
@@ -241,7 +252,7 @@ async function saveRevision() {
               :aria-controls="focusedId === item.id && suggestions.length ? suggestionId : undefined"
               :aria-activedescendant="focusedId === item.id && suggestions[highlighted] ? `${suggestionId}-${highlighted}` : undefined"
               :placeholder="types[item.kind]" @focus="focusLine(item.id)" @blur="focusedId = undefined; composing = false"
-              @input="resetSuggestions" @compositionstart="composing = true" @compositionend="composing = false"
+              @input="editLine($event, item)" @compositionstart="composing = true" @compositionend="composing = false; editLine($event, item)"
               @keydown="keydown($event, item, index)"
             />
             <ul v-if="focusedId === item.id && suggestions.length" :id="suggestionId" class="cue-suggestions"

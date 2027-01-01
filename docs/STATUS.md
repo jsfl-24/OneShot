@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Change Review v1 handoff implemented**
+> Current phase: **Screenplay v1 UX fixes implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,12 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Screenplay v1 UX fixes
+
+- The editor ignores source responses for a revision that is no longer
+  selected. Scene headings typed in Action rows create scene cards.
+- Two focused Vue tests passed with disposable revision and draft data.
 
 ## Change Review v1 handoff
 

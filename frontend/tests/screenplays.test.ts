@@ -7,6 +7,50 @@ import ProjectScreenplays from '../src/features/projects/ProjectScreenplays.vue'
 
 afterEach(() => vi.unstubAllGlobals())
 
+test('v1 ignores a revision source that resolves after switching the selected screenplay', async () => {
+  let resolveOriginal!: (response: Response) => void
+  const originalSource = new Promise<Response>((resolve) => { resolveOriginal = resolve })
+  const request = vi.fn(async (url: string) => {
+    switch (url) {
+      case '/api/screenplays/projects/3':
+        return Response.json([{ id: 4, filename: 'Original.txt' }, { id: 5, filename: 'Revised.txt' }])
+      case '/api/screenplays/4/scenes':
+      case '/api/screenplays/5/scenes':
+        return Response.json({ scenes: [] })
+      case '/api/screenplays/projects/3/4/source':
+        return originalSource
+      case '/api/screenplays/projects/3/5/source':
+        return Response.json({ text: 'EXT. GARDEN - DAY' })
+      default:
+        throw new Error(`Unexpected fetch ${url}`)
+    }
+  })
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(ProjectScreenplays, {
+    props: { projectId: 3, constraintsReady: false },
+    global: { plugins: [createPinia()] },
+  })
+  const openWriter = () => wrapper.findAll('button').find((button) => button.text() === 'Write from selected revision')!
+  try {
+    await flushPromises()
+    await openWriter().trigger('click')
+    expect(request.mock.calls.map(([url]) => url)).toContain('/api/screenplays/projects/3/4/source')
+    await wrapper.get('#selected-screenplay').setValue('5')
+    await flushPromises()
+    resolveOriginal(Response.json({ text: 'INT. ORIGINAL ROOM - DAY' }))
+    await flushPromises()
+    expect(wrapper.find('[aria-label="Screenplay writer"]').exists()).toBe(false)
+
+    await openWriter().trigger('click')
+    await flushPromises()
+    const writer = wrapper.get('[aria-label="Screenplay writer"]')
+    expect(writer.get<HTMLTextAreaElement>('textarea').element.value).toBe('EXT. GARDEN - DAY')
+    expect(writer.get<HTMLInputElement>('input').element.value).toBe('Revised revision')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 test('loads scenes when the workspace already holds the selected screenplay', async () => {
   const pinia = createPinia()
   useWorkspace(pinia).screenplayId = 4

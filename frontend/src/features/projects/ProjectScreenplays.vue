@@ -324,17 +324,20 @@ function selectNewRevision(screenplay: Screenplay) {
 
 async function openWriter(screenplay?: Screenplay) {
   if (writerLoading.value || scriptBusy.value || !await requestDraftLeave()) return
+  const canOpen = () => tool.value === 'screenplay' && !lifetime.signal.aborted
+    && (!screenplay || screenplay.id === selectedId.value)
+  if (writerLoading.value || !canOpen()) return
   writerError.value = ''
   writerLoading.value = true
   try {
     const source = screenplay ? await getScreenplaySource(props.projectId, screenplay.id, lifetime.signal) : undefined
-    if (tool.value === 'screenplay' && !lifetime.signal.aborted) {
+    if (canOpen()) {
       const characters = screenplay && screenplay.id === lastLoadedScreenplay && !scenesFailed.value
         ? scenes.value.flatMap((scene) => scene.characters) : undefined
       writer.value = { screenplayId: screenplay?.id, filename: screenplay?.filename, source, characters }
     }
   } catch (error) {
-    if (!lifetime.signal.aborted) writerError.value = error instanceof Error ? error.message : 'Couldn’t open the screenplay.'
+    if (canOpen()) writerError.value = error instanceof Error ? error.message : 'Couldn’t open the screenplay.'
   } finally {
     writerLoading.value = false
   }

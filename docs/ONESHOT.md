@@ -45,7 +45,8 @@ Enter after a completed character cue opens a dialogue element. Name
 suggestions retain their original spelling, including Malayalam.
 
 **Scene cards** number draft scenes in order and show the first action
-line. Select a card to jump to its heading or use its arrows to move the
+line. Typing an INT. or EXT. scene heading in an Action row creates a
+card. Select a card to jump to its heading or use its arrows to move the
 whole scene. The card order is saved with the draft and becomes the
 scene order of the new revision.
 
