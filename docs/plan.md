@@ -2,10 +2,11 @@
 
 ## Next session
 
-**Change Review can refresh a flagged scene into a separate draft plan.**
-2D Blocking follow-ups are next. Storyboard sheets are deferred until the collaborator's
-frame workflow is ready. Follow the
-[remaining implementation order](#remaining-implementation-order).
+**Production v1 UX fixes are implemented.** Next, open the exact alternate
+plan saved by Change Review. Continue with the Screenplay editor,
+Storyboard-to-Animatic handoff and Export checks. Pause new features
+through v1 verification. The [remaining implementation order](#remaining-implementation-order)
+records future work.
 
 The [suite roadmap](#suite-roadmap) sets the priority over the earlier phase
 checklists below.

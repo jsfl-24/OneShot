@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Continuity and Change Review follow-up implemented**
+> Current phase: **Production v1 UX fixes implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,13 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Production v1 UX fixes
+
+- Save conflicts offer a reload that first stores local edits as a recovery
+  draft. Unrelated schedule edits leave confirmed call sheets available.
+- Two focused Vue tests passed on disposable data for conflict recovery
+  and shoot-day confirmations.
 
 ## Continuity and Change Review follow-up
 

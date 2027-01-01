@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
-import { downloadCallSheet, getProduction, localDateTime, savedDateTime, saveProduction, type SavedProduction } from '../../services/production'
+import { downloadCallSheet, getProduction, localDateTime, ProductionConflictError, savedDateTime, saveProduction, type SavedProduction } from '../../services/production'
 import {
   budgetCategories, budgetCurrencies, exteriorNight, reviewDay, reviewSceneCandidates, sceneLocation,
   type BudgetCategory, type DayReview, type ProductionDay, type ProductionSceneProgress, type ProductionSchedule, type ProductionTake,
@@ -19,6 +19,7 @@ const saving = ref(false)
 const downloading = ref(false)
 const downloadError = ref('')
 const error = ref('')
+const saveConflict = ref(false)
 const notice = ref('')
 const printError = ref(false)
 const dayId = ref<string>()
@@ -57,6 +58,7 @@ async function load() {
   try {
     loadSnapshot(await getProduction(props.screenplayId, request.signal))
     recovery.load()
+    saveConflict.value = false
     if (!schedule.value.days.some((item) => item.id === dayId.value)) dayId.value = schedule.value.days[0]?.id
   } catch (cause) {
     if (!request.signal.aborted) error.value = cause instanceof Error ? cause.message : 'Could not load Production.'
@@ -65,8 +67,12 @@ async function load() {
   }
 }
 
+function reloadAfterConflict() {
+  if (!needsSave.value || recovery.save()) void load()
+}
+
 async function save() {
-  if (version.value === undefined || saving.value || recovery.stale.value) return
+  if (version.value === undefined || saving.value || saveConflict.value || recovery.stale.value) return
   saving.value = true
   error.value = notice.value = ''
   try {
@@ -83,7 +89,10 @@ async function save() {
     recovery.clear()
     notice.value = 'Schedule saved.'
   } catch (cause) {
-    if (!request.signal.aborted) error.value = cause instanceof Error ? cause.message : 'Could not save the schedule.'
+    if (!request.signal.aborted) {
+      saveConflict.value = cause instanceof ProductionConflictError
+      error.value = cause instanceof Error ? cause.message : 'Could not save the schedule.'
+    }
   } finally {
     saving.value = false
   }
@@ -153,7 +162,7 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
   weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
 })
 const timeZone = dateFormatter.resolvedOptions().timeZone
-const canDownload = computed(() => !saving.value && !downloading.value && !needsSave.value
+const canDownload = computed(() => !saving.value && !downloading.value && !saveConflict.value && !dayNeedsSave.value
   && !recovery.stale.value && (version.value ?? 0) > 0 && day.value?.confirmed
   && review.value.slots.length > 0 && review.value.issues.length === 0)
 
@@ -177,6 +186,11 @@ const savedDay = computed(() => {
   const index = saved.days.findIndex((item) => item.id === dayId.value)
   if (index >= 0) return { day: saved.days[index], review: reviewDay(saved, props.scenes, index) }
 })
+function confirmationInputs(item: ProductionDay, review: DayReview) {
+  return JSON.stringify([item.name, item.call, item.scene_ids, review])
+}
+const dayNeedsSave = computed(() => !day.value || !savedDay.value?.day.confirmed
+  || confirmationInputs(day.value, review.value) !== confirmationInputs(savedDay.value.day, savedDay.value.review))
 
 const sceneStatuses = { to_shoot: 'To shoot', in_progress: 'In progress', complete: 'Complete' } as const
 const takeResults = { usable: 'Usable', preferred: 'Preferred', retake: 'Retake' } as const
@@ -318,18 +332,22 @@ watch(dayId, () => {
   printError.value = false
 })
 
-// Editing a saved day's inputs invalidates its confirmation until reviewed again.
-const scheduleInputs = computed(() => JSON.stringify({
-  actors: schedule.value.actors, locations: schedule.value.locations, scenes: schedule.value.scenes,
-  equipment: schedule.value.equipment,
-  days: schedule.value.days.map(({ id, name, call, scene_ids }) => ({ id, name, call, scene_ids })),
-}))
-watch(scheduleInputs, () => {
-  if (loading.value || saving.value) return
-  for (const item of schedule.value.days) item.confirmed = false
+// Compare each confirmed day's review, including equipment conflicts across days.
+const confirmations = computed(() => new Map(schedule.value.days.flatMap((item, index) => item.confirmed
+  ? [[item.id, confirmationInputs(item, reviewDay(schedule.value, props.scenes, index))] as const] : [])))
+watch([schedule, confirmations], ([current, inputs], [previous, before]) => {
+  if (current !== previous) return
+  let changed = false
+  for (const item of current.days) {
+    if (item.confirmed && before.has(item.id) && before.get(item.id) !== inputs.get(item.id)) {
+      item.confirmed = false
+      changed = true
+    }
+  }
+  if (!changed) return
   notice.value = ''
   downloadError.value = ''
-}, { flush: 'sync' })
+})
 
 function addDay() {
   let number = schedule.value.days.length + 1
@@ -439,6 +457,7 @@ function setLook(actor: string, event: Event) {
   <p v-if="loading" role="status">Loading shoot schedule…</p>
   <template v-else>
     <p v-if="error" role="alert">{{ error }}</p>
+    <button v-if="saveConflict" type="button" class="quiet" @click="reloadAfterConflict">Save draft and reload</button>
     <button v-if="version === undefined" type="button" @click="load">Retry</button>
     <fieldset v-else class="production" :disabled="saving || downloading || recovery.stale.value">
       <div class="production-toolbar">
@@ -448,7 +467,7 @@ function setLook(actor: string, event: Event) {
           <option v-for="item in schedule.days" :key="item.id" :value="item.id">{{ item.name || 'Untitled day' }}</option>
         </select>
         <button type="button" class="quiet" @click="addDay">Add shoot day</button>
-        <button type="button" class="save-schedule" :disabled="!needsSave" @click="save">{{ saving ? 'Saving…' : 'Save schedule' }}</button>
+        <button type="button" class="save-schedule" :disabled="!needsSave || saveConflict" @click="save">{{ saving ? 'Saving…' : 'Save schedule' }}</button>
       </div>
       <p v-if="notice" role="status">{{ notice }}</p>
       <section v-if="day" aria-label="Selected shoot day" class="day-plan">
@@ -618,7 +637,7 @@ function setLook(actor: string, event: Event) {
           <button type="button" :disabled="!canDownload" @click="exportCallSheet">
             {{ downloading ? 'Preparing PDF…' : 'Download call sheet PDF' }}
           </button>
-          <p v-if="needsSave">Save the schedule before downloading the call sheet.</p>
+          <p v-if="dayNeedsSave">Save the schedule before downloading the call sheet.</p>
           <p v-if="downloadError" role="alert">{{ downloadError }}</p>
           <h5>Actor calls</h5>
           <ul><li v-for="{ actor, time } in review.actorCalls" :key="actor">{{ actor }} · {{ format(time) }}</li></ul>

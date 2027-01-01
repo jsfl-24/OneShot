@@ -6,6 +6,93 @@ import { localDateTime } from '../src/services/production'
 import type { ProductionSchedule } from '../src/services/production-schedule'
 import type { Scene } from '../src/services/screenplays'
 
+test('v1 saves local edits as a recovery draft before reloading a conflicted schedule', async () => {
+  const schedule: ProductionSchedule = {
+    actors: [], locations: [], scenes: [],
+    days: [{ id: 'day-1', name: 'Original', call: '2027-04-06T06:00:00Z', scene_ids: [], confirmed: false }],
+  }
+  let version = 1
+  const request = vi.fn(async (_path: string, options: RequestInit) => {
+    if (options.method === 'PUT') {
+      const payload = JSON.parse(String(options.body))
+      if (payload.version !== version) {
+        return Response.json({ detail: 'This schedule changed elsewhere. Reload it before editing again.' }, { status: 409 })
+      }
+      return Response.json({ version: ++version, schedule: payload.schedule })
+    }
+    return Response.json({ version, schedule })
+  })
+  vi.stubGlobal('fetch', request)
+  const wrapper = mount(ProjectProduction, { props: { screenplayId: 40, scenes: [] } })
+  const name = () => wrapper.get<HTMLInputElement>('.day-time input[maxlength="100"]')
+  const button = (label: string) => wrapper.findAll('button').find((item) => item.text() === label)!
+  try {
+    await flushPromises()
+    await name().setValue('Local edit')
+    version = 2
+    schedule.days[0].name = 'Saved elsewhere'
+    await button('Save schedule').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('changed elsewhere')
+    expect(name().element.value).toBe('Local edit')
+
+    await button('Save draft and reload').trigger('click')
+    await flushPromises()
+    expect(name().element.value).toBe('Saved elsewhere')
+    expect(button('Save schedule').element.matches(':disabled')).toBe(true)
+    await button('Review draft').trigger('click')
+    expect(name().element.value).toBe('Local edit')
+    await button('Discard draft').trigger('click')
+    expect(name().element.value).toBe('Saved elsewhere')
+
+    await name().setValue('Edited after reload')
+    await button('Save schedule').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Schedule saved.')
+    const body = JSON.parse(String(request.mock.lastCall?.[1].body))
+    expect(body.version).toBe(2)
+    expect(body.schedule.days[0].name).toBe('Edited after reload')
+  } finally {
+    wrapper.unmount()
+    localStorage.clear()
+    vi.unstubAllGlobals()
+  }
+})
+
+test('v1 keeps an unaffected shoot day confirmed and its saved call sheet available', async () => {
+  const window = { start: '2027-04-06T06:00:00Z', end: '2027-04-06T18:00:00Z' }
+  const scene: Scene = {
+    id: 1, scene_number: 1, heading: 'INT. STUDIO', main_location: 'Studio', setting: 'INT', time_of_day: 'DAY',
+    analyzed: true, characters: [], actions: [], dialogue: [], narrative_context: null,
+  }
+  const schedule: ProductionSchedule = {
+    actors: [], locations: [{ name: 'Studio', group: '', availability: [window], night_windows: null }],
+    scenes: [{ scene_id: 1, minutes: 30, setup_minutes: 0, travel_minutes: 0, look_change_minutes: 0, looks: {} }],
+    days: [{ id: 'day-1', name: 'Confirmed day', call: window.start, scene_ids: [1], confirmed: true }],
+  }
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ version: 1, schedule })))
+  const wrapper = mount(ProjectProduction, { props: { screenplayId: 41, scenes: [scene] } })
+  const name = () => wrapper.get<HTMLInputElement>('.day-time input[maxlength="100"]')
+  const button = (label: string) => wrapper.findAll('button').find((item) => item.text() === label)!
+  try {
+    await flushPromises()
+    expect(button('Download call sheet PDF').attributes('disabled')).toBeUndefined()
+    await button('Add shoot day').trigger('click')
+    await name().setValue('New shoot day')
+    await wrapper.get('.day-time input[type="datetime-local"]').setValue(localDateTime('2027-04-07T06:00:00Z'))
+    await wrapper.get('[aria-label="Shoot day"]').setValue('day-1')
+    expect(button('Save schedule').attributes('disabled')).toBeUndefined()
+    expect(button('Download call sheet PDF').attributes('disabled')).toBeUndefined()
+
+    await name().setValue('Changed confirmed day')
+    expect(button('Download call sheet PDF')).toBeUndefined()
+    expect(button('Confirm shoot day').attributes('disabled')).toBeUndefined()
+  } finally {
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  }
+})
+
 test('saves takes and completion when a scene moves between shoot days', async () => {
   const scene: Scene = {
     id: 1, scene_number: 1, heading: 'INT. STUDIO', main_location: 'Studio', setting: 'INT', time_of_day: 'DAY',

@@ -6,13 +6,17 @@ export interface SavedProduction {
   schedule: ProductionSchedule
 }
 
+export class ProductionConflictError extends Error {}
+
 async function checkedResponse(screenplayId: number, options: RequestInit, suffix = '') {
   const response = await fetch(`/api/screenplays/${screenplayId}/production${suffix}`, options)
   if (response.ok) return response
   const body = await response.json().catch(() => ({}))
   const detail = body.detail
-  throw new Error(typeof detail === 'string' ? detail : detail?.message ?? detail?.[0]?.msg
-    ?? (suffix ? 'Could not download the call sheet.' : 'Could not load or save the schedule.'))
+  const message = typeof detail === 'string' ? detail : detail?.message ?? detail?.[0]?.msg
+    ?? (suffix ? 'Could not download the call sheet.' : 'Could not load or save the schedule.')
+  if (response.status === 409) throw new ProductionConflictError(message)
+  throw new Error(message)
 }
 
 export async function getProduction(screenplayId: number, signal: AbortSignal): Promise<SavedProduction> {

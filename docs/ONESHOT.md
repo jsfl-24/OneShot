@@ -79,6 +79,12 @@ opening its call sheet. Suggestions check the slot after the last assigned scene
 prioritize scenes that need fewer additional actor bookings, nearby
 locations and fewer look changes. Confirm assignments yourself.
 
+Changes that affect a confirmed day's plan require a fresh confirmation.
+Unrelated edits leave that day's confirmation and saved call sheet available.
+If another session saved first, **Save draft and reload** keeps your edits
+in a local recovery draft while loading the latest schedule. Review the
+draft before discarding it and reapplying any changes you still need.
+
 Add named equipment units and their dated availability in **Production**.
 Assign units under **Scene estimates, looks and equipment** to see the selected day's
 equipment list. Review flags unavailable units, unconfirmed availability,
