@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onScopeDispose, ref } from 'vue'
+import { computed, nextTick, onMounted, onScopeDispose, ref, useId } from 'vue'
 import { uploadScreenplay, type Screenplay } from '../../services/screenplays'
 import RecoveryDraftActions from './RecoveryDraftActions.vue'
 import { useRecoveryDraft } from './useRecoveryDraft'
 
-const props = defineProps<{ projectId: number; screenplayId?: number; filename?: string; source?: string }>()
+const props = defineProps<{ projectId: number; screenplayId?: number; filename?: string; source?: string; characters?: string[] }>()
 const emit = defineEmits<{ saved: [screenplay: Screenplay] }>()
 const types = {
   heading: 'Scene heading', action: 'Action', character: 'Character', dialogue: 'Dialogue',
@@ -59,10 +59,48 @@ const recovery = useRecoveryDraft(
 )
 onMounted(recovery.load)
 const activeLine = computed(() => lines.value.find((item) => item.id === activeId.value) ?? lines.value[0])
+const suggestionId = useId()
+const focusedId = ref<number>()
+const highlighted = ref(-1)
+const dismissed = ref(false)
+const composing = ref(false)
+const normalizeName = (name: string) => name.trim().normalize('NFC').toLowerCase()
+const suggestions = computed(() => {
+  const { id, kind, text } = activeLine.value
+  const query = normalizeName(text)
+  if (focusedId.value !== id || kind !== 'character' || !query || dismissed.value || composing.value) return []
+  const names = lines.value.filter((item) => item.kind === 'character' && item.id !== id).map((item) => item.text)
+  const matches = new Map<string, string>()
+  for (const name of [...names, ...(props.characters ?? [])]) {
+    const key = normalizeName(name)
+    if (key.startsWith(query) && name.trim() !== text.trim() && !matches.has(key)) matches.set(key, name.trim())
+    if (matches.size === 6) break
+  }
+  return [...matches.values()]
+})
 const headings = computed(() => lines.value.filter(({ kind, text }) => kind === 'heading' && text.trim()))
 const hasScene = computed(() => headings.value.some(({ text }) => headingPattern.test(text.trim())))
 const indent: Partial<Record<Kind, number>> = { character: 24, dialogue: 12, parenthetical: 16, transition: 36 }
 let releaseTab = false
+
+function focusLine(id: number) {
+  activeId.value = focusedId.value = id
+  releaseTab = false
+  resetSuggestions()
+}
+
+function resetSuggestions() {
+  highlighted.value = -1
+  dismissed.value = false
+}
+
+async function chooseName(item: Line, name: string) {
+  item.text = name
+  highlighted.value = -1
+  dismissed.value = true
+  await nextTick()
+  form.value?.querySelector<HTMLTextAreaElement>(`[data-line="${item.id}"]`)?.setSelectionRange(name.length, name.length)
+}
 
 async function focus(item: Line) {
   activeId.value = item.id
@@ -71,11 +109,23 @@ async function focus(item: Line) {
 }
 
 function keydown(event: KeyboardEvent, item: Line, index: number) {
-  if (event.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey) return
-  if (event.key === 'Escape') releaseTab = true
-  else if (event.key === 'Tab' && !event.shiftKey && !releaseTab) {
+  if (composing.value || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey) return
+  const options = suggestions.value
+  if (event.key === 'Escape') {
+    releaseTab = true
+    dismissed.value = true
+  } else if (options.length && !event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+    event.preventDefault()
+    const direction = event.key === 'ArrowDown' ? 1 : -1
+    const index = highlighted.value < 0 && direction < 0 ? 0 : highlighted.value
+    highlighted.value = (index + direction + options.length) % options.length
+  } else if (event.key === 'Enter' && !event.shiftKey && options[highlighted.value]) {
+    event.preventDefault()
+    void chooseName(item, options[highlighted.value])
+  } else if (event.key === 'Tab' && !event.shiftKey && !releaseTab) {
     event.preventDefault()
     item.kind = kinds[(kinds.indexOf(item.kind) + 1) % kinds.length]
+    resetSuggestions()
   } else if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault()
     const input = event.currentTarget as HTMLTextAreaElement
@@ -132,7 +182,7 @@ async function saveRevision() {
         </button>
       </div>
       <p v-if="error" role="alert">{{ error }}</p>
-      <p class="writer-help">Start a scene with INT. or EXT. Enter adds the next element. Tab changes type. Press Escape, then Tab, to leave the editor.</p>
+      <p class="writer-help">Start a scene with INT. or EXT. Enter adds the next element. Use ↑ or ↓ and Enter to choose a character. Tab changes type. Press Escape, then Tab, to leave the editor.</p>
       <div class="writer-layout">
         <nav aria-label="Draft scenes" class="writer-scenes">
           <h3>Draft scenes</h3>
@@ -142,12 +192,23 @@ async function saveRevision() {
           </ol>
         </nav>
         <div ref="form" class="writer-page">
-          <textarea
-            v-for="(item, index) in lines" :key="item.id" v-model="item.text" rows="1"
-            :data-line="item.id" :data-kind="item.kind" :aria-label="`${types[item.kind]} ${index + 1}`"
-            :placeholder="types[item.kind]" @focus="activeId = item.id; releaseTab = false"
-            @keydown="keydown($event, item, index)"
-          />
+          <template v-for="(item, index) in lines" :key="item.id">
+            <textarea
+              v-model="item.text" rows="1"
+              :data-line="item.id" :data-kind="item.kind" :aria-label="`${types[item.kind]} ${index + 1}`"
+              :aria-autocomplete="item.kind === 'character' ? 'list' : undefined"
+              :aria-controls="focusedId === item.id && suggestions.length ? suggestionId : undefined"
+              :aria-activedescendant="focusedId === item.id && suggestions[highlighted] ? `${suggestionId}-${highlighted}` : undefined"
+              :placeholder="types[item.kind]" @focus="focusLine(item.id)" @blur="focusedId = undefined; composing = false"
+              @input="resetSuggestions" @compositionstart="composing = true" @compositionend="composing = false"
+              @keydown="keydown($event, item, index)"
+            />
+            <ul v-if="focusedId === item.id && suggestions.length" :id="suggestionId" class="cue-suggestions"
+              role="listbox" aria-label="Character suggestions">
+              <li v-for="(name, option) in suggestions" :id="`${suggestionId}-${option}`" :key="name" role="option"
+                :aria-selected="highlighted === option" @mousedown.prevent @click="chooseName(item, name)">{{ name }}</li>
+            </ul>
+          </template>
         </div>
       </div>
     </fieldset>
@@ -176,5 +237,11 @@ async function saveRevision() {
 .writer-page [data-kind='dialogue'] { width: 66%; margin-inline-start: 17%; }
 .writer-page [data-kind='parenthetical'] { width: 58%; margin-inline-start: 23%; }
 .writer-page [data-kind='transition'] { text-align: end; }
+.cue-suggestions {
+  width: 56%; box-sizing: border-box; margin: 0 0 var(--space-1) 34%; padding: 0;
+  list-style: none; border: 1px solid var(--shell-line);
+}
+.cue-suggestions li { padding: var(--space-1) var(--space-2); cursor: pointer; overflow-wrap: anywhere; }
+.cue-suggestions li:is(:hover, [aria-selected='true']) { color: var(--accent); }
 @media (max-width: 620px) { .writer-layout { grid-template-columns: minmax(0, 1fr); } }
 </style>

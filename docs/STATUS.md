@@ -1,7 +1,7 @@
 # OneShot — Development Status
 
 > Last updated: 2026-12-28
-> Current phase: **Formatted Screenplay writer implemented**
+> Current phase: **Screenplay character autocomplete implemented**
 > Workflow cleanup paused after step 6 of 8.
 > Portable AI services milestones 1–7 are complete.
 
@@ -10,6 +10,15 @@ for current behavior. Dated entries record earlier implementations, including
 retired inference providers and superseded constraint rules.
 
 ---
+
+## Screenplay character autocomplete
+
+- Character cues suggest local names from the current draft and selected
+  revision's scene breakdown. Choose a name with the keyboard or mouse,
+  then press Enter to start dialogue.
+- A focused Vue test and API test passed on disposable data for English
+  and Malayalam suggestions, cue flow and saving a separate revision.
+  Vue type checking passed.
 
 ## Formatted Screenplay writer
 

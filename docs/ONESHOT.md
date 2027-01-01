@@ -39,6 +39,11 @@ dialogue, parentheticals and transitions. **Enter** adds the next
 element, **Tab** changes the element type, and **Escape** followed by
 **Tab** leaves the writing area. Draft scenes let you jump to a heading.
 
+Character cues suggest names from the current draft and the selected
+revision's scene breakdown. Accept a suggestion or type a new name.
+Enter after a completed character cue opens a dialogue element. Name
+suggestions retain their original spelling, including Malayalam.
+
 English and Malayalam can share the same draft. Local draft recovery
 uses the existing autosave settings. **Save as new revision** creates a
 new screenplay from the formatted text. Original scenes, manual edits,

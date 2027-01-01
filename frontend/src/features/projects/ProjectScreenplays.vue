@@ -37,7 +37,7 @@ const bibleVisible = computed(() => tool.value === 'breakdown' && breakdownView.
 const breakdownHeading = ref<HTMLHeadingElement>()
 const fileInput = ref<HTMLInputElement>()
 const revisionOpen = ref(false)
-const writer = ref<{ screenplayId?: number; filename?: string; source?: string }>()
+const writer = ref<{ screenplayId?: number; filename?: string; source?: string; characters?: string[] }>()
 const writerLoading = ref(false)
 const writerError = ref('')
 const file = ref<File>()
@@ -327,7 +327,9 @@ async function openWriter(screenplay?: Screenplay) {
   try {
     const source = screenplay ? await getScreenplaySource(props.projectId, screenplay.id, lifetime.signal) : undefined
     if (tool.value === 'screenplay' && !lifetime.signal.aborted) {
-      writer.value = { screenplayId: screenplay?.id, filename: screenplay?.filename, source }
+      const characters = screenplay && screenplay.id === lastLoadedScreenplay && !scenesFailed.value
+        ? scenes.value.flatMap((scene) => scene.characters) : undefined
+      writer.value = { screenplayId: screenplay?.id, filename: screenplay?.filename, source, characters }
     }
   } catch (error) {
     if (!lifetime.signal.aborted) writerError.value = error instanceof Error ? error.message : 'Couldn’t open the screenplay.'
@@ -421,7 +423,7 @@ onUnmounted(() => window.removeEventListener('keydown', onSceneNavigationKey))
     <template v-else>
       <div class="script-toolbar">
         <button type="button" class="quiet" :disabled="scriptBusy || writerLoading" @click="openWriter()">New screenplay draft</button>
-        <button v-if="selectedId !== undefined" type="button" class="quiet" :disabled="scriptBusy || writerLoading"
+        <button v-if="selectedId !== undefined" type="button" class="quiet" :disabled="scriptBusy || writerLoading || loadingScenes"
           @click="openWriter(screenplays.find((script) => script.id === selectedId))">Write from selected revision</button>
       </div>
       <p v-if="writerLoading" role="status">Opening the screenplay…</p>

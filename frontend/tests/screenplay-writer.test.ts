@@ -4,20 +4,33 @@ import { expect, test, vi } from 'vitest'
 import ScreenplayWriter from '../src/features/projects/ScreenplayWriter.vue'
 
 test('formats keyboard elements, recovers the draft and saves mixed-script text as a new revision', async () => {
-  const props = { projectId: 13, screenplayId: 6, filename: 'Kitchen.txt', source: 'INT. KITCHEN - NIGHT\nMaya waits.' }
+  const props = {
+    projectId: 13, screenplayId: 6, filename: 'Kitchen.txt',
+    source: 'INT. KITCHEN - NIGHT\n                        Maya\n\nMaya waits.',
+    characters: ['മായ'],
+  }
   const request = vi.fn(async (_url: string, _options: RequestInit) => new Response(JSON.stringify({ id: 7, filename: 'Kitchen revision.txt' })))
   vi.stubGlobal('fetch', request)
   let wrapper = mount(ScreenplayWriter, { props })
   const button = (name: string) => wrapper.findAll('button').find((item) => item.text() === name)!
   try {
-    const action = wrapper.get<HTMLTextAreaElement>('textarea[data-kind="action"]')
+    const action = wrapper.findAll<HTMLTextAreaElement>('textarea[data-kind="action"]').at(-1)!
     action.element.setSelectionRange(action.element.value.length, action.element.value.length)
     await action.trigger('keydown', { key: 'Enter' })
     const cue = wrapper.findAll('textarea').at(-1)!
     await cue.trigger('keydown', { key: 'Tab' })
     expect(cue.attributes('data-kind')).toBe('character')
-    await cue.setValue('മായ')
-    cue.element.setSelectionRange(cue.element.value.length, cue.element.value.length)
+    await cue.trigger('focus')
+    await cue.setValue('ma')
+    expect(wrapper.get('[role="option"]').text()).toBe('Maya')
+    await cue.trigger('keydown', { key: 'ArrowDown' })
+    await cue.trigger('keydown', { key: 'Enter' })
+    expect(cue.element.value).toBe('Maya')
+    expect(wrapper.find('textarea[data-kind="dialogue"]').exists()).toBe(false)
+    await cue.setValue('മാ')
+    expect(wrapper.get('[role="option"]').text()).toBe('മായ')
+    await wrapper.get('[role="option"]').trigger('click')
+    expect(cue.element.value).toBe('മായ')
     await cue.trigger('keydown', { key: 'Enter' })
     const dialogue = wrapper.get('textarea[data-kind="dialogue"]')
     await dialogue.setValue('ഞാൻ ഇവിടെ. Stay here.')
@@ -37,7 +50,7 @@ test('formats keyboard elements, recovers the draft and saves mixed-script text 
       reader.onerror = reject
       reader.readAsText(file)
     })
-    expect(content).toContain('INT. KITCHEN - NIGHT\nMaya waits.\n\n                        മായ\n            ഞാൻ ഇവിടെ. Stay here.')
+    expect(content).toContain('Maya waits.\n\n                        മായ\n            ഞാൻ ഇവിടെ. Stay here.')
     expect(wrapper.emitted('saved')).toEqual([[{ id: 7, filename: 'Kitchen revision.txt' }]])
   } finally {
     wrapper.unmount()
